@@ -380,6 +380,13 @@ function vistaAdesso() {
   const comeViene = q => daBt(q)
     ? ' <span style="color:var(--ambra);font-weight:600" title="Letto dalla scatoletta via Bluetooth, non dal cloud di Bluetti">· Bluetooth</span>'
     : '';
+  // **L'eta' accanto a un numero dev'essere la sua.** La scheda appendeva a
+  // tutti e tre i riquadri quella del cloud, anche quando il numero veniva
+  // dalla scatoletta: «Esce · 20 minuti · Bluetooth», dove i venti minuti
+  // erano di una lettura **scartata**.
+  const quantoVecchio = q => (daBt(q)
+    ? (f.eta_minuti ? ` <span style="color:var(--ambra);font-weight:600">· ${esc(dilloInMinuti(f.eta_minuti))}</span>` : '')
+    : eta);
   // L'eta' va scritta **accanto al numero**, non solo nella fascia sopra. Il
   // 19/11/2026 la Bluetti e' rimasta ferma sei minuti su una lettura presa un
   // istante prima che il 220 venisse acceso: quadrante al 100%, entra 0,
@@ -418,7 +425,7 @@ function vistaAdesso() {
           `<div class="scheda"><div class="nota">Nessun apparecchio sul conto Bluetti.</div></div>`)
         : `<div class="scheda">
             ${dati.bluetti?.vecchia ? fasciaVecchia() : ''}
-            ${manometro({ pct: b.carica, nome: b.nome + (b.in_linea === false ? ' · spenta' : ''), tendenza: b.tendenza,
+            ${manometro({ pct: f.carica != null ? f.carica : b.carica, nome: b.nome + (b.in_linea === false ? ' · spenta' : ''), tendenza: b.tendenza,
               eta: dati.bluetti?.vecchia ? dilloInMinuti(dati.bluetti.minuti) : null,
               carica: (dati.conti?.ingresso?.valore || 0) > 0,
               // Il verso della lancetta e' il **netto**, non l'ingresso: col
@@ -445,12 +452,12 @@ function vistaAdesso() {
               <button class="btn piccolo" id="riassocia" style="margin-top:10px">↺ Riassocia l’apparecchio</button></div>` : ''}
           </div>
           <div class="griglia stretta">
-            <div class="scheda"><div class="eti">Entra${eta}${comeViene('fonte_entra')}</div><div class="cifra">${forse(dentro, ' W')}</div>
+            <div class="scheda"><div class="eti">Entra${quantoVecchio('fonte_entra')}${comeViene('fonte_entra')}</div><div class="cifra">${forse(dentro, ' W')}</div>
               <div class="sotto">☀️ ${forse(b.fotovoltaico_w, ' W')}<br>🔌 ${forse(b.rete_w, ' W')}</div></div>
-            <div class="scheda"><div class="eti">Esce${eta}${comeViene('fonte_esce')}</div><div class="cifra">${forse(fuori, ' W')}</div>
+            <div class="scheda"><div class="eti">Esce${quantoVecchio('fonte_esce')}${comeViene('fonte_esce')}</div><div class="cifra">${forse(fuori, ' W')}</div>
               <div class="sotto">220 V ${forse(b.uscita_ac_w, ' W')}<br>12 V ${forse(b.uscita_dc_w, ' W')}</div></div>
-            <div class="scheda"><div class="eti">Carica residua${eta}${comeViene('fonte_carica')}</div>
-              <div class="cifra">${b.carica == null ? '<span class="vuoto">—</span>' : num(b.carica, 0) + ' %'}</div>
+            <div class="scheda"><div class="eti">Carica residua${quantoVecchio('fonte_carica')}${comeViene('fonte_carica')}</div>
+              <div class="cifra">${(f.carica != null ? f.carica : b.carica) == null ? '<span class="vuoto">—</span>' : num(f.carica != null ? f.carica : b.carica, 0) + ' %'}</div>
               <div class="sotto">${c.carica_residua?.detto ? esc(c.carica_residua.detto) : '<span class="vuoto">—</span>'}<br>${bollo(c.carica_residua?.base || 'incompleto')}</div></div>
           </div>
           ${!f.perche ? '' : `<div class="perche" style="margin-top:8px${

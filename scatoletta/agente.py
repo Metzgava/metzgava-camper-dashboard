@@ -671,6 +671,37 @@ _BLUETTI_DETTI = set()
 _BLUETTI_ULTIMA = {"stato": None, "quando": None, "chiesta": False}
 
 
+def forse_la_bluetti_assente(conf):
+    """La Bluetti non si e' annunciata: forse la teniamo occupata noi.
+
+    **E' il guasto che e' costato sette giorni**, dal 21 al 28 novembre. Un
+    riavvio del servizio manda SIGTERM, il `finally` non gira, il
+    collegamento resta aperto dentro bluetoothd, e un apparecchio BLE con un
+    cliente attaccato **smette di annunciarsi a tutti**. Da fuori e'
+    identico a uno spento.
+
+    Senza questa funzione non si guarisce mai, ed e' un cerchio: lei non si
+    annuncia, quindi il giro non la trova, quindi non prova nemmeno a
+    liberarla. Qui si chiude il cerchio.
+
+    `collegamenti.libera` stacca **solo** se il nome del collegamento comincia
+    per `EL300`: un collegamento a un'altra cosa non si tocca mai.
+    """
+    liberato = collegamenti.libera(NOME_BLUETTI)
+    if liberato:
+        log.info("la Bluetti non si annunciava perche' la tenevamo noi: "
+                 "staccato %s, riprovo al giro prossimo", liberato)
+        _BLUETTI_DETTI.discard("assente")
+        return liberato
+    # Tace per davvero. Si dice **una volta sola**: un giro ogni due minuti
+    # riempirebbe il diario come la grandinata dei termometri non in elenco.
+    if "assente" not in _BLUETTI_DETTI:
+        _BLUETTI_DETTI.add("assente")
+        log.info("la Bluetti non si sente, e non e' un nostro collegamento "
+                 "appeso: o e' spenta, o il telefono se l'e' presa")
+    return None
+
+
 async def forse_la_bluetti(conf, dispositivo, speso_s):
     """Legge la Bluetti se tocca a lei in questo giro, altrimenti `None`."""
     adesso = time.monotonic()
@@ -687,6 +718,14 @@ async def forse_la_bluetti(conf, dispositivo, speso_s):
                                        PASSO_FERMO_BLUETTI_S))):
         return None
     _BLUETTI_ULTIMA["chiesta"] = False
+    # **Si ricorda il tentativo, non solo la riuscita.** Altrimenti dopo un
+    # rifiuto `da_quanto` resta enorme e si riprova a ogni occasione: ogni
+    # tentativo costa fino a venti secondi di collegamento piu' venticinque
+    # di stretta di mano, e il controllo del budget gira **prima** e non puo'
+    # limitarne la durata. Con il telefono che tiene il posto -- il caso
+    # numero uno dell'attenzione della revisione -- sarebbero
+    # quarantacinque secondi di radio a giro, per sempre, tolti alle Ective.
+    _BLUETTI_ULTIMA["quando"] = adesso
     try:
         letto = await leggi_bluetti(conf, dispositivo.address, apri_bluetti)
     except ImportError as e:
@@ -817,19 +856,29 @@ async def leggi_bluetti(conf, indirizzo, apri):
                 if isinstance(risposta, (bytes, bytearray)) else risposta
             if valori:
                 registri.update(bluetti_registri.in_dizionario(inizio, valori))
+    except ImportError:
+        # **Passa oltre**: chi chiama lo riconosce e lo dice una volta sola.
+        # Prendendolo qui con gli altri, quel ramo non girava mai e il diario
+        # si riempiva di una riga a giro che non diceva nemmeno cosa manca.
+        raise
     except Exception as e:                            # noqa: BLE001
         log.warning("la Bluetti non si e' fatta leggere: %s", e)
         return None
     finally:
+        # **Lo stacco viene per primo.** E' un comando, non un `await`:
+        # nessuna cancellazione lo puo' interrompere. Messo dopo la chiusura,
+        # una cancellazione che arrivi mentre `chiudi()` aspetta lo
+        # salterebbe -- cioe' proprio il caso che questo blocco esiste per
+        # coprire. E un collegamento non staccato zittisce la Bluetti per
+        # tutti: sette giorni, dal 21 al 28 novembre.
+        collegamenti.stacca(indirizzo)
         if cliente is not None:
             try:
-                await cliente.chiudi()
-            except Exception:                         # noqa: BLE001
+                # Con un tetto: una `disconnect()` appesa terrebbe `RADIO` e
+                # zittirebbe **tutto** l'agente, non solo la Bluetti.
+                await asyncio.wait_for(cliente.chiudi(), 10)
+            except BaseException:                     # noqa: BLE001
                 pass
-        # La garanzia, oltre alla chiusura normale: durante una cancellazione
-        # l'`await` puo' essere interrotto a meta' e la chiusura non arrivare
-        # in fondo. Vedi collegamenti.py.
-        collegamenti.stacca(indirizzo)
     return bluetti_registri.leggi_registri(registri)
 
 
@@ -880,7 +929,10 @@ async def giro_bluetooth(conf):
     # hanno la precedenza sulla radio.
     sua = next((d for d in vicini
                 if (d.name or "").upper().startswith(NOME_BLUETTI)), None)
-    if sua is not None:
+    if sua is None:
+        forse_la_bluetti_assente(conf)
+    else:
+        _BLUETTI_DETTI.discard("assente")
         letto = await forse_la_bluetti(conf, sua, time.monotonic() - inizio_giro)
         if letto:
             pacco = pacco_bluetti(letto, sua.address, (sua.name or "").strip())
@@ -1305,8 +1357,16 @@ async def main():
             log.exception("giro fallito: %s", e)
         # Il passo e' fra un inizio e l'altro, non fra una fine e l'altra:
         # cosi' un giro lento non sposta in avanti tutti quelli dopo.
-        adesso = passo_taratura(risposta) or passo
-        await asyncio.sleep(max(TARATURA_MINIMO, adesso - (time.time() - inizio)))
+        adesso = passo_taratura(risposta)
+        # **La guardia della taratura si accende qui.** `tocca_alla_bluetti`
+        # la legge da `conf`, e finora nessuno la scriveva: la regola «durante
+        # la taratura non si legge mai» era scritta e disattivata. Una lettura
+        # da dieci secondi dentro un giro da cinque tiene `RADIO` e ferma
+        # anche il giro svelto, proprio nella sera in cui servono campioni
+        # fitti delle Ective.
+        conf["_in_taratura"] = adesso is not None
+        await asyncio.sleep(max(TARATURA_MINIMO,
+                                (adesso or passo) - (time.time() - inizio)))
 
 
 if __name__ == "__main__":

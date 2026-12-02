@@ -54,7 +54,20 @@ function vale(valore, minuti) {
  * **Quel che non c'è resta `null`, non diventa zero.** Una scatoletta non
  * aggiornata può mandare meno grandezze, e zero è un'affermazione.
  */
-export function scegliFonte(cloud, bt, adesso = Date.now()) {
+/** La somma di due rami, o `null` se uno dei due non si sa. */
+export function totale(uno, due) {
+  const a = num(uno), b = num(due);
+  return a === null || b === null ? null : a + b;
+}
+
+export function scegliFonte(cloudGrezzo, bt, adesso = Date.now()) {
+  // I due totali si fanno qui, non da chi chiama: la regola «solo se ci sono
+  // tutti e due i rami» deve stare in un posto solo.
+  const cloud = cloudGrezzo == null ? null : {
+    ...cloudGrezzo,
+    entra_w: totale(cloudGrezzo.fotovoltaico_w, cloudGrezzo.rete_w),
+    esce_w: totale(cloudGrezzo.uscita_ac_w, cloudGrezzo.uscita_dc_w),
+  };
   const etaC = cloud ? Math.max(0, Number(cloud.minuti) || 0) : null;
   const etaB = bt ? Math.max(0, Number(bt.minuti) || 0) : null;
   const btVale = bt && etaB <= ETA_MASSIMA_BT_MINUTI;
@@ -78,12 +91,21 @@ export function scegliFonte(cloud, bt, adesso = Date.now()) {
   };
 
   const carica = scegli(cloud?.carica, bt?.bt_carica);
-  // **Attenzione**: `bt_esce_w` è il totale che esce, `uscita_ac_w` è il solo
-  // ramo in alternata. Qui si costruisce «esce», non il ramo — e il ramo non
-  // si lascia mai riempire dal totale: gonfierebbe `catena` di tutto il 12 V,
-  // con un bollino «stima» che nasconde l'errore invece di mostrarlo.
-  const esce = scegli(cloud?.uscita_ac_w, bt?.bt_esce_w);
-  const entra = scegli(cloud?.rete_w, bt?.bt_entra_w);
+  // **Totale contro totale, mai un ramo contro un totale**, e vale nei due
+  // versi. Il verso ovvio: `bt_esce_w` è tutto quel che esce e non va dove è
+  // atteso `uscita_ac_w`, o gonfierebbe `catena` di tutto il 12 V.
+  //
+  // Il verso specchiato è quello che la revisione del 02/12 ha trovato
+  // addosso a me: mettere il **ramo del cloud** dove la scheda mostra il
+  // **totale**. Con il sole a 300 W e la colonnina staccata la scheda diceva
+  // «Entra 0 W» e due righe sotto «☀️ 300 W» — uno zero su un cloud sano,
+  // senza età e senza provenienza, cioè «non sta entrando niente».
+  //
+  // Il totale del cloud si somma **solo se ci sono tutti e due i rami**: uno
+  // noto e l'altro no darebbero un totale più piccolo del vero, che è di
+  // nuovo il verso che tranquillizza.
+  const esce = scegli(cloud?.esce_w, bt?.bt_esce_w);
+  const entra = scegli(cloud?.entra_w, bt?.bt_entra_w);
 
   const daBt = usati.some(u => u.fonte === 'bluetooth');
   const daCloud = usati.some(u => u.fonte === 'cloud');

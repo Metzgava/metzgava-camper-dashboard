@@ -87,11 +87,19 @@ mkdir -p "$SCHEDA/scatoletta"
 # partita e avrebbe perso le telecamere al primo giro, in camper, con la
 # scheda gia' infilata. Ora l'elenco e' uno, e `prove/test_scheda.py` lo
 # controlla.
-PEZZI="agente.py blink.py blink-accedi.py aggiungi-rete.sh aggiungi-victron.sh elenca-victron.py installa.sh"
+# I moduli che `agente.py` importa in cima, senza riparo: se mancano, il
+# servizio non arriva al primo giro e la scatoletta e' muta su tutto.
+PEZZI="agente.py blink.py blink-accedi.py aggiungi-rete.sh aggiungi-victron.sh elenca-victron.py installa.sh bluetti_registri.py quando_bluetti.py collegamenti.py"
 for pezzo in $PEZZI; do
   cp "$DOVE/$pezzo" "$SCHEDA/scatoletta/$pezzo"
 done
 cp "$CONFIG" "$SCHEDA/scatoletta/config.json"
+# La cifratura della Bluetti: codice di terzi, licenza MIT, con la sua
+# provenienza accanto. Senza, l'agente parte e salta la Bluetti dicendolo
+# una volta sola -- ma a quel punto la scheda nuova nasce gia' zoppa.
+mkdir -p "$SCHEDA/scatoletta/terze-parti"
+cp "$DOVE/terze-parti/encryption.py" "$SCHEDA/scatoletta/terze-parti/encryption.py"
+cp "$DOVE/terze-parti/LICENZA-bluetti-elite200v2-mqtt" "$SCHEDA/scatoletta/terze-parti/" 2>/dev/null || true
 chmod +x "$SCHEDA/scatoletta/installa.sh" "$SCHEDA/scatoletta/aggiungi-rete.sh" \
          "$SCHEDA/scatoletta/aggiungi-victron.sh" 2>/dev/null || true
 

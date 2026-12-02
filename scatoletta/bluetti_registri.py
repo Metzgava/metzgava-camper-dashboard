@@ -106,16 +106,32 @@ def comando_leggi(inizio, quanti, unita=1):
 
 
 def valori_dalla_risposta(risposta):
-    """I valori dei registri, o `None` se non e' una risposta di lettura.
+    """I valori dei registri, o `None` se la risposta non e' intera e sana.
 
-    La Bluetti risponde anche con gli errori (`0x83`), e un errore letto come
-    valori darebbe numeri plausibili e falsi -- il modo piu' sicuro di
-    inventarsi una misura.
+    Tre controlli, e ciascuno chiude un modo di inventarsi una misura:
+
+      - **non e' una lettura.** La Bluetti risponde anche con gli errori
+        (`0x83`), e un errore letto come valori da' numeri plausibili e falsi.
+      - **e' troncata.** La risposta dichiara quanti byte porta: se ne porta
+        meno, i registri che mancano **non sono zeri, sono arrivati a meta'**.
+        Accettarla vorrebbe dire pubblicare «esce 0 W» mentre ne escono 1207
+        -- cioe' rifare col nostro decodificatore esattamente il guasto del
+        02/12/2026 che questo lavoro ripara, e nel verso che tranquillizza.
+      - **il CRC non torna.** Un messaggio arrivato storto da' numeri
+        plausibili. Il CRC lo sappiamo gia' calcolare venti righe piu' su:
+        non usarlo era uno spreco.
     """
     if not risposta or len(risposta) < 5 or risposta[1] != 3:
         return None
     n = risposta[2]
+    if len(risposta) < 3 + n + 2:
+        return None
     corpo = risposta[3:3 + n]
+    if len(corpo) != n:
+        return None
+    atteso = crc16(risposta[:3 + n])
+    if risposta[3 + n] != (atteso & 0xFF) or risposta[4 + n] != ((atteso >> 8) & 0xFF):
+        return None
     return [int.from_bytes(corpo[i:i + 2], "big")
             for i in range(0, len(corpo) - 1, 2)]
 

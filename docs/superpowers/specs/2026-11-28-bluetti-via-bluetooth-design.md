@@ -333,8 +333,14 @@ la notte inutilizzabile per il riposo, come fa oggi `uscita_dc_w > 0`.
 ### Dove sta `encryption.py` per il servizio
 
 Deciso sopra: in `scatoletta/terze-parti/`, dentro il repository. Il servizio
-gira con `WorkingDirectory=~/scatoletta`, quindi la cartella gli è **sorella
-di nessuno: figlia**, e `installa.sh` la porta su insieme al resto.
+gira con `WorkingDirectory=~/scatoletta`, quindi la cartella gli è figlia.
+
+**Correzione del 02/12**: questo documento diceva che «`installa.sh` la porta
+su insieme al resto», e non è vero — `installa.sh` non copia niente, scrive
+soltanto il file del servizio. A copiare è `prepara-scheda.sh`, che tiene un
+elenco esplicito: i moduli nuovi vanno aggiunti **lì** e in `SERVONO` di
+`prove/test_scheda.py`. Senza, una scheda appena scritta fa morire l'agente
+all'importazione e la scatoletta nasce muta su tutto.
 **L'agente non attraversa in `~/sonda/`**: accoppiare il servizio sempre
 acceso a una cartella mantenuta a mano è esattamente il difetto che si sta
 togliendo. Se il file manca, la Bluetti si salta e lo si dice una volta sola.

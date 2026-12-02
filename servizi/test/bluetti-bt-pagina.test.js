@@ -58,3 +58,37 @@ test('col cloud muto del tutto, i numeri della scatoletta si vedono lo stesso', 
   assert.match(app, /senzaCloud|soloBluetooth/,
     'senza cloud la lettura della scatoletta non viene disegnata');
 });
+
+test('il quadrante e la cifra della carica usano il numero della fonte scelta', () => {
+  // **Trovato dalla revisione.** La scheda scriveva «· Bluetooth» accanto a
+  // «Carica residua» e poi mostrava `b.carica`, cioè il numero del cloud.
+  // Col cloud vecchio di venti minuti al 100% e il Bluetooth fresco all'88%,
+  // la pagina mostrava un quadrante al **100%** etichettato Bluetooth: un
+  // numero attribuito a una fonte che dice altro.
+  //
+  // È esattamente l'incidente del 19/11 da cui nasce tutto questo lavoro —
+  // «quadrante fermo al 100% mentre erogava 400 W» — rifatto da me.
+  assert.doesNotMatch(app, /pct: b\.carica/,
+    'il quadrante usa ancora il numero del cloud invece di quello scelto');
+  assert.match(app, /pct: f\.carica/,
+    'il quadrante non usa il numero della fonte scelta');
+});
+
+test('anche la cifra sotto il quadrante segue la fonte scelta', () => {
+  const i = app.indexOf('Carica residua$');
+  assert.ok(i > 0, 'non trovo il riquadro della carica');
+  assert.match(app.slice(i, i + 260), /f\.carica/,
+    'la cifra della carica viene ancora dal cloud mentre l’etichetta dice un’altra fonte');
+});
+
+test('accanto a un numero del Bluetooth c’è la SUA età, non quella del cloud', () => {
+  // La scheda appendeva a tutti e tre i riquadri l'età della lettura del
+  // cloud, anche quando il numero veniva dalla scatoletta: «Esce · 20
+  // minuti · Bluetooth → 1207 W», dove i venti minuti sono di una lettura
+  // che è stata **scartata**.
+  //
+  // Sbaglia verso il pessimismo, ma la regola del disegno è «si mostra il
+  // più fresco, con la **sua** età scritta». Questa ne scriveva un'altra.
+  assert.match(app, /f\.eta_minuti/,
+    'l’età accanto a un numero del Bluetooth è ancora quella del cloud');
+});

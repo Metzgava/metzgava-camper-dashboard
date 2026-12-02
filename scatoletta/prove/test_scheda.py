@@ -31,6 +31,14 @@ SERVONO = [
     "elenca-victron.py",    # quel che `aggiungi-victron.sh` chiama per sentirle
     "installa.sh",      # il servizio di sistema
     "config.json",      # la configurazione
+    # Dal 02/12/2026 `agente.py` li importa in cima, senza riparo: se non ci
+    # sono, il servizio non arriva al primo giro e la scatoletta e' muta su
+    # tutto -- Ective, termometri, Victron, allarme -- con la scheda gia'
+    # dentro il Raspberry.
+    "bluetti_registri.py",   # i registri della Bluetti
+    "quando_bluetti.py",     # quando tocca a lei
+    "collegamenti.py",       # i collegamenti BLE appesi
+    "terze-parti/encryption.py",  # la cifratura della Bluetti, codice di terzi
 ]
 
 

@@ -8,6 +8,7 @@
 # collegamento va storto -- piu' la trama MODBUS, che finora viveva solo
 # dentro la sonda.
 import asyncio
+import time
 import unittest
 
 import sys
@@ -42,8 +43,12 @@ class ProveLaTrama(unittest.TestCase):
         self.assertEqual((bluetti_registri.crc16(d[:6]) >> 8) & 0xFF, d[7])
 
     def test_dalla_risposta_ai_valori(self):
-        # Due registri: 0x0102 e 0x0304.
-        risposta = bytes([1, 3, 4, 0x01, 0x02, 0x03, 0x04, 0, 0])
+        # Due registri: 0x0102 e 0x0304. Il CRC va calcolato davvero: da
+        # quando la trama lo controlla, un messaggio con il CRC finto viene
+        # rifiutato -- ed e' il punto.
+        testa = bytes([1, 3, 4, 0x01, 0x02, 0x03, 0x04])
+        c = bluetti_registri.crc16(testa)
+        risposta = testa + bytes([c & 0xFF, (c >> 8) & 0xFF])
         self.assertEqual(bluetti_registri.valori_dalla_risposta(risposta),
                          [0x0102, 0x0304])
 
@@ -52,6 +57,27 @@ class ProveLaTrama(unittest.TestCase):
         # valori darebbe numeri plausibili e falsi.
         for roba in (b"", b"\x01", bytes([1, 0x83, 2, 0xC0, 0xF1])):
             self.assertIsNone(bluetti_registri.valori_dalla_risposta(roba))
+
+    def test_una_risposta_troncata_si_rifiuta(self):
+        # **La prova che impedisce di rifare il guasto del 02/12 con il
+        # nostro decodificatore.** La risposta dichiara quanti byte porta: se
+        # ne porta meno, i registri che mancano non sono zeri -- sono
+        # arrivati a meta'. Accettarla vorrebbe dire pubblicare «esce 0 W»
+        # mentre ne escono 1207, come misura, con scritto «Bluetooth».
+        intera = bytes([1, 3, 4, 0x01, 0x02, 0x03, 0x04]) 
+        crc = bluetti_registri.crc16(intera)
+        buona = intera + bytes([crc & 0xFF, (crc >> 8) & 0xFF])
+        self.assertIsNotNone(bluetti_registri.valori_dalla_risposta(buona))
+        # dichiara quattro byte e ne porta due
+        self.assertIsNone(bluetti_registri.valori_dalla_risposta(
+            bytes([1, 3, 4, 0x01, 0x02, 0, 0])))
+
+    def test_un_crc_sbagliato_si_rifiuta(self):
+        # Un messaggio arrivato storto da' numeri plausibili, ed e' il modo
+        # piu' sicuro di inventarsi una misura. Il CRC lo sappiamo gia'
+        # calcolare: non usarlo era uno spreco.
+        self.assertIsNone(bluetti_registri.valori_dalla_risposta(
+            bytes([1, 3, 4, 0x01, 0x02, 0x03, 0x04, 0x00, 0x00])))
 
     def test_i_valori_si_mettono_al_loro_posto(self):
         d = bluetti_registri.in_dizionario(140, [1733, 0, 0, 0])
@@ -184,3 +210,104 @@ class ClienteFinto:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProveLaGuarigione(unittest.TestCase):
+    """Se la Bluetti non si annuncia, puo' essere che la tenghiamo noi."""
+
+    def setUp(self):
+        self.liberati = []
+        self.vero_libera = agente.collegamenti.libera
+        agente.collegamenti.libera = lambda p, esegui=None: (
+            self.liberati.append(p) or None)
+        agente._BLUETTI_DETTI.clear()
+
+    def tearDown(self):
+        agente.collegamenti.libera = self.vero_libera
+
+    def test_se_non_si_annuncia_si_guarda_se_la_teniamo_noi(self):
+        # **Il guasto che e' costato sette giorni, dal 21 al 28 novembre.**
+        # Un riavvio del servizio manda SIGTERM, il `finally` non gira, il
+        # collegamento resta aperto in bluetoothd, e la Bluetti smette di
+        # annunciarsi **a tutti**. Da fuori e' identico a una spenta.
+        #
+        # Senza questa chiamata non si guarisce mai: lei non si annuncia, il
+        # codice non la trova, e quindi non prova nemmeno a liberarla.
+        agente.forse_la_bluetti_assente({})
+        self.assertIn(agente.NOME_BLUETTI, self.liberati)
+
+    def test_lo_dice_una_volta_sola_e_non_a_ogni_giro(self):
+        # Un giro ogni due minuti: una riga per giro riempirebbe il diario
+        # come la grandinata dei termometri non in elenco.
+        agente.collegamenti.libera = lambda p, esegui=None: None
+        for _ in range(5):
+            agente.forse_la_bluetti_assente({})
+        self.assertEqual(len(self.liberati), 0)
+
+
+class ProveLeGaranzie(unittest.TestCase):
+    """Quel che deve succedere anche quando va tutto storto."""
+
+    def setUp(self):
+        self.staccati = []
+        self.vero = agente.collegamenti.stacca
+        agente.collegamenti.stacca = lambda i, esegui=None: self.staccati.append(i)
+
+    def tearDown(self):
+        agente.collegamenti.stacca = self.vero
+
+    def test_lo_stacco_avviene_anche_se_la_chiusura_viene_interrotta(self):
+        # `await cliente.chiudi()` dentro il `finally` puo' essere
+        # interrotto da una cancellazione, e `except Exception` **non**
+        # prende `CancelledError`: lo stacco che viene dopo non arrivava.
+        # Proprio nel caso che il suo commento diceva di coprire.
+        class ChiusuraCheSiPianta:
+            async def chiedi(self, i, q):
+                return None
+            async def chiudi(self):
+                await asyncio.sleep(60)
+
+        async def prova():
+            compito = asyncio.ensure_future(
+                agente.leggi_bluetti({}, "BB", lambda _i: _subito(ChiusuraCheSiPianta())))
+            await asyncio.sleep(0.05)
+            compito.cancel()
+            try:
+                await compito
+            except asyncio.CancelledError:
+                pass
+        asyncio.run(prova())
+        self.assertIn("BB", self.staccati,
+                      "una cancellazione durante la chiusura salta lo stacco")
+
+    def test_una_chiusura_che_non_torna_non_blocca_il_giro_per_sempre(self):
+        # Una `disconnect()` appesa terrebbe `RADIO` e zittirebbe tutto
+        # l'agente, non solo la Bluetti.
+        class ChiusuraLenta:
+            async def chiedi(self, i, q):
+                return None
+            async def chiudi(self):
+                await asyncio.sleep(60)
+
+        async def prova():
+            inizio = time.monotonic()
+            await agente.leggi_bluetti({}, "CC", lambda _i: _subito(ChiusuraLenta()))
+            return time.monotonic() - inizio
+        durata = asyncio.run(prova())
+        self.assertLess(durata, 30, f"la chiusura ha tenuto il giro {durata:.0f}s")
+
+    def test_la_cifratura_mancante_si_dice_una_volta_sola(self):
+        # `except Exception` dentro `leggi_bluetti` prendeva anche
+        # l'ImportError, quindi il ramo che lo dice una volta sola non
+        # girava mai: una riga di avvertimento a ogni giro, per sempre, e
+        # senza dire qual e' il problema.
+        agente._BLUETTI_DETTI.clear()
+
+        async def apri_senza_cifratura(_i):
+            raise ImportError("No module named 'encryption'")
+        with self.assertRaises(ImportError):
+            asyncio.run(agente.leggi_bluetti({}, "DD", apri_senza_cifratura))
+
+
+async def _subito(x):
+    return x

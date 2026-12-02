@@ -16,9 +16,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { scegliFonte, ETA_MASSIMA_BT_MINUTI } from '../src/lib/bluetti-bt.js';
 
+// Il cloud manda **rami**, non totali: fotovoltaico e rete da una parte,
+// alternata e continua dall'altra. I due rami ci sono sempre tutti e due,
+// perche' e' cosi' che risponde quando risponde.
 const cloud = (campi, minuti = 0) => ({
-  carica: 57, uscita_ac_w: null, rete_w: 0, ...campi,
-  vecchia: minuti > 0, minuti,
+  carica: 57, fotovoltaico_w: 0, rete_w: 0, uscita_ac_w: null, uscita_dc_w: 0,
+  ...campi, vecchia: minuti > 0, minuti,
 });
 const bt = (campi, minuti = 1) => ({
   bt_carica: 69, bt_entra_w: 0, bt_esce_w: 1207, ...campi, minuti,
@@ -134,4 +137,41 @@ test('la fonte viaggia in cima alla risposta, dove la pagina la cerca', () => {
   const rotta = readFileSync(new URL('../src/routes/stato.js', import.meta.url), 'utf8');
   assert.match(rotta, /^ {4}bluetti_fonte:/m,
     'bluetti_fonte non e’ una chiave di primo livello: la pagina non la vede');
+});
+
+// ---------------------------------------------------------------------------
+// Il totale contro il ramo: il verso opposto dello stesso errore
+// ---------------------------------------------------------------------------
+//
+// La revisione del 02/12 l'ha trovato. Stavo attento a che `bt_esce_w` (il
+// totale) non finisse dove è atteso `uscita_ac_w` (il solo ramo in
+// alternata) — e intanto facevo l'errore specchiato: mettevo il **ramo del
+// cloud** dove la scheda mostra il **totale**.
+
+test('col cloud, «Entra» è il totale e non il solo ramo della rete', () => {
+  // Sole 300 W, colonnina staccata: la scheda mostrava «Entra 0 W» con
+  // «☀️ 300 W» scritto due righe sotto. Uno zero su un cloud sano, senza
+  // età e senza badge: si legge come «non entra niente».
+  const s = scegliFonte({ carica: 57, fotovoltaico_w: 300, rete_w: 0,
+                          uscita_ac_w: 0, uscita_dc_w: 50, minuti: 0 },
+                        null, 0);
+  assert.equal(s.entra_w, 300, 'mostra il ramo della rete invece del totale');
+  assert.equal(s.esce_w, 50, 'mostra il ramo in alternata invece del totale');
+});
+
+test('un ramo che manca non fa un totale: il Bluetooth prende il posto', () => {
+  // Il caso del 02/12 non deve tornare: `uscita_ac_w` assente e
+  // `uscita_dc_w` a 24 non fanno «escono 24 W» mentre ne escono 1207.
+  const s = scegliFonte({ carica: 57, uscita_ac_w: null, uscita_dc_w: 24, minuti: 0 },
+                        { bt_esce_w: 1207, minuti: 1 }, 0);
+  assert.equal(s.esce_w, 1207);
+  assert.equal(s.fonte_esce, 'bluetooth');
+});
+
+test('il totale del cloud si somma solo se ci sono tutti e due i rami', () => {
+  // Un ramo noto e l'altro no non fanno una somma: farebbero un totale piu'
+  // piccolo del vero, che e' il verso che tranquillizza.
+  const s = scegliFonte({ carica: 57, fotovoltaico_w: 300, rete_w: null, minuti: 0 },
+                        null, 0);
+  assert.equal(s.entra_w, null);
 });
