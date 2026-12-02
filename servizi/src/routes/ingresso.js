@@ -40,6 +40,21 @@ export const AMMESSE = {
   // Quanto forte si sente un apparecchio. Negativo sempre: 0 sarebbe
   // un trasmettitore attaccato all'antenna.
   rssi: [-120, 0],
+  // La Bluetti letta **dai suoi registri**, non dal cloud. I nomi portano
+  // `bt_` davanti e non si sovrappongono a quelli del cloud: `/storia`
+  // disegna una linea per apparecchio, e due serie della stessa grandezza
+  // per la stessa batteria sarebbero due numeri della stessa cosa senza
+  // dire quale.
+  //
+  // Entrata e uscita sono **due grandezze**, non una col segno: un negativo
+  // qui vorrebbe dire che qualcuno ha confuso i due registri.
+  //
+  // Il tetto: l'Elite 300 prende circa 1800 W dalla 220 e ne eroga 2400.
+  // Quattromila lascia margine senza accettare assurdita' -- 9000 W vogliono
+  // dire blocco letto storto, non una Bluetti veloce.
+  bt_carica: [0, 100],
+  bt_entra_w: [0, 4000],
+  bt_esce_w: [0, 4000],
 };
 
 // L'istantanea passata al setaccio. Torna la lettura senza i valori
