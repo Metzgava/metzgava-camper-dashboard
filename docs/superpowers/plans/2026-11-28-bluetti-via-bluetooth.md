@@ -63,7 +63,7 @@ esercita, in ordine di quanto farebbero male:
 
 ---
 
-### Attività 1: Il lettore dei registri, senza radio
+### Task 1: Il lettore dei registri, senza radio
 
 **File:**
 - Creare: `scatoletta/bluetti_registri.py`
@@ -194,7 +194,7 @@ git commit -m "Dai registri della Bluetti ai tre numeri verificati"
 
 ---
 
-### Attività 2: Quando tocca alla Bluetti
+### Task 2: Quando tocca alla Bluetti
 
 **File:**
 - Creare: `scatoletta/quando_bluetti.py`
@@ -274,7 +274,7 @@ git commit -m "Quando tocca alla Bluetti, e quando le Ective vengono prima"
 
 ---
 
-### Attività 3: La lettura via radio, e il pacco
+### Task 3: La lettura via radio, e il pacco
 
 **File:**
 - Modificare: `scatoletta/agente.py` (`giro_bluetooth`, verso la fine)
@@ -369,7 +369,7 @@ git commit -m "La scatoletta legge la Bluetti, e si stacca sempre"
 
 ---
 
-### Attività 4: La porta: le grandezze nuove
+### Task 4: La porta: le grandezze nuove
 
 **File:**
 - Modificare: `servizi/src/routes/ingresso.js` (`AMMESSE`, riga 22)
@@ -426,7 +426,7 @@ git commit -m "Le tre grandezze della Bluetti via Bluetooth entrano dalla porta"
 
 ---
 
-### Attività 5: Il ripiego per campo, e la fonte dichiarata
+### Task 5: Il ripiego per campo, e la fonte dichiarata
 
 **File:**
 - Creare: `servizi/src/lib/bluetti-bt.js`
@@ -533,7 +533,7 @@ git commit -m "Il ripiego della Bluetti e’ per campo, e la fonte si dichiara"
 
 ---
 
-### Attività 6: La durata sulla media misurata
+### Task 6: La durata sulla media misurata
 
 **File:**
 - Modificare: `servizi/src/lib/consumo.js`, `servizi/src/lib/conti.js`
@@ -604,7 +604,7 @@ git commit -m "La durata della Bluetti sulla media misurata, non sull’istante"
 
 ---
 
-### Attività 7: In pagina: la fonte, e i tre stati della 220
+### Task 7: In pagina: la fonte, e i tre stati della 220
 
 **File:**
 - Modificare: `servizi/public/app.js`
