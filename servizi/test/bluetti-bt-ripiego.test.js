@@ -13,6 +13,7 @@
 // cloud tace, serve vecchio, o — come oggi — non manda un campo.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { scegliFonte, ETA_MASSIMA_BT_MINUTI } from '../src/lib/bluetti-bt.js';
 
 const cloud = (campi, minuti = 0) => ({
@@ -122,4 +123,15 @@ test('il totale del Bluetooth non si spaccia per il ramo in alternata', () => {
   const s = scegliFonte(cloud({ uscita_ac_w: null }), bt(), 0);
   assert.equal(s.uscita_ac_w ?? null, null,
     'il totale del Bluetooth è finito dove è atteso il ramo in alternata');
+});
+
+test('la fonte viaggia in cima alla risposta, dove la pagina la cerca', () => {
+  // **Trovato guardando, non dalle prove.** L'avevo messa dentro l'oggetto
+  // annidato di `flusso`, e la pagina — che legge `dati.bluetti_fonte` — non
+  // la trovava: 432 prove verdi e il riquadro «Esce» ancora vuoto. Le chiavi
+  // di primo livello della risposta stanno a quattro spazi, quelle annidate
+  // a sei.
+  const rotta = readFileSync(new URL('../src/routes/stato.js', import.meta.url), 'utf8');
+  assert.match(rotta, /^ {4}bluetti_fonte:/m,
+    'bluetti_fonte non e’ una chiave di primo livello: la pagina non la vede');
 });

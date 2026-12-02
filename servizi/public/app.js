@@ -334,13 +334,52 @@ function guscio(dentro) {
   </div>`;
 }
 
+// La Bluetti quando il cloud non risponde affatto: i tre numeri letti dalla
+// scatoletta, con scritto da dove vengono.
+//
+// Non si disegna il quadrante grande: quello vuole la tendenza e i rami, che
+// il Bluetooth non sa dare. Meglio tre numeri veri che una figura con dentro
+// dei buchi.
+function soloBluetooth(f, err) {
+  const w = v => (v == null ? '<span class="vuoto">\u2014</span>' : num(v, 0) + ' W');
+  return `<div class="scheda">
+    <div class="riga" style="padding-top:0"><div class="cresci">
+      <div class="cifra">${f.carica == null ? '<span class="vuoto">\u2014</span>' : num(f.carica, 0) + ' %'}</div>
+      <div class="perche">Bluetti, letta dalla scatoletta</div></div></div>
+    <div class="griglia stretta">
+      <div class="scheda"><div class="eti">Entra</div><div class="cifra">${w(f.entra_w)}</div></div>
+      <div class="scheda"><div class="eti">Esce</div><div class="cifra">${w(f.esce_w)}</div></div>
+    </div>
+    <div class="perche" style="margin-top:8px;color:var(--ambra)">${esc(f.perche)}
+      Il cloud di Bluetti non risponde, quindi mancano i rami 220 V e 12 V, la
+      modalit\u00e0 e i comandi.</div>
+    ${err ? `<div class="perche">Il cloud dice: ${esc(err)}</div>` : ''}
+  </div>`;
+}
+
 function vistaAdesso() {
   const b = (dati.bluetti?.apparecchi || [])[0];
   const err = dati.bluetti?.errore;
   const c = dati.conti || {};
 
-  const dentro = b ? somma(b.fotovoltaico_w, b.rete_w) : null;
-  const fuori = b ? somma(b.uscita_ac_w, b.uscita_dc_w) : null;
+  // Da dove viene ciascun numero: il cloud quando c'e' ed e' fresco, la
+  // scatoletta quando il cloud tace o **non manda un campo**. Il 02/12/2026
+  // il cloud rispondeva, mandava la carica, e di `ACLoadAllTotalPower` non
+  // sapeva niente: la Bluetti erogava 1207 W e qui non compariva nulla.
+  // Vedi src/lib/bluetti-bt.js.
+  const f = dati.bluetti_fonte || {};
+  const dentro = f.entra_w != null ? f.entra_w
+    : b ? somma(b.fotovoltaico_w, b.rete_w) : null;
+  const fuori = f.esce_w != null ? f.esce_w
+    : b ? somma(b.uscita_ac_w, b.uscita_dc_w) : null;
+  // **La provenienza si scrive sempre**, non solo quando e' insolita: dirla
+  // nel caso strano e tacere in quello normale lascia credere che il
+  // silenzio voglia dire «cloud». E quando il numero non viene dalla strada
+  // solita deve saltare all'occhio, su un telefono, in camper.
+  const daBt = q => f[q] === 'bluetooth';
+  const comeViene = q => daBt(q)
+    ? ' <span style="color:var(--ambra);font-weight:600" title="Letto dalla scatoletta via Bluetooth, non dal cloud di Bluetti">· Bluetooth</span>'
+    : '';
   // L'eta' va scritta **accanto al numero**, non solo nella fascia sopra. Il
   // 19/11/2026 la Bluetti e' rimasta ferma sei minuti su una lettura presa un
   // istante prima che il 220 venisse acceso: quadrante al 100%, entra 0,
@@ -360,10 +399,23 @@ function vistaAdesso() {
         ${manometro({ pct: null, nome: 'Bluetti Elite 300', atteso: true, perche: 'da collegare' })}
         <div class="nota" style="margin-top:10px">Serve una volta sola: si apre la pagina di Bluetti, si preme <b>Agree</b>, e a quel punto chiede l’accesso al tuo account. Si entra, e si torna qui da soli.</div>
         <a class="btn primario largo" style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="${esc(dati.collegamento?.indirizzo || '#')}">Collega la Bluetti</a></div>`
-    : err
+    // **Col cloud muto i numeri della scatoletta si vedono lo stesso**, e
+    // questo ramo viene **prima** di quello dell'errore: un cloud che lancia
+    // e' esattamente il caso in cui la riserva serve. Prima qui c'era solo
+    // il cartello dell'errore, e la lettura Bluetooth restava invisibile
+    // proprio quando era l'unica che c'era.
+    : (!b && f.fonte === 'bluetooth')
+      ? soloBluetooth(f, err)
+      : err
       ? `<div class="scheda"><div class="avviso">Bluetti: ${esc(err)}</div></div>`
       : !b
-        ? `<div class="scheda"><div class="nota">Nessun apparecchio sul conto Bluetti.</div></div>`
+        // **Col cloud muto, i numeri della scatoletta si vedono lo stesso.**
+        // E' il caso del permesso scaduto in viaggio: quello in cui la
+        // riserva serve davvero. Prima qui c'era solo un cartello, e la
+        // lettura Bluetooth restava invisibile proprio quando era l'unica
+        // che c'era.
+        ? (f.fonte === 'bluetooth' ? soloBluetooth(f) :
+          `<div class="scheda"><div class="nota">Nessun apparecchio sul conto Bluetti.</div></div>`)
         : `<div class="scheda">
             ${dati.bluetti?.vecchia ? fasciaVecchia() : ''}
             ${manometro({ pct: b.carica, nome: b.nome + (b.in_linea === false ? ' · spenta' : ''), tendenza: b.tendenza,
@@ -393,14 +445,16 @@ function vistaAdesso() {
               <button class="btn piccolo" id="riassocia" style="margin-top:10px">↺ Riassocia l’apparecchio</button></div>` : ''}
           </div>
           <div class="griglia stretta">
-            <div class="scheda"><div class="eti">Entra${eta}</div><div class="cifra">${forse(dentro, ' W')}</div>
+            <div class="scheda"><div class="eti">Entra${eta}${comeViene('fonte_entra')}</div><div class="cifra">${forse(dentro, ' W')}</div>
               <div class="sotto">☀️ ${forse(b.fotovoltaico_w, ' W')}<br>🔌 ${forse(b.rete_w, ' W')}</div></div>
-            <div class="scheda"><div class="eti">Esce${eta}</div><div class="cifra">${forse(fuori, ' W')}</div>
+            <div class="scheda"><div class="eti">Esce${eta}${comeViene('fonte_esce')}</div><div class="cifra">${forse(fuori, ' W')}</div>
               <div class="sotto">220 V ${forse(b.uscita_ac_w, ' W')}<br>12 V ${forse(b.uscita_dc_w, ' W')}</div></div>
-            <div class="scheda"><div class="eti">Carica residua${eta}</div>
+            <div class="scheda"><div class="eti">Carica residua${eta}${comeViene('fonte_carica')}</div>
               <div class="cifra">${b.carica == null ? '<span class="vuoto">—</span>' : num(b.carica, 0) + ' %'}</div>
               <div class="sotto">${c.carica_residua?.detto ? esc(c.carica_residua.detto) : '<span class="vuoto">—</span>'}<br>${bollo(c.carica_residua?.base || 'incompleto')}</div></div>
-          </div>`;
+          </div>
+          ${!f.perche ? '' : `<div class="perche" style="margin-top:8px${
+            f.fonte === 'cloud' ? '' : ';color:var(--ambra)'}">${esc(f.perche)}</div>`}`;
 
   // Le Ective avranno due manometri come quello della Bluetti. Finche' non
   // parlano si disegnano smorzati e senza lancetta: un quadrante a zero direbbe

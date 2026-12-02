@@ -192,6 +192,12 @@ router.get('/stato', wrap(async (req, res) => {
     vivo: ritmoRichiesto(ultimaOcchiata()).secondi,
     prossima_lettura: prossimoGiro()?.toISOString() || null,
     bluetti,
+    // Da dove viene ciascun numero della Bluetti, campo per campo. Il
+    // 02/12/2026 il cloud rispondeva -- mandava la carica -- e di
+    // `ACLoadAllTotalPower` non sapeva niente: la Bluetti erogava 1207 W e
+    // la pagina non mostrava nulla. Adesso quel campo lo riempie la
+    // scatoletta, e la pagina dice da dove viene. Vedi lib/bluetti-bt.js.
+    bluetti_fonte: fonteBluetti,
     conti,
     comandi: COMANDI,
     collegamento,
@@ -207,12 +213,6 @@ router.get('/stato', wrap(async (req, res) => {
       // colonnina o dalla Bluetti. `vecchia` viaggia con lei, perche' su una
       // lettura vecchia non si attribuisce niente.
       bluetti: { ...((bluetti?.apparecchi || [])[0] || {}), vecchia: !!bluetti?.vecchia },
-      // Da dove viene ciascun numero della Bluetti, campo per campo. Il
-      // 02/12/2026 il cloud rispondeva ma non mandava `ACLoadAllTotalPower`:
-      // la Bluetti erogava 1207 W e la pagina non mostrava niente. Adesso
-      // quel campo lo riempie la scatoletta, e la pagina dice da dove
-      // viene. Vedi lib/bluetti-bt.js.
-      bluetti_fonte: fonteBluetti,
       // L'eta' delle letture delle Ective: oltre la mezz'ora la figura smette
       // di animarsi. Un disegno in movimento su dati vecchi mente meglio di un
       // numero fermo.
