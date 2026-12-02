@@ -15,6 +15,7 @@ import { tuttiIConti, impianto, etaEctiveMinuti } from '../lib/conti.js';
 import { leggiTravaso } from '../lib/travaso.js';
 import { ramiDellaCarica, ramiDellaBluetti } from '../lib/flusso.js';
 import { etaDeiDati } from '../lib/eta-dati.js';
+import { scegliFonte } from '../lib/bluetti-bt.js';
 import { serieUscite, passoDelGrafico, FINE_MAX } from '../lib/storico.js';
 import { segnaOcchiata, ritmoRichiesto, ultimaOcchiata } from '../lib/occhiata.js';
 import { serveAccesso } from './auth.js';
@@ -168,6 +169,17 @@ router.get('/stato', wrap(async (req, res) => {
   // `dati_eta_minuti` e' la cosa che si vuole sapere davvero: da quanto non
   // parla il camper. Vedi lib/eta-dati.js.
   const eta = etaDeiDati(ultimi);
+  // La riga che la scatoletta scrive leggendo i registri della Bluetti, con
+  // la sua eta'. E' un apparecchio come gli altri in `istantanee`, con una
+  // chiave sua che non si sovrappone a quella del cloud.
+  const rigaBt = ultimi.find(r => r.dati?.tipo === 'bluetti_bt');
+  const fonteBluetti = scegliFonte(
+    (bluetti?.apparecchi || [])[0] == null ? null
+      : { ...bluetti.apparecchi[0], minuti: bluetti?.vecchia ? bluetti.minuti : 0 },
+    rigaBt == null ? null : {
+      ...rigaBt.dati,
+      minuti: Math.max(0, Math.round((Date.now() - new Date(rigaBt.quando).getTime()) / 60000)),
+    });
   res.json({
     letto_il: new Date().toISOString(),
     dati_il: eta.quando,
@@ -195,6 +207,12 @@ router.get('/stato', wrap(async (req, res) => {
       // colonnina o dalla Bluetti. `vecchia` viaggia con lei, perche' su una
       // lettura vecchia non si attribuisce niente.
       bluetti: { ...((bluetti?.apparecchi || [])[0] || {}), vecchia: !!bluetti?.vecchia },
+      // Da dove viene ciascun numero della Bluetti, campo per campo. Il
+      // 02/12/2026 il cloud rispondeva ma non mandava `ACLoadAllTotalPower`:
+      // la Bluetti erogava 1207 W e la pagina non mostrava niente. Adesso
+      // quel campo lo riempie la scatoletta, e la pagina dice da dove
+      // viene. Vedi lib/bluetti-bt.js.
+      bluetti_fonte: fonteBluetti,
       // L'eta' delle letture delle Ective: oltre la mezz'ora la figura smette
       // di animarsi. Un disegno in movimento su dati vecchi mente meglio di un
       // numero fermo.

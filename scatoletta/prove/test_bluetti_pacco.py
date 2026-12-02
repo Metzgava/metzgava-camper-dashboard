@@ -71,6 +71,20 @@ class ProveIlPacco(unittest.TestCase):
         self.assertEqual(p["dati"]["tipo"], "bluetti_bt")
         self.assertEqual(p["dati"]["nome"], NOME)
 
+    def test_i_tre_numeri_stanno_anche_dentro_dati(self):
+        # **Il server, nell'istantanea, conserva soltanto `dati`** -- le
+        # `misure` finiscono nello storico, in un'altra tabella. Un numero
+        # scritto solo fra le misure non arriva mai nel riquadro «adesso»,
+        # ed e' la stessa lezione del 19/11 che vale per `tipo` e `nome`,
+        # qui applicata ai valori.
+        #
+        # Senza questa riga la pagina avrebbe continuato a non mostrare
+        # niente, cioe' il difetto che questo lavoro ripara.
+        d = agente.pacco_bluetti(LETTO, IND, NOME)["dati"]
+        self.assertEqual(d["bt_carica"], 69)
+        self.assertEqual(d["bt_esce_w"], 1207)
+        self.assertEqual(d["bt_entra_w"], 0)
+
     def test_nelle_misure_vanno_solo_le_tre_verificate(self):
         misure = agente.pacco_bluetti(LETTO, IND, NOME)["misure"]
         self.assertEqual(set(misure), {"bt_carica", "bt_entra_w", "bt_esce_w"})

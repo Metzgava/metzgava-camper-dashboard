@@ -723,18 +723,23 @@ def pacco_bluetti(letto, indirizzo, nome):
     questa pagina possa avere.
     """
     dati = dict(letto.get("dati") or {})
-    dati.update(tipo="bluetti_bt", nome=nome, indirizzo=indirizzo,
+    misure = {
+        "bt_carica": letto["carica"],
+        "bt_entra_w": letto["entra_w"],
+        "bt_esce_w": letto["esce_w"],
+    }
+    # **I tre numeri si scrivono due volte**, come il tipo e il nome e per lo
+    # stesso motivo: nell'istantanea il server conserva soltanto `dati`, e
+    # l'istantanea e' quel che la pagina mostra nel riquadro «adesso». Le
+    # `misure` finiscono nello storico, in un'altra tabella.
+    dati.update(misure, tipo="bluetti_bt", nome=nome, indirizzo=indirizzo,
                 stato=letto.get("stato"))
     return {
         "id": "bluetti-bt-" + indirizzo.replace(":", "").lower(),
         "nome": nome,
         "tipo": "bluetti_bt",
         "dati": dati,
-        "misure": {
-            "bt_carica": letto["carica"],
-            "bt_entra_w": letto["entra_w"],
-            "bt_esce_w": letto["esce_w"],
-        },
+        "misure": misure,
     }
 
 
