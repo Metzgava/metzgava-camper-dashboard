@@ -16,21 +16,6 @@
 #
 # Gli altri viaggiano come dati grezzi e non entrano in nessun conto.
 
-# Oltre questo scarto la contro-prova di `[148]` non concorda.
-#
-# **Non e' una soglia fissa, ed e' stata corretta dai dati.** Il 28/11/2026
-# gli scarti erano 19 e 25 W su 646 e 1733, e trenta watt assoluti
-# sembravano larghi. Il 02/12, con 1207 W in uscita, lo scarto era di **80
-# W** -- su una lettura che l'app confermava. Una soglia fissa avrebbe detto
-# «non concorda» su una lettura perfetta, a ogni giro.
-#
-# In percentuale i tre casi veri fanno 1,4%, 2,9% e 6,6%: il dieci per cento
-# li copre tutti e resta utile per quel che deve prendere, perche' un ordine
-# delle parole sbagliato o un segno rovesciato non danno uno scarto del dieci
-# per cento -- ne danno uno enorme.
-TOLLERANZA_CONTROPROVA_W = 30
-QUOTA_CONTROPROVA = 0.10
-
 # Il blocco delle potenze. Se di qui non torna **niente**, non si sa cosa stia
 # facendo; se torna qualcosa, i registri assenti valgono zero.
 BLOCCO_POTENZE = range(140, 160)
@@ -60,12 +45,6 @@ def leggi_registri(registri):
         e non stampa gli zeri -- a riposo c'e' `[152]`, e allora gli assenti
         sono zeri davvero.
 
-    `concorda` e' la contro-prova di `[148]`, **non un cancello**: quando non
-    torna si pubblica lo stesso e lo si scrive. Di quel registro non
-    conosciamo con certezza ne' l'ordine delle parole ne' il verso del segno,
-    e un silenzio causato da una nostra ipotesi sbagliata sarebbe peggio di un
-    numero con un'avvertenza. `None` quando `[148]` manca: «non ho potuto
-    controllare» e «ho controllato e non torna» sono due cose diverse.
     """
     if not isinstance(registri, dict):
         return None
@@ -77,25 +56,16 @@ def leggi_registri(registri):
 
     entra = registri.get(146, 0)
     esce = registri.get(142, 0)
+    # `[148]` viaggia come registro **non identificato**, e non serve da
+    # contro-prova: vedi il commento in fondo al file.
     flusso = (None if 148 not in registri
               else _con_segno_32(registri.get(148), registri.get(149)))
-
-    # Il confronto si fa **solo dentro il blocco 140**: `[142]`, `[146]` e
-    # `[148]` sono della stessa domanda e quindi dello stesso istante, mentre
-    # `[161]` sta nel 160 e non lo e'.
-    if flusso is None:
-        concorda = None
-    else:
-        atteso = esce if flusso > 0 else entra
-        margine = max(TOLLERANZA_CONTROPROVA_W, atteso * QUOTA_CONTROPROVA)
-        concorda = abs(abs(flusso) - atteso) <= margine
 
     return {
         "carica": carica,
         "entra_w": entra,
         "esce_w": esce,
         "stato": registri.get(161),
-        "concorda": concorda,
         # Probabili, non verificati: viaggiano e non entrano nei conti.
         "dati": {
             "minuti": registri.get(104),
@@ -153,3 +123,24 @@ def valori_dalla_risposta(risposta):
 def in_dizionario(inizio, valori):
     """Dai valori in fila al dizionario `{numero_registro: valore}`."""
     return {inizio + i: v for i, v in enumerate(valori or [])}
+
+
+# ----------------------------------------------------------------------------
+# Perche' `[148]` non e' una contro-prova
+# ----------------------------------------------------------------------------
+#
+# Il disegno del 28/11 lo dava per «lo stesso flusso visto dall'altro lato»,
+# e ne faceva un controllo su `[142]`. Tre campioni veri, a potenze diverse,
+# dicono che non lo e':
+#
+#     esce 1733 W -> [148] 1708  = 98,6%   (28/11)
+#     esce 1207 W -> [148] 1127  = 93,4%   (02/12)
+#     esce  454 W -> [148]  259  = 57,0%   (02/12)
+#
+# Non e' una perdita fissa ne' una percentuale fissa. Una «contro-prova» che
+# non concorda sul 43% di una lettura che l'app conferma non e' un controllo:
+# e' un generatore di falsi allarmi, e farebbe diffidare di un numero giusto.
+#
+# Quindi `flusso_w` resta nei dati grezzi come **registro non identificato**,
+# che e' la verita'. La verifica vera di `[142]` restano i tre livelli
+# misurati contro l'app: 0, 885 e 1733 W.

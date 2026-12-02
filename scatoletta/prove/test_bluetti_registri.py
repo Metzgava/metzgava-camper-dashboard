@@ -62,44 +62,19 @@ class ProveLeggiRegistri(unittest.TestCase):
         self.assertEqual(
             bluetti_registri.leggi_registri(CARICA)["dati"]["flusso_w"], -627)
 
-    def test_la_controprova_regge_anche_la_fotografia_del_due_dicembre(self):
-        # **La prova che ha corretto la soglia.** Il 02/12/2026 la Bluetti
-        # erogava 1207 W -- confermati dalla sua app -- con [148]=1127: 80 W
-        # di scarto, cioe' il 6,6%. Con i 30 W assoluti del piano, presi dai
-        # soli dati del 28/11 (scarti di 19 e 25 W), la contro-prova avrebbe
-        # detto «non concorda» su una lettura perfetta, a ogni giro.
-        due_dicembre = {100: 962, 101: 1281, 102: 69, 103: 2, 104: 102,
-                        142: 1207, 148: 1127, 150: 1, 152: 240, 161: 1}
-        letto = bluetti_registri.leggi_registri(due_dicembre)
-        self.assertEqual(letto["esce_w"], 1207)
-        self.assertTrue(letto["concorda"], "80 W su 1207 non sono un disaccordo")
-
-    def test_un_verso_rovesciato_la_controprova_lo_prende_ancora(self):
-        # La soglia piu' larga non deve diventare una soglia che passa tutto:
-        # un segno al contrario resta un disaccordo.
-        rovescio = {102: 69, 142: 1207, 148: 64409, 149: 65535, 152: 240}
-        self.assertFalse(bluetti_registri.leggi_registri(rovescio)["concorda"])
-
-    def test_la_controprova_concorda_entro_la_tolleranza(self):
-        for fotografia in (CARICA, EROGA):
-            self.assertTrue(bluetti_registri.leggi_registri(fotografia)["concorda"])
-
-    def test_un_disaccordo_si_scrive_e_non_blocca(self):
-        # **Il vincolo globale del piano.** Anche quando non concorda, i watt
-        # verificati escono lo stesso: di `[148]` non conosciamo con certezza
-        # ne' l'ordine delle parole ne' il verso del segno, e un «nessun
-        # dato» silenzioso causato da una nostra ipotesi sbagliata sarebbe
-        # peggio di un numero con un'avvertenza.
-        storto = {**EROGA, 148: 1}
-        letto = bluetti_registri.leggi_registri(storto)
-        self.assertFalse(letto["concorda"])
-        self.assertEqual(letto["esce_w"], 1733)
-
-    def test_senza_controprova_concorda_e_none_non_false(self):
-        # `False` vorrebbe dire «ho controllato e non torna». Qui non si e'
-        # potuto controllare, ed e' un'altra cosa.
-        self.assertIsNone(
-            bluetti_registri.leggi_registri({102: 90, 142: 100})["concorda"])
+    def test_il_registro_148_non_fa_da_controprova(self):
+        # Il disegno lo dava per «lo stesso flusso visto dall'altro lato» e
+        # ne faceva un controllo su `[142]`. Tre campioni veri dicono di no:
+        # 1708 su 1733 (98,6%), 1127 su 1207 (93,4%), 259 su 454 (57,0%).
+        # Non e' una perdita fissa ne' una percentuale fissa.
+        #
+        # Una contro-prova che non concorda sul 43% di una lettura che l'app
+        # conferma non e' un controllo: e' un generatore di falsi allarmi, e
+        # farebbe diffidare di un numero giusto. Resta un registro non
+        # identificato, e si dice cosi'.
+        letto = bluetti_registri.leggi_registri(EROGA)
+        self.assertNotIn("concorda", letto)
+        self.assertIn("flusso_w", letto["dati"])
 
     def test_un_blocco_che_non_risponde_non_diventa_uno_zero(self):
         # Se del blocco 140 non torna **niente**, «esce 0» sarebbe

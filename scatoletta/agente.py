@@ -724,7 +724,7 @@ def pacco_bluetti(letto, indirizzo, nome):
     """
     dati = dict(letto.get("dati") or {})
     dati.update(tipo="bluetti_bt", nome=nome, indirizzo=indirizzo,
-                stato=letto.get("stato"), concorda=letto.get("concorda"))
+                stato=letto.get("stato"))
     return {
         "id": "bluetti-bt-" + indirizzo.replace(":", "").lower(),
         "nome": nome,
@@ -880,10 +880,8 @@ async def giro_bluetooth(conf):
         if letto:
             pacco = pacco_bluetti(letto, sua.address, (sua.name or "").strip())
             trovati[pacco["nome"]] = pacco
-            log.info("Bluetti: carica %d%%, entra %d W, esce %d W%s",
-                     letto["carica"], letto["entra_w"], letto["esce_w"],
-                     "" if letto["concorda"] is not False
-                     else " (la contro-prova non concorda)")
+            log.info("Bluetti: carica %d%%, entra %d W, esce %d W",
+                     letto["carica"], letto["entra_w"], letto["esce_w"])
 
     return list(trovati.values())
 

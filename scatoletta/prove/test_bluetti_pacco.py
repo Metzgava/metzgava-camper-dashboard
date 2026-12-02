@@ -22,7 +22,6 @@ IND = "90:70:69:35:76:F2"
 NOME = "EL3002605110301917"
 # Quel che `leggi_registri` restituisce in erogazione, il 02/12/2026.
 LETTO = {"carica": 69, "entra_w": 0, "esce_w": 1207, "stato": 1,
-         "concorda": True,
          "dati": {"minuti": 102, "volt_pacco": 96.2, "watt_batteria": 1281,
                   "flusso_w": 1127, "rete_v": 240}}
 
@@ -84,12 +83,6 @@ class ProveIlPacco(unittest.TestCase):
         for k in ("stato", "minuti", "volt_pacco", "watt_batteria", "flusso_w"):
             self.assertNotIn(k, p["misure"])
             self.assertIn(k, p["dati"])
-
-    def test_il_disaccordo_della_controprova_viaggia(self):
-        # Non blocca la pubblicazione, ma non si perde: chi guarda deve
-        # poterlo sapere.
-        storto = {**LETTO, "concorda": False}
-        self.assertIs(agente.pacco_bluetti(storto, IND, NOME)["dati"]["concorda"], False)
 
     def test_l_identificativo_non_cambia_fra_un_giro_e_l_altro(self):
         # E' la chiave primaria di `istantanee`: se cambiasse, ogni giro

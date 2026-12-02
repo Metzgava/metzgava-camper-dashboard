@@ -158,24 +158,28 @@ watt dal lato batteria, `[148]`/`[149]` flusso con segno a 32 bit.
 prima stesura: è un codice 0/1/2, non una quantità. Una misura ha una scala e
 una media; «eroga» non si fa la media.
 
-### La contro-prova di `[148]` non è un cancello
+### La contro-prova di `[148]` non esiste: il registro non è quello
 
-`[148]` è lo stesso flusso con il segno e **dovrebbe** concordare con
-`bt_entra_w`/`bt_esce_w` entro il consumo dell'elettronica (circa venti watt,
-misurati). La prima stesura ne faceva la **condizione per pubblicare**, e
-sarebbe stato un errore: di quel registro non conosciamo con certezza né
-l'ordine delle due parole, né la convenzione del segno, né se la tolleranza
-sia assoluta anche a 1733 W. Sbagliare uno di quei tre avrebbe prodotto un
-«nessun dato» **silenzioso e permanente** — e un silenzio che si spiega con
-una nostra ipotesi sbagliata è peggio di un numero con un'avvertenza.
+La prima stesura dava `[148]` per «lo stesso flusso visto dall'altro lato» e
+ne faceva un controllo su `[142]`, prima come cancello e poi come avvertenza.
+**Tre campioni veri, presi a potenze diverse, dicono che non lo è:**
 
-Quindi: **si pubblica comunque, e il disaccordo si scrive.** Nel diario e
-accanto al dato. Se dopo qualche settimana concorda sempre, allora diventa un
-cancello, con i dati in mano.
+    esce 1733 W → [148] 1708  = 98,6%   (28/11)
+    esce 1207 W → [148] 1127  = 93,4%   (02/12)
+    esce  454 W → [148]  259  = 57,0%   (02/12, col codice nuovo)
 
-E i tre blocchi sono **tre domande separate**: `[142]`, `[146]` e `[148]`
-stanno nello stesso blocco (140) e sono quindi dello stesso istante; `[161]`
-sta nel 160 e non lo è. Il confronto si fa **solo dentro il blocco 140**.
+Non è una perdita fissa né una percentuale fissa. Una contro-prova che non
+concorda sul 43% di una lettura che l'app conferma non è un controllo: è un
+generatore di falsi allarmi, e farebbe diffidare di un numero giusto.
+
+`flusso_w` resta nei dati grezzi come **registro non identificato**, che è la
+verità. La verifica vera di `[142]` restano i tre livelli misurati contro
+l'app: 0, 885 e 1733 W.
+
+E i tre blocchi restano **tre domande separate**, a due secondi e mezzo l'una
+dall'altra: non si confronta mai un registro del 100 con uno del 140. Letto
+dal vivo il 02/12, `[101]` del blocco 100 e `[142]` del 140 si contraddicono
+proprio perché il carico cambia fra una domanda e l'altra.
 
 ### La lettura sulla scatoletta
 
