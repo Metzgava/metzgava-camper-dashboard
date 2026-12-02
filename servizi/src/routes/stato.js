@@ -19,6 +19,7 @@ import { scegliFonte } from '../lib/bluetti-bt.js';
 import { serieUscite, passoDelGrafico, FINE_MAX } from '../lib/storico.js';
 import { segnaOcchiata, ritmoRichiesto, ultimaOcchiata } from '../lib/occhiata.js';
 import { serveAccesso } from './auth.js';
+import { confronta, ultimoInvio } from '../lib/impronta-scatoletta.js';
 
 // Le rotte normali stanno dietro al login. Una sola no, e sotto si dice perche'.
 export const router = Router();
@@ -198,6 +199,12 @@ router.get('/stato', wrap(async (req, res) => {
     // la pagina non mostrava nulla. Adesso quel campo lo riempie la
     // scatoletta, e la pagina dice da dove viene. Vedi lib/bluetti-bt.js.
     bluetti_fonte: fonteBluetti,
+    // **Che codice gira in camper.** Il 02/12/2026 la scatoletta ha letto la
+    // Bluetti per sette ore con una copia di `agente.py` precedente alla
+    // correzione che serviva, e la pagina non aveva modo di dirlo: prove
+    // verdi, commit in produzione, «dati di adesso». Vedi
+    // lib/impronta-scatoletta.js.
+    scatoletta_codice: confronta(ultimoInvio()),
     conti,
     comandi: COMANDI,
     collegamento,

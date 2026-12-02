@@ -36,6 +36,15 @@ CONFIG = Path(os.environ.get("AGENTE_CONFIG", QUI / "config.json"))
 from blink import leggi_blink  # noqa: E402  (dopo QUI, che gli serve)
 import bluetti_registri  # noqa: E402
 import collegamenti  # noqa: E402
+from impronta_codice import impronta_della_cartella  # noqa: E402
+
+# **Si calcola all'avvio, e non a ogni giro.** Non per risparmiare: e'
+# proprio quella la fotografia giusta. Python carica i moduli all'avvio,
+# quindi se si copiano file nuovi senza riavviare gira ancora il vecchio --
+# e l'impronta deve descrivere **quel che sta girando**, non quel che c'e'
+# sul disco. Leggerla a ogni giro direbbe «sono aggiornata» a un servizio
+# che sta eseguendo il codice di prima.
+IMPRONTA_CODICE = impronta_della_cartella(QUI)
 from quando_bluetti import tocca_alla_bluetti  # noqa: E402
 CODA = Path(os.environ.get("AGENTE_CODA", QUI / "coda.jsonl"))
 CODA_MAX = 5000                      # righe: oltre, si buttano le piu' vecchie
@@ -1165,6 +1174,12 @@ async def un_giro(conf):
 
     pacco = {"fonte": conf.get("nome", socket.gethostname()),
              "quando": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+             # **Che codice sta girando qui.** Il 02/12/2026 la scatoletta ha
+             # letto la Bluetti per sette ore con una copia di `agente.py`
+             # precedente alla correzione che serviva, e niente lo diceva:
+             # prove verdi, commit in produzione, «dati di adesso». Da qui in
+             # poi lo dichiara lei, e il server lo confronta.
+             "impronta": IMPRONTA_CODICE,
              "apparecchi": apparecchi}
     log.info("letti %d apparecchi: %s", len(apparecchi), ", ".join(a["nome"] for a in apparecchi))
     risposta = spedisci(conf, pacco)

@@ -316,6 +316,37 @@ function etaInTestata() {
     : detto;
 }
 
+// Che codice sta girando in camper.
+//
+// **Il 02/12/2026 questa fascia e' costata cinque ore.** La scatoletta leggeva
+// la Bluetti perfettamente con una copia di `agente.py` precedente alla
+// correzione che serviva, e la pagina non aveva modo di dirlo: prove verdi,
+// commit in produzione, «dati di adesso». Tutto vero, e il camper girava
+// codice di sette ore prima.
+//
+// **Si tace quando va bene**, e in una pagina che vive di eccezioni e' la
+// scelta giusta: una riga verde «tutto a posto» a ogni apertura diventa
+// arredamento, e l'arredamento non si legge piu'.
+//
+// Ma **«non ha ancora bussato» e «ha bussato senza dire niente» sono due cose
+// diverse**, e solo la prima e' silenzio. La seconda vuol dire che in camper
+// gira una versione precedente a questa funzione -- cioe' esattamente il caso
+// per cui tutto questo esiste.
+function fasciaCodice() {
+  const c = dati?.scatoletta_codice;
+  if (!c || c.stato === 'allineata' || c.stato === 'non_so') return '';
+  const quali = (c.diversi || []).length
+    ? ` I file diversi sono <b>${c.diversi.map(esc).join('</b>, <b>')}</b>.`
+    : '';
+  const detto = c.stato === 'muta'
+    ? 'La scatoletta non dichiara che codice sta eseguendo: in camper gira una versione precedente a questo controllo.'
+    : `In camper gira codice diverso da quello pubblicato.${quali}`;
+  return `<div class="perche" style="margin:0 12px 10px;text-align:center;color:var(--ambra);
+      border:1px solid var(--ambra);border-radius:10px;padding:8px 10px">
+    <b>Codice indietro.</b> ${detto}
+    I numeri che vedi possono mancare o essere vecchi di versione, anche se la pagina dice «dati di adesso».</div>`;
+}
+
 function guscio(dentro) {
   const h = location.hash || '#/adesso';
   const voci = STANZE.map(([v, i, n]) =>
@@ -329,6 +360,7 @@ function guscio(dentro) {
         <div class="quando">${etaInTestata()}<br>
           <button class="btn piccolo" id="rileggi" style="margin-top:4px">↻ rileggi</button></div>
       </header>
+      ${fasciaCodice()}
       <main id="vista">${dentro}</main>
     </div>
   </div>`;

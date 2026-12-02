@@ -24,6 +24,7 @@ SCRIPT = SCATOLETTA / "prepara-scheda.sh"
 # Chi aggiunge un modulo nuovo e si dimentica di copiarlo, lo scopre qui.
 SERVONO = [
     "agente.py",        # il giro
+    "impronta_codice.py",  # l'impronta del codice che gira: `agente.py` lo importa
     "blink.py",         # le telecamere: `agente.py` lo importa
     "blink-accedi.py",  # l'accesso una volta sola, si lancia a mano
     "aggiungi-rete.sh", # la seconda rete WiFi

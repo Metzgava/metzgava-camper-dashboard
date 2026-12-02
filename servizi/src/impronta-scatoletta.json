@@ -1,0 +1,12 @@
+{
+  "impronta": "a61037cb4a",
+  "file": {
+    "agente.py": "37ed0fe5fa50",
+    "blink.py": "344f7ebeb877",
+    "bluetti_registri.py": "8a660cf2bb5b",
+    "collegamenti.py": "e407dc9c3a59",
+    "impronta_codice.py": "8a8e6dbaac75",
+    "quando_bluetti.py": "d8bcc8ff8322",
+    "terze-parti/encryption.py": "72509c96c3df"
+  }
+}

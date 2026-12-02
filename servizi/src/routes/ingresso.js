@@ -11,6 +11,7 @@ import { Router } from 'express';
 import { q, segna } from '../lib/db.js';
 import { sessioneAttiva } from './taratura.js';
 import { ritmoRichiesto, ultimaOcchiata } from '../lib/occhiata.js';
+import { segnaInvio } from '../lib/impronta-scatoletta.js';
 
 export const router = Router();
 const wrap = f => (req, res, next) => Promise.resolve(f(req, res, next)).catch(next);
@@ -119,6 +120,13 @@ router.use((req, res, next) => {
 router.post('/', wrap(async (req, res) => {
   const apparecchi = Array.isArray(req.body?.apparecchi) ? req.body.apparecchi : [];
   if (!apparecchi.length) return res.status(400).json({ error: 'Nessun apparecchio' });
+
+  // **Che codice gira in camper.** La scatoletta lo dichiara a ogni giro; se
+  // non lo dichiara, e' una versione precedente a questa funzione -- e quello
+  // e' proprio il caso che il 02/12/2026 e' costato cinque ore. Si ricorda
+  // comunque, con l'impronta a `null`, perche' «ha bussato senza dire niente»
+  // e «non ha ancora bussato» sono due cose diverse.
+  segnaInvio(req.body?.impronta ?? null);
 
   let scritte = 0, scartate = [];
   for (const a of apparecchi) {

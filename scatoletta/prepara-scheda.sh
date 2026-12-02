@@ -89,7 +89,7 @@ mkdir -p "$SCHEDA/scatoletta"
 # controlla.
 # I moduli che `agente.py` importa in cima, senza riparo: se mancano, il
 # servizio non arriva al primo giro e la scatoletta e' muta su tutto.
-PEZZI="agente.py blink.py blink-accedi.py aggiungi-rete.sh aggiungi-victron.sh elenca-victron.py installa.sh bluetti_registri.py quando_bluetti.py collegamenti.py"
+PEZZI="agente.py blink.py blink-accedi.py aggiungi-rete.sh aggiungi-victron.sh elenca-victron.py installa.sh bluetti_registri.py quando_bluetti.py collegamenti.py impronta_codice.py"
 for pezzo in $PEZZI; do
   cp "$DOVE/$pezzo" "$SCHEDA/scatoletta/$pezzo"
 done
