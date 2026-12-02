@@ -1256,6 +1256,7 @@ function vistaEnergia() {
     <div class="titolo">Quanto manca allo scarico</div>
     <div class="scheda">
       ${rigaConto('Bluetti, col consumo di adesso', c.tempo_residuo_bluetti)}
+      ${rigaConto('Bluetti, sulla media misurata', c.tempo_residuo_bluetti_misurato)}
       ${rigaConto('Ective, quanto durano', c.tempo_residuo_ective)}
     </div>
     <div class="titolo">Dalla colonnina</div>

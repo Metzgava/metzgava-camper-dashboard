@@ -383,3 +383,64 @@ export async function riposoDallArchivio(q, batterie, { notti = NOTTI,
 export function dimenticaIlRiposo() {
   tenuto = { quando: 0, dato: null };
 }
+
+
+// ---------------------------------------------------------------------------
+// La stessa media, per un apparecchio solo
+// ---------------------------------------------------------------------------
+//
+// `consumoRecente` qui sopra e' **a forma di pacco**: fa il netto come meno
+// la somma delle medie di piu' batterie, sulla grandezza `watt`. La Bluetti
+// li' dentro non ci va -- sommerebbe i suoi watt a quelli del pacco servizi,
+// due impianti in un bilancio solo.
+//
+// Qui la stessa idea per un apparecchio e una grandezza: media sui soli
+// intervalli in cui qualcosa usciva davvero, stesse soglie, stessa forma del
+// risultato -- cosi' la frase in pagina si scrive allo stesso modo.
+//
+// La lezione e' quella del 21/11/2026, e con la Bluetti pesa di piu': il suo
+// carico e' la Truma, 1800 W accesa e zero spenta. A sentire l'istante
+// l'autonomia salta fra un'ora e dieci.
+
+export function consumoRecenteDiUno(righe, { da, a, apparecchio, grandezza,
+                                             fine = FINE_MINUTI } = {}) {
+  const t0 = new Date(da).getTime();
+  const t1 = new Date(a).getTime();
+  const finestra_minuti = Math.max(0, Math.round((t1 - t0) / 60000));
+  const f = Math.max(1, fine);
+  const quanti = Math.max(0, Math.ceil((t1 - t0) / (f * 60000)));
+  const cestini = Array.from({ length: quanti }, () => []);
+  let campioni = 0;
+
+  for (const r of (righe || [])) {
+    if (r.apparecchio !== apparecchio || r.grandezza !== grandezza) continue;
+    const v = Number(r.valore);
+    if (!Number.isFinite(v)) continue;
+    const t = new Date(r.quando).getTime();
+    if (!(t >= t0 && t < t1)) continue;
+    cestini[Math.floor((t - t0) / (f * 60000))].push(v);
+    campioni++;
+  }
+
+  const medie = cestini.map(c => (c.length
+    ? c.reduce((s, v) => s + v, 0) / c.length : null));
+  const pieni = medie.filter(v => v != null);
+  const copertura = quanti ? pieni.length / quanti : 0;
+  // **Solo gli intervalli in cui qualcosa usciva.** Contare come zero quelli
+  // in cui non usciva niente allungherebbe la durata, e il vincolo di casa e'
+  // esplicito: mai una durata piu' lunga del vero.
+  const uscita = pieni.filter(v => v > 0);
+  const in_scarica_minuti = uscita.length * f;
+
+  const abbastanza = campioni >= CAMPIONI_MINIMI && copertura >= COPERTURA_MINIMA;
+  return {
+    // Zero non e' una velocita' di svuotamento: dividere per zero darebbe
+    // un'autonomia infinita, la bugia piu' grossa possibile.
+    watt: abbastanza && uscita.length
+      ? uscita.reduce((s, v) => s + v, 0) / uscita.length : null,
+    campioni,
+    copertura,
+    in_scarica_minuti,
+    finestra_minuti,
+  };
+}

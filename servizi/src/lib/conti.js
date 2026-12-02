@@ -12,7 +12,7 @@
 // di comodo.
 import { q } from './db.js';
 import { FERMA_DOPO_MINUTI } from './flusso.js';
-import { consumoRecente, riposoDallArchivio, FINESTRA_MINUTI } from './consumo.js';
+import { consumoRecente, consumoRecenteDiUno, riposoDallArchivio, FINESTRA_MINUTI } from './consumo.js';
 import { limiteDellaPresa } from './colonnina.js';
 
 export async function impianto() {
@@ -471,6 +471,17 @@ export async function tuttiIConti(bluetti) {
   // Bluetti sul 12 V. La somma la fa Postgres e il risultato si tiene da
   // parte per un quarto d'ora: cambia una volta per notte, non ogni tre
   // secondi.
+  // E la stessa media per la Bluetti letta via Bluetooth. Una query sua,
+  // piccola: una grandezza, una finestra. **Non entra nel pacco delle
+  // Ective** -- sommerebbe due impianti in un bilancio solo -- quindi non si
+  // puo' riusare quella sopra.
+  const rigaBt = (vive || []).find(r => r.dati?.tipo === 'bluetti_bt');
+  const recenteBt = rigaBt == null ? null : consumoRecenteDiUno(
+    (await q(`SELECT quando, apparecchio, grandezza, valore FROM misure
+               WHERE grandezza = 'bt_esce_w' AND quando > $1`, [finestraDa])).rows,
+    { da: finestraDa, a: new Date(), apparecchio: rigaBt.apparecchio,
+      grandezza: 'bt_esce_w' });
+
   const riposo = await riposoDallArchivio(q, batterie.map(r => r.apparecchio));
   const etaEctive = etaEctiveMinuti(vive);
   // Oltre la mezz'ora il numero resta scritto con la sua eta': e' l'eta' che
@@ -621,6 +632,45 @@ export async function tuttiIConti(bluetti) {
       perche: `${residuo} Wh a ${num(-netto)} W netti`
         + (suo ? ` \u00b7 lei ne dichiara ${dilloInOre(suo)}${Math.abs(suo - ore) / Math.max(suo, ore) > 0.25 ? ', e la differenza vuol dire che conta qualcosa che non vedo' : ''}` : ''),
       detto: dilloInOre(ore),
+    });
+  }
+
+  // ---- e la stessa durata, sulla media misurata via Bluetooth ----
+  //
+  // **Due domande diverse, non due risposte alla stessa.** Quella qui sopra
+  // dice «quanto dura al consumo di questo istante»; questa dice «quanto dura
+  // alla media misurata delle ultime due ore». Con la Truma di mezzo la
+  // differenza e' enorme: accesa 1800 W, spenta zero, e a sentire l'istante
+  // l'autonomia salta fra un'ora e dieci.
+  //
+  // E' la lezione del 21/11/2026 applicata alla Bluetti: la media recente, i
+  // soli intervalli in cui qualcosa usciva, e la finestra **scritta accanto
+  // al numero**.
+  const caricaBt = rigaBt?.dati?.bt_carica;
+  const whBt = val(m, 'bluetti_wh');
+  if (recenteBt == null || caricaBt == null || whBt == null) {
+    out.tempo_residuo_bluetti_misurato = manca('h',
+      ['letture della Bluetti dalla scatoletta', 'bluetti_wh'].filter(Boolean),
+      'Serve la Bluetti letta via Bluetooth dalla scatoletta.');
+  } else if (!(recenteBt.watt > 0)) {
+    // Niente in uscita nella finestra: non c'e' una velocita' di svuotamento
+    // da misurare. Un'autonomia infinita sarebbe la bugia piu' grossa
+    // possibile.
+    out.tempo_residuo_bluetti_misurato = conto(null, 'h', {
+      base: 'misurato',
+      perche: recenteBt.campioni < 10
+        ? `ho solo ${recenteBt.campioni} letture nelle ultime ${dilloInOre(recenteBt.finestra_minuti / 60)}: non bastano per una media`
+        : `nelle ultime ${dilloInOre(recenteBt.finestra_minuti / 60)} non e\u2019 uscito niente: finche\u2019 resta cosi\u2019 non si scarica`,
+      detto: 'non si scarica',
+    });
+  } else {
+    const oreBt = whBt * (caricaBt / 100) / recenteBt.watt;
+    out.tempo_residuo_bluetti_misurato = conto(oreBt, 'h', {
+      base: misurato(m, 'bluetti_wh') ? 'misurato' : 'stima',
+      perche: `${Math.round(whBt * caricaBt / 100)} Wh a ${num(recenteBt.watt)} W `
+        + `di media nei ${dilloInOre(recenteBt.in_scarica_minuti / 60)} di erogazione `
+        + `delle ultime ${dilloInOre(recenteBt.finestra_minuti / 60)}`,
+      detto: dilloInOre(oreBt),
     });
   }
 
