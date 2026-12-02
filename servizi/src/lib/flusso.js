@@ -185,20 +185,33 @@ function lato(letti) {
 
 // Un lato della Bluetti, con il ripiego della scatoletta.
 //
+// La domanda non e' «il cloud ha i suoi rami», e' **da dove viene il totale di
+// questo lato**. Se viene dal cloud, i suoi rami sono esattamente quelli che lo
+// compongono. Se viene dalla scatoletta, i rami del cloud non c'entrano piu'
+// niente -- e disegnarli comunque metterebbe sulla stessa schermata due
+// risposte diverse alla stessa domanda.
+//
+// Il 02/12/2026 a sera: il cloud mandava `fotovoltaico_w: 0` e `rete_w: 0`,
+// completi e freschi, mentre entravano 1198 W dalla colonnina. Un lato
+// completo bastava a farli disegnare, e la figura avrebbe scritto «0 W» e
+// «0 W» sotto una scheda che aveva gia' corretto il totale a 1198.
+//
 // Tre esiti, in quest'ordine:
 //
-// 1. **Il cloud sa tutti i suoi rami** -> due rami, come sempre, scala
-//    relativa sul proprio lato.
-// 2. **Il cloud non li sa e il totale lo sa la scatoletta** -> un ramo solo,
-//    che dichiara di essere il totale e da dove viene. Mai il totale dentro
-//    uno dei due rami: `uscita_ac_w` e' la sola alternata, il totale comprende
-//    anche il 12 V, e scriverlo li' direbbe una cosa che non sappiamo.
-// 3. **Non lo sa nessuno dei due** -> i rami ignoti di prima, tratteggiati.
-//    Un ramo ignoto dice «non lo so» e non autorizza nessuna affermazione.
-function latoBluetti(elenco, b, totale, fonteTotale) {
+// 1. **Il totale del lato viene dal cloud** (o non c'e' nessuna fonte scelta,
+//    e allora valgono i rami del cloud) -> due rami, scala relativa sul
+//    proprio lato.
+// 2. **Il totale lo sa qualcun altro** -> un ramo solo, che dichiara di
+//    essere il totale e da dove viene. Mai il totale dentro uno dei due rami:
+//    `uscita_ac_w` e' la sola alternata, il totale comprende anche il 12 V, e
+//    scriverlo li' direbbe una cosa che non sappiamo.
+// 3. **Non lo sa nessuno** -> i rami ignoti di prima, tratteggiati. Un ramo
+//    ignoto dice «non lo so» e non autorizza nessuna affermazione.
+function latoBluetti(elenco, b, totale, fonteTotale, conFonte) {
   const vuoti = () => elenco.map(({ campo, ...f }) => ({ ...f, watt: null }));
   const letti = b ? elenco.map(({ campo, ...f }) => ({ ...f, watt: numero(b[campo]) })) : null;
-  if (letti && letti.every(r => r.watt != null)) return lato(letti);
+  const daCloud = conFonte ? fonteTotale === 'cloud' : letti && letti.every(r => r.watt != null);
+  if (daCloud && letti) return lato(letti);
 
   const t = numero(totale);
   if (t == null) return lato(letti || vuoti());
@@ -232,8 +245,8 @@ export function ramiDellaBluetti(b, fonte = null) {
   if (!b && carica == null && entra == null && esce == null) return null;
   return {
     carica,
-    entrata: latoBluetti(BLUETTI.entrata, b, entra, fonte?.fonte_entra),
-    uscita: latoBluetti(BLUETTI.uscita, b, esce, fonte?.fonte_esce),
+    entrata: latoBluetti(BLUETTI.entrata, b, entra, fonte?.fonte_entra, !!fonte),
+    uscita: latoBluetti(BLUETTI.uscita, b, esce, fonte?.fonte_esce, !!fonte),
   };
 }
 

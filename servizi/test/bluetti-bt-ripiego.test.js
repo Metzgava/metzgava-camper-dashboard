@@ -14,7 +14,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { scegliFonte, ETA_MASSIMA_BT_MINUTI } from '../src/lib/bluetti-bt.js';
+import { scegliFonte, ETA_MASSIMA_BT_MINUTI, SOGLIA_SMENTITA_W } from '../src/lib/bluetti-bt.js';
 
 // Il cloud manda **rami**, non totali: fotovoltaico e rete da una parte,
 // alternata e continua dall'altra. I due rami ci sono sempre tutti e due,
@@ -174,4 +174,83 @@ test('il totale del cloud si somma solo se ci sono tutti e due i rami', () => {
   const s = scegliFonte({ carica: 57, fotovoltaico_w: 300, rete_w: null, minuti: 0 },
                         null, 0);
   assert.equal(s.entra_w, null);
+});
+
+// ---------------------------------------------------------------------------
+// Lo zero smentito: quando il cloud afferma che non succede niente
+// ---------------------------------------------------------------------------
+//
+// **Trovato il 02/12/2026 a sera, guardando la pagina vera.** Ricollegato il
+// cloud, con la Bluetti in carica dalla colonnina a 1198 W, il riquadro
+// diceva: «Fotovoltaico 0 W, Dalla rete 0 W» e sotto **«non entra e non esce
+// niente»**. La carica al centro era fresca -- il cloud rispondeva benissimo
+// -- e intanto affermava uno zero falso.
+//
+// La regola scritta stamattina diceva: il cloud vince quando ha il numero e
+// non e' piu' vecchio dell'altro. Uno zero e' un numero, quindi uno zero
+// fresco del cloud **batteva** i 1198 W misurati dalla scatoletta.
+//
+// Ma uno zero non e' un numero come gli altri: e' l'**affermazione** che non
+// sta succedendo niente. Il resto del progetto lo tratta gia' cosi' -- gli
+// zeri vecchi si tolgono proprio per questo. Qui manca l'altra meta' della
+// stessa regola: quando l'altra fonte, altrettanto fresca, misura qualcosa,
+// e' lo zero a dover cedere. Il verso che tranquillizza e' sempre quello
+// pericoloso.
+
+test('uno zero fresco del cloud non batte una misura della scatoletta', () => {
+  // **Il caso del 02/12 a sera.** 1198 W entravano davvero.
+  const s = scegliFonte(cloud({ fotovoltaico_w: 0, rete_w: 0 }, 0),
+                        bt({ bt_entra_w: 1198 }, 1), 0);
+  assert.equal(s.entra_w, 1198);
+  assert.equal(s.fonte_entra, 'bluetooth');
+});
+
+test('e la smentita si dichiara, non si fa di nascosto', () => {
+  const s = scegliFonte(cloud({ fotovoltaico_w: 0, rete_w: 0 }, 0),
+                        bt({ bt_entra_w: 1198 }, 1), 0);
+  assert.match(s.perche, /Bluetooth/i);
+});
+
+test('se anche la scatoletta dice zero, lo zero del cloud regge', () => {
+  // Le due fonti sono d'accordo: non c'e' nessuna smentita, e il cloud resta
+  // primario come sempre.
+  const s = scegliFonte(cloud({ fotovoltaico_w: 0, rete_w: 0 }, 0),
+                        bt({ bt_entra_w: 0 }, 1), 0);
+  assert.equal(s.entra_w, 0);
+  assert.equal(s.fonte_entra, 'cloud');
+});
+
+test('sotto la soglia del rumore non c’e’ nessuna smentita', () => {
+  // Un apparecchio acceso che non fa niente dichiara qualche watt. Cambiare
+  // fonte per tre watt sarebbe rumore che si traveste da disaccordo.
+  const s = scegliFonte(cloud({ fotovoltaico_w: 0, rete_w: 0 }, 0),
+                        bt({ bt_entra_w: SOGLIA_SMENTITA_W - 2 }, 1), 0);
+  assert.equal(s.fonte_entra, 'cloud');
+  assert.equal(s.entra_w, 0);
+});
+
+test('una lettura Bluetooth piu’ vecchia non smentisce uno zero fresco', () => {
+  // Qui l'ambiguita' e' vera: puo' aver smesso davvero. Una misura di venti
+  // minuti fa non autorizza a dire che adesso stanno entrando 1198 W, e il
+  // divieto della casa e' inventare, non tacere.
+  const s = scegliFonte(cloud({ fotovoltaico_w: 0, rete_w: 0 }, 1),
+                        bt({ bt_entra_w: 1198 }, 20), 0);
+  assert.equal(s.entra_w, 0);
+  assert.equal(s.fonte_entra, 'cloud');
+});
+
+test('la smentita e’ per campo: un ramo buono del cloud non si butta', () => {
+  const s = scegliFonte(cloud({ fotovoltaico_w: 0, rete_w: 0,
+                                uscita_ac_w: 300, uscita_dc_w: 20 }, 0),
+                        bt({ bt_entra_w: 1198, bt_esce_w: 400 }, 1), 0);
+  assert.equal(s.fonte_entra, 'bluetooth', 'l’entrata smentita');
+  assert.equal(s.esce_w, 320, 'l’uscita del cloud c’e’ e non e’ zero: resta sua');
+  assert.equal(s.fonte_esce, 'cloud');
+});
+
+test('nel verso opposto non cambia niente: il cloud che misura vince', () => {
+  const s = scegliFonte(cloud({ fotovoltaico_w: 300, rete_w: 0 }, 0),
+                        bt({ bt_entra_w: 0 }, 1), 0);
+  assert.equal(s.entra_w, 300);
+  assert.equal(s.fonte_entra, 'cloud');
 });

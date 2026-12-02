@@ -28,6 +28,12 @@ export const ETA_MASSIMA_BT_MINUTI = 15;
 // perché non sembra una misura — sembra la normalità.
 export const ZERI_VECCHI_DOPO_MINUTI = 5;
 
+// Sotto questa potenza un disaccordo fra le due fonti e' rumore, non una
+// smentita. E' la soglia che il progetto usa gia' altrove (`SOGLIA_W` in
+// flusso.js, `VERSO_W` in app.js) e per la stessa ragione: un apparecchio
+// acceso che non fa niente dichiara qualche watt.
+export const SOGLIA_SMENTITA_W = 5;
+
 const num = v => (v === undefined || v === null || v === '' ? null : Number(v));
 
 // Un valore con la sua età, o `null`. Gli zeri vecchi spariscono.
@@ -76,10 +82,35 @@ export function scegliFonte(cloudGrezzo, bt, adesso = Date.now()) {
   const scegli = (daCloud, daBt) => {
     const c = cloud ? vale(daCloud, etaC) : null;
     const b = btVale ? vale(daBt, etaB) : null;
+    // **Lo zero smentito.** Uno zero non è un numero come gli altri: è
+    // l'affermazione che non sta succedendo niente. Quando l'altra fonte,
+    // **altrettanto fresca**, misura qualcosa sopra il rumore, è lo zero a
+    // dover cedere.
+    //
+    // Il 02/12/2026 a sera, ricollegato il cloud con la Bluetti in carica
+    // dalla colonnina: il cloud mandava `fotovoltaico_w: 0` e `rete_w: 0`,
+    // freschi, mentre la scatoletta leggeva 1198 W dai registri. La pagina
+    // scriveva «non entra e non esce niente» accanto a una carica che saliva
+    // di un punto ogni due minuti. Il verso che tranquillizza è sempre quello
+    // pericoloso.
+    //
+    // **L'età che serve per smentire** non è «più fresca del cloud»: la
+    // scatoletta legge ogni due minuti, quindi è quasi sempre un filo più
+    // vecchia di una risposta del cloud presa adesso, e con quella regola la
+    // smentita non sarebbe mai scattata.
+    //
+    // È invece `ZERI_VECCHI_DOPO_MINUTI`, la soglia che il progetto ha già e
+    // che dice esattamente questo: oltre cinque minuti uno zero non è più
+    // un'affermazione su adesso. Rovesciata: sotto i cinque minuti una misura
+    // è su adesso, e può smentire. Più vecchia di così l'ambiguità è vera --
+    // può aver smesso davvero -- e il divieto della casa è inventare, non
+    // tacere.
+    const smentito = c === 0 && b !== null && b > SOGLIA_SMENTITA_W
+      && etaB < ZERI_VECCHI_DOPO_MINUTI;
     // Il cloud vince quando ha il numero **e** non è più vecchio dell'altro:
     // una lettura Bluetooth può legittimamente essere più vecchia di quella
     // che sostituirebbe, e allora non la sostituisce.
-    if (c !== null && (b === null || etaC <= etaB)) {
+    if (c !== null && !smentito && (b === null || etaC <= etaB)) {
       usati.push({ fonte: 'cloud', minuti: etaC });
       return { valore: c, fonte: 'cloud' };
     }

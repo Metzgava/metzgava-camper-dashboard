@@ -195,3 +195,45 @@ test('la frase sotto la figura distingue «cloud scollegato» da «campo mancant
   assert.match(app, /senza il cloud di Bluetti collegato i due rami separati non ci sono/);
   assert.match(app, /dati\.bluetti\?\.collegato\s*\n?\s*\? 'il cloud di Bluetti non manda/);
 });
+
+// ---------------------------------------------------------------------------
+// Lo zero smentito, nella figura
+// ---------------------------------------------------------------------------
+//
+// Il 02/12 a sera il cloud mandava i due rami dell'entrata **completi e a
+// zero** mentre entravano 1198 W. Un lato completo bastava a far disegnare i
+// due rami, quindi la figura avrebbe mostrato «0 W» e «0 W» anche dopo che la
+// scheda sopra aveva gia' corretto il totale a 1198: due risposte diverse alla
+// stessa domanda, sulla stessa schermata.
+//
+// La regola giusta non e' «i rami ci sono tutti», e' **da dove viene il totale
+// di questo lato**. Se viene dal cloud, i suoi rami sono quelli che lo
+// compongono. Se viene dalla scatoletta, i rami del cloud non c'entrano piu'
+// niente: quel lato e' un totale.
+
+test('se il totale del lato viene dalla scatoletta, i rami del cloud non si disegnano', () => {
+  const f = ramiDellaBluetti(cloud({ fotovoltaico_w: 0, rete_w: 0 }),
+                             fonte({ entra_w: 1198, fonte_entra: 'bluetooth' }));
+  assert.deepEqual(f.entrata.rami.map(r => r.id), ['totale']);
+  assert.equal(f.entrata.rami[0].watt, 1198);
+  assert.equal(f.entrata.rami[0].attivo, true);
+});
+
+test('e l’altro lato, che viene dal cloud, resta a due rami', () => {
+  const f = ramiDellaBluetti(cloud({ fotovoltaico_w: 0, rete_w: 0,
+                                     uscita_ac_w: 300, uscita_dc_w: 20 }),
+                             fonte({ entra_w: 1198, fonte_entra: 'bluetooth',
+                                     esce_w: 320, fonte_esce: 'cloud' }));
+  assert.deepEqual(f.entrata.rami.map(r => r.id), ['totale']);
+  assert.deepEqual(f.uscita.rami.map(r => r.id), ['ac', 'dc']);
+  assert.equal(f.uscita.rami[0].watt, 300);
+});
+
+test('la figura non puo’ dire «non entra niente» quando la scheda dice 1198 W', () => {
+  // La prova che chiude il caso: nessun ramo della figura puo' restare a zero
+  // mentre il totale scelto per quel lato e' millecento e passa watt.
+  const f = ramiDellaBluetti(cloud({ fotovoltaico_w: 0, rete_w: 0 }),
+                             fonte({ entra_w: 1198, fonte_entra: 'bluetooth' }));
+  assert.ok(f.entrata.rami.some(r => r.attivo),
+    'la figura e’ ferma mentre entrano 1198 W');
+});
