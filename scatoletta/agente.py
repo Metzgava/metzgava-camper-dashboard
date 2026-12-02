@@ -34,6 +34,9 @@ QUI = Path(__file__).resolve().parent
 CONFIG = Path(os.environ.get("AGENTE_CONFIG", QUI / "config.json"))
 
 from blink import leggi_blink  # noqa: E402  (dopo QUI, che gli serve)
+import bluetti_registri  # noqa: E402
+import collegamenti  # noqa: E402
+from quando_bluetti import tocca_alla_bluetti  # noqa: E402
 CODA = Path(os.environ.get("AGENTE_CODA", QUI / "coda.jsonl"))
 CODA_MAX = 5000                      # righe: oltre, si buttano le piu' vecchie
 
@@ -633,9 +636,204 @@ async def ascolta_annunci(conf, secondi=None):
     return trovati, potenze
 
 
+
+# ----------------------------------------------------------------------------
+# La Bluetti, letta dai suoi registri
+# ----------------------------------------------------------------------------
+#
+# Disegno: docs/superpowers/specs/2026-11-28-bluetti-via-bluetooth-design.md
+#
+# La pagina la Bluetti la legge **dal cloud**, ed e' l'unico apparecchio che
+# non passa di qui. Il 02/12/2026 quel cloud ha smesso di mandare i watt in
+# uscita: la Bluetti erogava 1207 W, la sua app lo diceva, i suoi registri
+# anche -- e la pagina non mostrava niente.
+#
+# Da qui si leggono **tre blocchi invece di undici** (un decina di secondi,
+# non quaranta) e solo quando c'e' qualcosa da misurare.
+
+# I blocchi che servono: la carica sta nel 100, le potenze nel 140, lo stato
+# nel 160.
+BLOCCHI_BLUETTI = (100, 140, 160)
+REGISTRI_PER_BLOCCO = 20
+
+# Il prefisso del nome Bluetooth dell'Elite 300.
+NOME_BLUETTI = "EL300"
+
+# Ogni quanto rileggerla quando e' ferma. Si cambia da `config.json`.
+PASSO_FERMO_BLUETTI_S = 600
+
+# Di quali indirizzi si e' gia' detto che manca la cifratura: una volta sola,
+# come per gli SwitchBot che non misurano.
+_BLUETTI_DETTI = set()
+
+# Lo stato dell'ultima lettura e quando e' stata fatta. Durano quanto il
+# processo: al riavvio si rilegge al primo giro, che e' quel che si vuole.
+_BLUETTI_ULTIMA = {"stato": None, "quando": None, "chiesta": False}
+
+
+async def forse_la_bluetti(conf, dispositivo, speso_s):
+    """Legge la Bluetti se tocca a lei in questo giro, altrimenti `None`."""
+    adesso = time.monotonic()
+    da_quanto = (9e9 if _BLUETTI_ULTIMA["quando"] is None
+                 else adesso - _BLUETTI_ULTIMA["quando"])
+    if not tocca_alla_bluetti(
+            stato_scorso=_BLUETTI_ULTIMA["stato"],
+            da_quanto_s=da_quanto,
+            passo_s=passo_di(conf),
+            in_taratura=bool(conf.get("_in_taratura")),
+            chiesta=_BLUETTI_ULTIMA["chiesta"],
+            speso_s=speso_s,
+            passo_fermo_s=int(conf.get("bluetti_passo_fermo_s",
+                                       PASSO_FERMO_BLUETTI_S))):
+        return None
+    _BLUETTI_ULTIMA["chiesta"] = False
+    try:
+        letto = await leggi_bluetti(conf, dispositivo.address, apri_bluetti)
+    except ImportError as e:
+        # `encryption.py` non c'e': si salta e lo si dice **una volta sola**,
+        # come per gli SwitchBot che non misurano. Un servizio che muore per
+        # un file mancante sarebbe peggio di uno che va avanti senza la
+        # Bluetti.
+        if "encryption" not in _BLUETTI_DETTI:
+            _BLUETTI_DETTI.add("encryption")
+            log.warning("la Bluetti si salta: manca la cifratura "
+                        "(terze-parti/encryption.py). Vedi il suo README. (%s)", e)
+        return None
+    if letto:
+        _BLUETTI_ULTIMA["stato"] = letto["stato"]
+        _BLUETTI_ULTIMA["quando"] = adesso
+    return letto
+
+
+def pacco_bluetti(letto, indirizzo, nome):
+    """Il pacchetto della Bluetti, come lo aspetta il server.
+
+    **Il tipo e il nome si scrivono due volte**, come per i termometri: il
+    server nell'istantanea conserva soltanto `dati`, e l'istantanea e' quel
+    che la pagina mostra nel riquadro «adesso».
+
+    Nelle misure vanno **solo le tre grandezze verificate**. Lo stato e' un
+    codice 0/1/2 e di «eroga» non si fa la media; gli altri registri sono
+    probabili e non entrano in nessun conto.
+
+    I nomi portano `bt_` davanti e l'identificativo porta `-bt`: il cloud
+    scrive la stessa Bluetti in `istantanee` col suo numero di serie, e due
+    fonti sopra la stessa chiave si sovrascriverebbero a vicenda -- due
+    numeri della stessa cosa senza dire quale, che e' il guasto peggiore che
+    questa pagina possa avere.
+    """
+    dati = dict(letto.get("dati") or {})
+    dati.update(tipo="bluetti_bt", nome=nome, indirizzo=indirizzo,
+                stato=letto.get("stato"), concorda=letto.get("concorda"))
+    return {
+        "id": "bluetti-bt-" + indirizzo.replace(":", "").lower(),
+        "nome": nome,
+        "tipo": "bluetti_bt",
+        "dati": dati,
+        "misure": {
+            "bt_carica": letto["carica"],
+            "bt_entra_w": letto["entra_w"],
+            "bt_esce_w": letto["esce_w"],
+        },
+    }
+
+
+# Il canale cifrato della Bluetti: due caratteristiche, una per scrivere e una
+# per ascoltare, con sopra MODBUS. La cifratura e' `terze-parti/encryption.py`,
+# codice altrui con licenza MIT (vedi quella cartella).
+BLUETTI_SCRITTURA = "0000ff02-0000-1000-8000-00805f9b34fb"
+BLUETTI_NOTIFICHE = "0000ff01-0000-1000-8000-00805f9b34fb"
+
+# Quanto si aspetta la risposta a una domanda. Misurato sulla sonda: due
+# secondi e mezzo bastano sempre, e tre blocchi fanno una decina di secondi
+# con la stretta di mano -- contro i quaranta della fotografia intera.
+ATTESA_RISPOSTA_S = 2.5
+
+
+class ClienteBluetti:
+    """Un collegamento aperto alla Bluetti, che sa chiedere e staccarsi."""
+
+    def __init__(self, cliente, conn, risposte):
+        self._cliente, self._conn, self._risposte = cliente, conn, risposte
+
+    async def chiedi(self, inizio, quanti):
+        self._risposte.clear()
+        await self._conn.write(bluetti_registri.comando_leggi(inizio, quanti))
+        await asyncio.sleep(ATTESA_RISPOSTA_S)
+        return self._risposte[-1] if self._risposte else None
+
+    async def chiudi(self):
+        await self._cliente.disconnect()
+
+
+async def apri_bluetti(indirizzo):
+    """Apre il canale cifrato. Lancia se non ci riesce, e chi chiama se ne cura."""
+    from bleak import BleakClient
+    sys.path.insert(0, str(QUI / "terze-parti"))
+    from encryption import EncryptedConnection
+
+    cliente = BleakClient(indirizzo, timeout=20)
+    await cliente.connect()
+    risposte = []
+
+    async def arrivato(p):
+        risposte.append(bytes(p))
+
+    async def scrivi(d):
+        await cliente.write_gatt_char(BLUETTI_SCRITTURA, d, response=False)
+
+    conn = EncryptedConnection(arrivato, scrivi)
+    await cliente.start_notify(
+        BLUETTI_NOTIFICHE,
+        lambda _c, d: asyncio.create_task(conn.on_packet(bytearray(d))))
+    await asyncio.wait_for(conn.wait_until_ready(), timeout=25)
+    return ClienteBluetti(cliente, conn, risposte)
+
+
+async def leggi_bluetti(conf, indirizzo, apri):
+    """Legge i tre blocchi dalla Bluetti. `None` se non si e' potuto.
+
+    `apri` e' la fabbrica del cliente: si passa da fuori, ed e' quel che
+    rende questa funzione provabile senza radio. Deve tornare un oggetto con
+    `chiedi(inizio, quanti)` e `chiudi()`.
+
+    **Si stacca sempre**, riuscita o no. Un collegamento lasciato aperto
+    zittisce la Bluetti per tutti -- dal 21 al 28 novembre e' costato sette
+    giorni di silenzio -- e qui si legge ogni due minuti, cioe' quindici
+    volte piu' occasioni di sbagliare che con una fotografia ogni mezz'ora.
+    """
+    cliente = None
+    registri = {}
+    try:
+        cliente = await apri(indirizzo)
+        for inizio in BLOCCHI_BLUETTI:
+            risposta = await cliente.chiedi(inizio, REGISTRI_PER_BLOCCO)
+            valori = bluetti_registri.valori_dalla_risposta(risposta) \
+                if isinstance(risposta, (bytes, bytearray)) else risposta
+            if valori:
+                registri.update(bluetti_registri.in_dizionario(inizio, valori))
+    except Exception as e:                            # noqa: BLE001
+        log.warning("la Bluetti non si e' fatta leggere: %s", e)
+        return None
+    finally:
+        if cliente is not None:
+            try:
+                await cliente.chiudi()
+            except Exception:                         # noqa: BLE001
+                pass
+        # La garanzia, oltre alla chiusura normale: durante una cancellazione
+        # l'`await` puo' essere interrotto a meta' e la chiusura non arrivare
+        # in fondo. Vedi collegamenti.py.
+        collegamenti.stacca(indirizzo)
+    return bluetti_registri.leggi_registri(registri)
+
+
 async def giro_bluetooth(conf):
-    """Il giro intero: gli annunci, poi le Ective -- che vanno interrogate."""
+    """Il giro intero: gli annunci, le Ective, e la Bluetti se tocca a lei."""
     from bleak import BleakScanner, BleakClient
+    # Da quanto dura questo giro: serve a decidere se c'e' ancora tempo per la
+    # Bluetti, o se le Ective si sono gia' prese il loro.
+    inizio_giro = time.monotonic()
     trovati, potenze = await ascolta_annunci(conf)
     prefissi_ective = conf.get("ective_prefissi") or ["NWJ"]
 
@@ -669,6 +867,23 @@ async def giro_bluetooth(conf):
             "misure": {k: d[k] for k in ("carica", "volt", "ampere", "watt", "temperatura",
                                          "cicli", "capacita_ah", "celle_scarto_mv")},
         }
+
+    # --- 3. la Bluetti: tre blocchi, e solo quando c'e' da misurare ---
+    #
+    # Si trova nella **stessa scansione** delle Ective: nessuna ricerca in
+    # piu'. E si legge solo se `tocca_alla_bluetti` lo dice -- le batterie
+    # hanno la precedenza sulla radio.
+    sua = next((d for d in vicini
+                if (d.name or "").upper().startswith(NOME_BLUETTI)), None)
+    if sua is not None:
+        letto = await forse_la_bluetti(conf, sua, time.monotonic() - inizio_giro)
+        if letto:
+            pacco = pacco_bluetti(letto, sua.address, (sua.name or "").strip())
+            trovati[pacco["nome"]] = pacco
+            log.info("Bluetti: carica %d%%, entra %d W, esce %d W%s",
+                     letto["carica"], letto["entra_w"], letto["esce_w"],
+                     "" if letto["concorda"] is not False
+                     else " (la contro-prova non concorda)")
 
     return list(trovati.values())
 

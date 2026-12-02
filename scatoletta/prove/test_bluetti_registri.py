@@ -62,6 +62,24 @@ class ProveLeggiRegistri(unittest.TestCase):
         self.assertEqual(
             bluetti_registri.leggi_registri(CARICA)["dati"]["flusso_w"], -627)
 
+    def test_la_controprova_regge_anche_la_fotografia_del_due_dicembre(self):
+        # **La prova che ha corretto la soglia.** Il 02/12/2026 la Bluetti
+        # erogava 1207 W -- confermati dalla sua app -- con [148]=1127: 80 W
+        # di scarto, cioe' il 6,6%. Con i 30 W assoluti del piano, presi dai
+        # soli dati del 28/11 (scarti di 19 e 25 W), la contro-prova avrebbe
+        # detto «non concorda» su una lettura perfetta, a ogni giro.
+        due_dicembre = {100: 962, 101: 1281, 102: 69, 103: 2, 104: 102,
+                        142: 1207, 148: 1127, 150: 1, 152: 240, 161: 1}
+        letto = bluetti_registri.leggi_registri(due_dicembre)
+        self.assertEqual(letto["esce_w"], 1207)
+        self.assertTrue(letto["concorda"], "80 W su 1207 non sono un disaccordo")
+
+    def test_un_verso_rovesciato_la_controprova_lo_prende_ancora(self):
+        # La soglia piu' larga non deve diventare una soglia che passa tutto:
+        # un segno al contrario resta un disaccordo.
+        rovescio = {102: 69, 142: 1207, 148: 64409, 149: 65535, 152: 240}
+        self.assertFalse(bluetti_registri.leggi_registri(rovescio)["concorda"])
+
     def test_la_controprova_concorda_entro_la_tolleranza(self):
         for fotografia in (CARICA, EROGA):
             self.assertTrue(bluetti_registri.leggi_registri(fotografia)["concorda"])

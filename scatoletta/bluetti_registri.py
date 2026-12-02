@@ -16,10 +16,20 @@
 #
 # Gli altri viaggiano come dati grezzi e non entrano in nessun conto.
 
-# Oltre questo scarto la contro-prova di `[148]` non concorda. Misurata: la
-# differenza fra i watt alla presa e quelli al pacco e' una ventina di watt --
-# l'elettronica che si mantiene accesa. Trenta lascia margine.
+# Oltre questo scarto la contro-prova di `[148]` non concorda.
+#
+# **Non e' una soglia fissa, ed e' stata corretta dai dati.** Il 28/11/2026
+# gli scarti erano 19 e 25 W su 646 e 1733, e trenta watt assoluti
+# sembravano larghi. Il 02/12, con 1207 W in uscita, lo scarto era di **80
+# W** -- su una lettura che l'app confermava. Una soglia fissa avrebbe detto
+# «non concorda» su una lettura perfetta, a ogni giro.
+#
+# In percentuale i tre casi veri fanno 1,4%, 2,9% e 6,6%: il dieci per cento
+# li copre tutti e resta utile per quel che deve prendere, perche' un ordine
+# delle parole sbagliato o un segno rovesciato non danno uno scarto del dieci
+# per cento -- ne danno uno enorme.
 TOLLERANZA_CONTROPROVA_W = 30
+QUOTA_CONTROPROVA = 0.10
 
 # Il blocco delle potenze. Se di qui non torna **niente**, non si sa cosa stia
 # facendo; se torna qualcosa, i registri assenti valgono zero.
@@ -77,7 +87,8 @@ def leggi_registri(registri):
         concorda = None
     else:
         atteso = esce if flusso > 0 else entra
-        concorda = abs(abs(flusso) - atteso) <= TOLLERANZA_CONTROPROVA_W
+        margine = max(TOLLERANZA_CONTROPROVA_W, atteso * QUOTA_CONTROPROVA)
+        concorda = abs(abs(flusso) - atteso) <= margine
 
     return {
         "carica": carica,
@@ -94,3 +105,51 @@ def leggi_registri(registri):
             "rete_v": registri.get(152),
         },
     }
+
+
+# ----------------------------------------------------------------------------
+# La trama: come si chiede, e come si legge quel che torna
+# ----------------------------------------------------------------------------
+#
+# E' MODBUS dentro il canale cifrato della Bluetti. Stava solo dentro
+# `sonda/fotografia-bluetti.py`, dove non si poteva provare: qui si prova, e
+# l'agente la usa senza ricopiarla.
+
+import struct
+
+
+def crc16(dati):
+    """Il CRC che MODBUS mette in coda a ogni messaggio."""
+    crc = 0xFFFF
+    for b in dati:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def comando_leggi(inizio, quanti, unita=1):
+    """La domanda: «dammi `quanti` registri a partire da `inizio`»."""
+    corpo = bytes([unita, 3]) + struct.pack(">HH", inizio, quanti)
+    c = crc16(corpo)
+    return corpo + bytes([c & 0xFF, (c >> 8) & 0xFF])
+
+
+def valori_dalla_risposta(risposta):
+    """I valori dei registri, o `None` se non e' una risposta di lettura.
+
+    La Bluetti risponde anche con gli errori (`0x83`), e un errore letto come
+    valori darebbe numeri plausibili e falsi -- il modo piu' sicuro di
+    inventarsi una misura.
+    """
+    if not risposta or len(risposta) < 5 or risposta[1] != 3:
+        return None
+    n = risposta[2]
+    corpo = risposta[3:3 + n]
+    return [int.from_bytes(corpo[i:i + 2], "big")
+            for i in range(0, len(corpo) - 1, 2)]
+
+
+def in_dizionario(inizio, valori):
+    """Dai valori in fila al dizionario `{numero_registro: valore}`."""
+    return {inizio + i: v for i, v in enumerate(valori or [])}
