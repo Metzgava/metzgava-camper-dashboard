@@ -167,8 +167,13 @@ const BLUETTI = {
   ],
 };
 
-function lato(elenco, b) {
-  const letti = elenco.map(({ campo, ...f }) => ({ ...f, watt: numero(b[campo]) }));
+// Il ramo unico: quando di un lato non si sanno i rami ma si sa il totale.
+//
+// Non ha un'icona di ramo perche' non e' un ramo: e' la somma. Il nome lo dice,
+// e la pagina gli scrive accanto da dove viene.
+const RAMO_TOTALE = { id: 'totale', nome: 'Totale', icona: '\u26A1' };
+
+function lato(letti) {
   const totale = letti.reduce((s, r) => s + (r.watt > 0 ? r.watt : 0), 0);
   return {
     totale,
@@ -178,12 +183,57 @@ function lato(elenco, b) {
   };
 }
 
-export function ramiDellaBluetti(b) {
-  if (!b) return null;
+// Un lato della Bluetti, con il ripiego della scatoletta.
+//
+// Tre esiti, in quest'ordine:
+//
+// 1. **Il cloud sa tutti i suoi rami** -> due rami, come sempre, scala
+//    relativa sul proprio lato.
+// 2. **Il cloud non li sa e il totale lo sa la scatoletta** -> un ramo solo,
+//    che dichiara di essere il totale e da dove viene. Mai il totale dentro
+//    uno dei due rami: `uscita_ac_w` e' la sola alternata, il totale comprende
+//    anche il 12 V, e scriverlo li' direbbe una cosa che non sappiamo.
+// 3. **Non lo sa nessuno dei due** -> i rami ignoti di prima, tratteggiati.
+//    Un ramo ignoto dice «non lo so» e non autorizza nessuna affermazione.
+function latoBluetti(elenco, b, totale, fonteTotale) {
+  const vuoti = () => elenco.map(({ campo, ...f }) => ({ ...f, watt: null }));
+  const letti = b ? elenco.map(({ campo, ...f }) => ({ ...f, watt: numero(b[campo]) })) : null;
+  if (letti && letti.every(r => r.watt != null)) return lato(letti);
+
+  const t = numero(totale);
+  if (t == null) return lato(letti || vuoti());
   return {
-    carica: numero(b.carica),
-    entrata: lato(BLUETTI.entrata, b),
-    uscita: lato(BLUETTI.uscita, b),
+    totale: t > 0 ? t : 0,
+    rami: [{ ...RAMO_TOTALE, fonte: fonteTotale ?? null, watt: t,
+             ...aspetto(t, RIFERIMENTO_BLUETTI_W, SOGLIA_W) }],
+  };
+}
+
+/**
+ * La figura della Bluetti: due ingressi, lei al centro, due uscite.
+ *
+ * `b` e' l'apparecchio del cloud, `fonte` quel che torna `scegliFonte` in
+ * `lib/bluetti-bt.js`: i tre numeri con la fonte di ciascuno.
+ *
+ * **Quando `fonte` c'e', e' lei l'autorita'**, carica compresa. Il 21/11/2026
+ * il quadrante segnava 100% mentre la Bluetti erogava 400 W, perche' un pezzo
+ * della pagina leggeva una fonte e un pezzo un'altra. I quattro valori di
+ * questa figura devono venire dallo stesso posto da cui li prende la scheda
+ * sopra, o la pagina torna a fare conti fra due istanti diversi.
+ */
+export function ramiDellaBluetti(b, fonte = null) {
+  const carica = fonte ? numero(fonte.carica) : numero(b?.carica);
+  const entra = numero(fonte?.entra_w);
+  const esce = numero(fonte?.esce_w);
+  // Senza cloud **e** senza un numero dalla scatoletta non c'e' niente da
+  // disegnare. Prima bastava l'assenza del cloud, e la figura spariva dalla
+  // pagina mentre la scatoletta leggeva la Bluetti ogni due minuti: lo stesso
+  // buco di 04eeb93, un piano sotto.
+  if (!b && carica == null && entra == null && esce == null) return null;
+  return {
+    carica,
+    entrata: latoBluetti(BLUETTI.entrata, b, entra, fonte?.fonte_entra),
+    uscita: latoBluetti(BLUETTI.uscita, b, esce, fonte?.fonte_esce),
   };
 }
 
@@ -353,3 +403,16 @@ export function ramiDellaCarica(fonti, { letture = false, bluetti = null,
   if (ferma) fuori.ferma = true;
   return fuori;
 }
+
+// Il riferimento dello spessore quando un lato della Bluetti si disegna con un
+// **ramo solo**, cioe' quando il cloud non manda i suoi rami e il totale lo sa
+// la scatoletta. Un ramo solo ha sempre quota uno sul proprio lato, quindi la
+// scala relativa non puo' funzionare: serve una scala assoluta, come
+// `RIFERIMENTO_USCITA_W` per le Ective.
+//
+// Il numero: la Bluetti si muove fra qualche decina di watt a vuoto e i 1733 W
+// misurati della Truma in EL2. Millecinquecento tiene dentro il campo che si
+// guarda davvero -- la colonnina che carica a ~1200 W resta un ramo grosso, la
+// Truma in EL1 a 889 W sta a meta', e qualche decina di watt resta un filo. Non
+// e' un limite e non e' una misura: e' una **scelta di disegno**.
+export const RIFERIMENTO_BLUETTI_W = 1500;

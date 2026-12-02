@@ -232,7 +232,12 @@ router.get('/stato', wrap(async (req, res) => {
     // lettura viaggia a parte, in `bluetti.vecchia`, e la pagina la scrive
     // accanto ai numeri -- il 19/11 una lettura ferma di sei minuti mostrava
     // una Bluetti al 100% mentre erogava quattrocento watt.
-    flusso_bluetti: ramiDellaBluetti((bluetti?.apparecchi || [])[0]),
+    // `fonteBluetti` e non il solo cloud: la figura deve ripiegare sulla
+    // scatoletta come fa la scheda sopra. Il 02/12/2026 la scheda diceva
+    // «esce 1207 W» e il disegno sotto restava fermo, perche' qui passava
+    // soltanto l'apparecchio del cloud -- che per questo modello non manda
+    // i rami dell'uscita.
+    flusso_bluetti: ramiDellaBluetti((bluetti?.apparecchi || [])[0], fonteBluetti),
     istantanee: ultimi,
   });
 }));

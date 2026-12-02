@@ -1005,11 +1005,17 @@ function vistaFlussoBluetti() {
   const vecchia = dati.bluetti?.vecchia;
   // Il centro va tenuto largo: con il nodo stretto la percentuale finiva
   // addosso ai capi dei rami, e si leggevano l'una sopra gli altri.
-  const CY = n => 30 + n * 52, MY = CY(0.5);
+  // La y si calcola **sul numero dei rami di quella colonna**, perche' le
+  // colonne non ne hanno sempre due: quando il cloud non manda i rami di un
+  // lato, quel lato e' un ramo solo col totale. Con la y fissa quel ramo
+  // finiva in alto e la curva scendeva di sbieco verso il centro -- sembrava
+  // un ramo mancante accanto a un ramo che non c'era.
+  const MY = 56;
+  const CY = (n, quanti) => MY + (n - (quanti - 1) / 2) * 52;
   const X0 = 70, X1 = 96, X2 = 140, X3 = 166;
 
   const colonna = (lato, rami, verso) => rami.map((r, i) => {
-    const y = CY(i);
+    const y = CY(i, rami.length);
     const via = verso === 'entra'
       ? `M${X0},${y} C${X0 + 14},${y} ${X1 - 14},${MY} ${X1},${MY}`
       : `M${X2},${MY} C${X2 + 14},${MY} ${X3 - 14},${y} ${X3},${y}`;
@@ -1025,7 +1031,7 @@ function vistaFlussoBluetti() {
   }).join('');
 
   const etichette = (rami, x, ancora) => rami.map((r, i) => {
-    const y = CY(i);
+    const y = CY(i, rami.length);
     return `<g text-anchor="${ancora}">
       <text x="${x}" y="${y - 2}" font-size="10" fill="var(--fioco)">${esc(r.nome)}</text>
       <text x="${x}" y="${y + 11}" font-size="12.5" font-weight="600"
@@ -1051,6 +1057,35 @@ function vistaFlussoBluetti() {
             f.carica == null ? '—' : num(f.carica, 0) + ' %'}</text>
         </g>
       </svg>
+      ${(() => {
+        // **Da dove viene il totale, quando e' un totale.**
+        //
+        // Un ramo solo al posto di due non e' una semplificazione grafica: e'
+        // un numero di provenienza diversa, e di grana diversa. Chi guarda
+        // deve poter sapere perche' stasera vede «Totale» e ieri vedeva
+        // «220 V» e «12 V» -- altrimenti il disegno e' cambiato da se', che
+        // e' il modo piu' rapido di perdere la fiducia in un cruscotto.
+        const quali = [
+          ['in entrata', f.entrata.rami],
+          ['in uscita', f.uscita.rami],
+        ].filter(([, rami]) => rami.some(r => r.fonte === 'bluetooth'))
+         .map(([dove]) => dove);
+        if (!quali.length) return '';
+        const eta = dati.bluetti_fonte?.eta_minuti;
+        // **Due casi diversi, e non vanno raccontati con la stessa frase.**
+        // Col cloud scollegato i rami non ci sono perche' non c'e' il cloud;
+        // col cloud collegato ci sono tutti tranne quelli dell'uscita, che
+        // per questo apparecchio non manda mai. Dire «il cloud non li manda»
+        // mentre il cloud non e' nemmeno collegato manderebbe a cercare un
+        // guasto dove non c'e', e il tasto per rimediare e' li' sotto.
+        const perche = dati.bluetti?.collegato
+          ? 'il cloud di Bluetti non manda i due rami separati per questo apparecchio'
+          : 'senza il cloud di Bluetti collegato i due rami separati non ci sono';
+        return `<div class="perche" style="text-align:center">
+          Il totale <b>${quali.join(' e ')}</b> &egrave; letto dalla scatoletta
+          via Bluetooth${eta ? `, ${esc(dilloInMinuti(eta))}` : ''}: ${perche}, e un
+          totale non si pu&ograve; scrivere al posto di un ramo.</div>`;
+      })()}
       ${muove ? '' : (() => {
         // Due frasi, e la differenza fra loro e' tutta la grammatica di questa
         // pagina: «non entra e non esce niente» e' un'**affermazione**, e si
