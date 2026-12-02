@@ -401,8 +401,16 @@ function vistaAdesso() {
   // la pagina ha sempre la stessa forma e si capisce a colpo d'occhio che cosa
   // manca. Un apparecchio che compare solo dopo essere stato collegato sembra
   // un apparecchio che non c'e'.
+  // **Senza cloud, i numeri della scatoletta vengono prima del cartello.**
+  // Visto dal vivo il 02/12/2026: il collegamento era saltato, la scatoletta
+  // leggeva la Bluetti ogni due minuti, e la pagina mostrava soltanto il
+  // quadrante vuoto con «da collegare». Il numero c'era e non si vedeva --
+  // proprio nel caso in cui la riserva serve. Il cartello resta sotto,
+  // perche' ricollegare serve davvero: il Bluetooth non da' i rami della
+  // 220 e del 12 V, ne' la modalita', ne' i comandi.
   const capo = !dati.bluetti?.collegato
-    ? `<div class="scheda">
+    ? `${f.fonte === 'bluetooth' ? soloBluetooth(f) : ''}
+       <div class="scheda">
         ${manometro({ pct: null, nome: 'Bluetti Elite 300', atteso: true, perche: 'da collegare' })}
         <div class="nota" style="margin-top:10px">Serve una volta sola: si apre la pagina di Bluetti, si preme <b>Agree</b>, e a quel punto chiede l’accesso al tuo account. Si entra, e si torna qui da soli.</div>
         <a class="btn primario largo" style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="${esc(dati.collegamento?.indirizzo || '#')}">Collega la Bluetti</a></div>`

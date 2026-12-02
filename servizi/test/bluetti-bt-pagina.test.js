@@ -92,3 +92,18 @@ test('accanto a un numero del Bluetooth c’è la SUA età, non quella del cloud
   assert.match(app, /f\.eta_minuti/,
     'l’età accanto a un numero del Bluetooth è ancora quella del cloud');
 });
+
+test('anche senza cloud collegato i numeri della scatoletta si vedono', () => {
+  // **Visto dal vivo il 02/12/2026.** Il collegamento al cloud di Bluetti
+  // era saltato: la pagina mostrava il quadrante vuoto e il tasto «Collega
+  // la Bluetti», mentre la scatoletta leggeva carica 100%, entra 0, esce 0
+  // ogni due minuti. Il numero c'era e non si vedeva.
+  //
+  // Il ramo «solo Bluetooth» stava **dopo** il controllo `collegato`, quindi
+  // non veniva mai raggiunto proprio nel caso in cui la riserva serve. Il
+  // cartello per ricollegare resta — serve — ma sopra ci vanno i numeri.
+  const i = app.indexOf('!dati.bluetti?.collegato');
+  assert.ok(i > 0, 'non trovo il ramo del cloud non collegato');
+  assert.match(app.slice(i, i + 700), /soloBluetooth/,
+    'senza cloud collegato la lettura della scatoletta resta invisibile');
+});
