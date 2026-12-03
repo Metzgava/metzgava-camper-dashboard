@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import quando_bluetti
 from quando_bluetti import tocca_alla_bluetti as quando
 
 
@@ -86,3 +87,43 @@ class ProveQuandoLeggere(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProveQualcunoGuarda(unittest.TestCase):
+    """Il ricordo di «qualcuno sta guardando la pagina», e quanto dura.
+
+    **Chiesto dal proprietario il 03/12/2026.** Ha acceso l'uscita 220 della
+    Bluetti e l'app non ha segnalato niente per dodici minuti: a riposo si
+    rilegge ogni dieci, e quel numero non si vuole abbassare -- la radio costa
+    corrente alla batteria servizi tutta la notte, per niente.
+
+    La via d'uscita: **mentre la pagina e' aperta** la scatoletta lo sa gia',
+    perche' chiede ogni quindici secondi che passo tenere. Quella stessa
+    risposta dice «qualcuno guarda», e tanto basta.
+
+    Il ricordo scade da se'. Se il giro svelto muore, senza scadenza la
+    Bluetti verrebbe riletta a ogni giro per sempre, e nessuno se ne
+    accorgerebbe finche' il camper non resta al buio.
+    """
+
+    def test_senza_nessuna_risposta_nessuno_guarda(self):
+        self.assertFalse(quando_bluetti.qualcuno_guarda(None, 1000))
+
+    def test_una_risposta_appena_arrivata_vale(self):
+        self.assertTrue(quando_bluetti.qualcuno_guarda(1000, 1001))
+
+    def test_un_ricordo_vecchio_non_vale_piu(self):
+        # Tre domande perse di fila: il giro svelto chiede ogni quindici
+        # secondi. Si sbaglia verso il lento, come ovunque qui dentro.
+        vecchio = 1000 - quando_bluetti.GUARDANO_VALE_S
+        self.assertFalse(quando_bluetti.qualcuno_guarda(vecchio, 1000))
+
+    def test_il_ricordo_vale_fino_al_limite(self):
+        quasi = 1000 - quando_bluetti.GUARDANO_VALE_S + 1
+        self.assertTrue(quando_bluetti.qualcuno_guarda(quasi, 1000))
+
+    def test_un_ricordo_dal_futuro_non_vale(self):
+        # L'orologio usato e' monotono e non torna indietro, ma un numero
+        # dal futuro vorrebbe dire che qualcosa non e' quel che credo:
+        # non e' una ragione per tenere la radio accesa.
+        self.assertFalse(quando_bluetti.qualcuno_guarda(1010, 1000))

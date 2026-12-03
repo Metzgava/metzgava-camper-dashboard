@@ -22,6 +22,39 @@ PASSO_FERMO_S = 600
 QUOTA_DEL_PASSO = 0.5
 
 
+# Quanto dura il ricordo di «qualcuno sta guardando la pagina».
+#
+# **Nasce dal 03/12/2026.** Il proprietario ha acceso l'uscita 220 e l'app non
+# ha segnalato niente per dodici minuti: a riposo si rilegge ogni dieci. Quel
+# numero non si abbassa -- la radio accesa costa corrente alla batteria
+# servizi tutta la notte, per niente. Ma **mentre la pagina e' aperta** la
+# scatoletta lo sa gia', perche' chiede al server ogni quindici secondi che
+# passo tenere: quella stessa risposta dice «qualcuno guarda».
+#
+# Quarantacinque secondi sono tre domande perse di fila. Il ricordo deve
+# scadere da se': se il giro svelto muore, senza scadenza la Bluetti verrebbe
+# riletta a ogni giro per sempre, e nessuno se ne accorgerebbe finche' il
+# camper non resta al buio. Si sbaglia verso il lento, come ovunque qui.
+GUARDANO_VALE_S = 45
+
+
+def qualcuno_guarda(quando_s, adesso_s, vale_s=GUARDANO_VALE_S):
+    """Se l'ultima risposta «qualcuno guarda» e' ancora buona.
+
+    `quando_s` e' l'istante monotono di quella risposta, o `None` se non ce
+    n'e' mai stata una -- o se l'ultima diceva di no, che e' un'affermazione
+    e vale subito.
+
+    Un istante **dal futuro** non vale: l'orologio e' monotono e non torna
+    indietro, quindi vorrebbe dire che qualcosa non e' quel che credo, e non
+    e' una ragione per tenere la radio accesa.
+    """
+    if quando_s is None:
+        return False
+    passati = adesso_s - quando_s
+    return 0 <= passati < vale_s
+
+
 def tocca_alla_bluetti(*, stato_scorso, da_quanto_s, passo_s,
                        in_taratura=False, chiesta=False, speso_s=0,
                        passo_fermo_s=PASSO_FERMO_S):

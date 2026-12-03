@@ -45,7 +45,7 @@ from impronta_codice import impronta_della_cartella  # noqa: E402
 # sul disco. Leggerla a ogni giro direbbe «sono aggiornata» a un servizio
 # che sta eseguendo il codice di prima.
 IMPRONTA_CODICE = impronta_della_cartella(QUI)
-from quando_bluetti import tocca_alla_bluetti  # noqa: E402
+from quando_bluetti import qualcuno_guarda, tocca_alla_bluetti  # noqa: E402
 CODA = Path(os.environ.get("AGENTE_CODA", QUI / "coda.jsonl"))
 CODA_MAX = 5000                      # righe: oltre, si buttano le piu' vecchie
 
@@ -679,6 +679,19 @@ _BLUETTI_DETTI = set()
 # processo: al riavvio si rilegge al primo giro, che e' quel che si vuole.
 _BLUETTI_ULTIMA = {"stato": None, "quando": None, "chiesta": False}
 
+# L'ultima volta che il server ha detto «qualcuno guarda la pagina».
+#
+# **Nasce dal 03/12/2026.** Acceso il 220 della Bluetti, l'app non ha
+# segnalato niente per dodici minuti: a riposo si rilegge ogni dieci. Il passo
+# lento non si abbassa -- la radio accesa costa corrente alla batteria servizi
+# tutta la notte, per niente -- ma mentre la pagina e' aperta la domanda nasce
+# adesso, e la risposta puo' arrivare al giro dopo invece che fra dieci minuti.
+#
+# Il dato c'era gia': `chiede_il_vivo` lo chiede quattro volte al minuto per
+# decidere il passo del giro svelto, e `tocca_alla_bluetti` accetta `chiesta`
+# da sempre. Mancavano solo questi due capi uniti.
+_GUARDANO = {"quando": None}
+
 
 def forse_la_bluetti_assente(conf):
     """La Bluetti non si e' annunciata: forse la teniamo occupata noi.
@@ -721,7 +734,13 @@ async def forse_la_bluetti(conf, dispositivo, speso_s):
             da_quanto_s=da_quanto,
             passo_s=passo_di(conf),
             in_taratura=bool(conf.get("_in_taratura")),
-            chiesta=_BLUETTI_ULTIMA["chiesta"],
+            # Due ragioni per chiederla, e la seconda e' quella nuova:
+            # mentre la pagina e' aperta si rilegge a ogni giro anche se lei
+            # e' ferma. Chiusa la pagina il ricordo scade e si torna al passo
+            # lento: la precedenza delle Ective non si tocca comunque, la
+            # regola del budget sta un gradino sopra questa.
+            chiesta=(_BLUETTI_ULTIMA["chiesta"]
+                     or qualcuno_guarda(_GUARDANO["quando"], adesso)),
             speso_s=speso_s,
             passo_fermo_s=int(conf.get("bluetti_passo_fermo_s",
                                        PASSO_FERMO_BLUETTI_S))):
@@ -1324,11 +1343,20 @@ async def ciclo_svelto(conf_viva):
             if acceso:
                 log.info("nessuno guarda piu': torno al passo normale")
             acceso = False
+            # Si cancella **subito**, non si lascia scadere. `None` vuol dire
+            # «nessuno guarda» -- il server aspetta gia' novanta secondi
+            # prima di dirlo -- oppure che la rete e' caduta: non si
+            # distinguono, e in tutti e due i casi la Bluetti torna al suo
+            # passo. Si sbaglia verso il lento.
+            _GUARDANO["quando"] = None
             await asyncio.sleep(15)
             continue
         if not acceso:
             log.info("qualcuno guarda: passo svelto, un giro ogni %d secondi", passo)
             acceso = True
+        # Lo sa anche il giro lento, che e' l'unico che puo' leggere la
+        # Bluetti: il giro svelto non si collega a niente.
+        _GUARDANO["quando"] = time.monotonic()
         if RADIO.locked():
             # Il giro lento sta usando la radio: si salta, non si accoda.
             await asyncio.sleep(passo)

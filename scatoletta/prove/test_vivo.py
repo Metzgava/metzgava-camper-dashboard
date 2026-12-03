@@ -18,13 +18,15 @@ buio.
 """
 import asyncio
 import sys
+import time
 import unittest
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI.parent))
 
-import agente  # noqa: E402
+import agente
+import quando_bluetti  # noqa: E402
 
 
 class ProvePasso(unittest.TestCase):
@@ -138,3 +140,99 @@ class ProveDueRitmi(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProveGuardano(unittest.IsolatedAsyncioTestCase):
+    """Il giro svelto dice al giro lento che qualcuno sta guardando.
+
+    **Nasce dal 03/12/2026.** Il proprietario ha acceso l'uscita 220 della
+    Bluetti e l'app non ha segnalato niente per dodici minuti: a riposo la
+    Bluetti si rilegge ogni dieci, e quel passo non si abbassa -- la radio
+    accesa costa corrente alla batteria servizi tutta la notte.
+
+    L'informazione c'era gia' e non la usava nessuno: `chiede_il_vivo` torna
+    un passo quando qualcuno guarda e `None` quando no, quattro volte al
+    minuto. `tocca_alla_bluetti` accetta `chiesta` da sempre, e nessuno gliela
+    passava. Qui si uniscono i due capi.
+    """
+
+    async def asyncSetUp(self):
+        self.vero_giro = agente.giro_svelto
+        self.vero_chiede = agente.chiede_il_vivo
+
+        async def finto_giro(conf, secondi_ascolto=5):
+            pass
+
+        agente.giro_svelto = finto_giro
+        agente.RADIO = asyncio.Lock()
+        agente._GUARDANO["quando"] = None
+
+    async def asyncTearDown(self):
+        agente.giro_svelto = self.vero_giro
+        agente.chiede_il_vivo = self.vero_chiede
+        agente._GUARDANO["quando"] = None
+
+    async def lancia_un_attimo(self, secondi=0.3):
+        compito = asyncio.create_task(
+            agente.ciclo_svelto(lambda: {"server": "x", "chiave": "y"}))
+        await asyncio.sleep(secondi)
+        compito.cancel()
+        try:
+            await compito
+        except asyncio.CancelledError:
+            pass
+
+    async def test_mentre_qualcuno_guarda_il_giro_lento_lo_sa(self):
+        agente.chiede_il_vivo = lambda conf: agente.SVELTO_MINIMO
+        await self.lancia_un_attimo()
+        self.assertTrue(
+            quando_bluetti.qualcuno_guarda(agente._GUARDANO["quando"],
+                                           time.monotonic()),
+            "il giro lento non sa che la pagina e' aperta")
+
+    async def test_quando_nessuno_guarda_il_ricordo_si_cancella_subito(self):
+        # `None` dal server vuol dire «nessuno guarda» -- il server aspetta
+        # gia' novanta secondi prima di dirlo -- **oppure** che la rete e'
+        # caduta. Non si distinguono, e si sbaglia verso il lento: in
+        # entrambi i casi la Bluetti torna al suo passo.
+        agente._GUARDANO["quando"] = time.monotonic()
+        agente.chiede_il_vivo = lambda conf: None
+        await self.lancia_un_attimo()
+        self.assertIsNone(agente._GUARDANO["quando"],
+                          "la radio resta sveglia con nessuno che guarda")
+
+
+class ProveLaBluettiQuandoSiGuarda(unittest.IsolatedAsyncioTestCase):
+    """Chi legge quel ricordo: il cancello della Bluetti."""
+
+    def setUp(self):
+        self.vero_tocca = agente.tocca_alla_bluetti
+        self.chiesto = []
+
+        def finto_tocca(**kw):
+            self.chiesto.append(kw)
+            return False          # non si legge: qui si guarda solo la domanda
+
+        agente.tocca_alla_bluetti = finto_tocca
+        agente._GUARDANO["quando"] = None
+
+    def tearDown(self):
+        agente.tocca_alla_bluetti = self.vero_tocca
+        agente._GUARDANO["quando"] = None
+
+    async def test_con_la_pagina_aperta_la_bluetti_e_chiesta(self):
+        agente._GUARDANO["quando"] = time.monotonic()
+        await agente.forse_la_bluetti({"minuti": 2}, None, 0)
+        self.assertTrue(self.chiesto[0]["chiesta"],
+                        "la pagina e' aperta e la Bluetti non viene chiesta")
+
+    async def test_con_la_pagina_chiusa_non_e_chiesta(self):
+        await agente.forse_la_bluetti({"minuti": 2}, None, 0)
+        self.assertFalse(self.chiesto[0]["chiesta"],
+                         "si legge la Bluetti anche se non guarda nessuno")
+
+    async def test_un_ricordo_scaduto_non_la_chiede(self):
+        agente._GUARDANO["quando"] = time.monotonic() - 600
+        await agente.forse_la_bluetti({"minuti": 2}, None, 0)
+        self.assertFalse(self.chiesto[0]["chiesta"],
+                         "un ricordo di dieci minuti fa tiene la radio accesa")
