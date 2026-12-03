@@ -244,7 +244,18 @@ router.get('/stato', wrap(async (req, res) => {
     // «esce 1207 W» e il disegno sotto restava fermo, perche' qui passava
     // soltanto l'apparecchio del cloud -- che per questo modello non manda
     // i rami dell'uscita.
-    flusso_bluetti: ramiDellaBluetti((bluetti?.apparecchi || [])[0], fonteBluetti),
+    // `nelleEctiveW` apre il lato uscita in tre rami -- alle Ective, consumi
+    // del camper, dispersi nel caricatore -- quando il conto si puo' fare. E'
+    // il ramo della 220 della figura sopra: lo stesso numero, cosi' le due
+    // figure non possono dire due cose diverse sullo stesso istante. L'eta'
+    // viaggia con lui, perche' su una lettura vecchia non si scompone niente.
+    flusso_bluetti: ramiDellaBluetti(
+      (bluetti?.apparecchi || [])[0], fonteBluetti,
+      {
+        nelleEctiveW: conti.fonti_ective?.rete_w ?? null,
+        minutiEctive: etaEctiveMinuti(ultimi),
+      },
+    ),
     istantanee: ultimi,
   });
 }));

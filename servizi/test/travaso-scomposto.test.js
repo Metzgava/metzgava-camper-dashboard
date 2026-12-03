@@ -24,11 +24,29 @@ test('i tre pezzi sommano esattamente quel che e’ stato misurato', () => {
 });
 
 test('il caso del proprietario, 23/11/2026', () => {
+  // I numeri corretti: il caricatore, per metterne 199 nelle batterie, ne
+  // tira 199 / 0,875 = 227, e ne disperde 28. Il resto della presa,
+  // 447 - 227 = 220, lo stanno prendendo i carichi del camper.
   const s = scomposizione(447, 199);
-  assert.equal(Math.round(s.dispersi), 56);       // 447 x 0,125
+  assert.equal(Math.round(s.dispersi), 28);       // 199 / 0,875 - 199
   assert.equal(Math.round(s.nelle_ective), 199);
-  assert.equal(Math.round(s.consumi), 192);       // 447 x 0,875 - 199
+  assert.equal(Math.round(s.consumi), 220);       // 447 - 199 / 0,875
   assert.equal(s.torna, true);
+});
+
+test('i dispersi sono quelli del caricatore, non di tutta la presa', () => {
+  // **Il guasto del 03/12/2026.** Il conto moltiplicava i watt alla presa per
+  // il rendimento del caricatore e chiamava «dispersi» tutto il resto: cosi'
+  // addebitava al caricatore anche le perdite di corrente che nel caricatore
+  // non e' mai passata. Il frigo e lo Starlink non scaldano il caricatore.
+  //
+  // Si vede meglio al limite: con la 220 che alimenta **solo** carichi del
+  // camper e niente nelle batterie, il caricatore non lavora e non puo'
+  // disperdere niente.
+  const s = scomposizione(400, 0);
+  assert.equal(Math.round(s.dispersi), 0,
+    'il caricatore disperde senza caricare niente');
+  assert.equal(Math.round(s.consumi), 400);
 });
 
 test('senza consumi, tutto quel che arriva finisce nelle batterie', () => {
@@ -58,8 +76,11 @@ test('senza numeri non si scompone niente', () => {
   assert.equal(scomposizione(0, 0), null, 'una presa spenta non ha niente da scomporre');
 });
 
-test('i dispersi non dipendono da quanto si consuma', () => {
-  // Sono una proprieta' del caricatore, non di chi tira corrente: a parita'
-  // di watt alla presa restano gli stessi.
-  assert.equal(scomposizione(447, 199).dispersi, scomposizione(447, 50).dispersi);
+test('i dispersi dipendono da quanto passa nel caricatore, non da quanto esce dalla presa', () => {
+  // Sono una proprieta' del caricatore, e l'altra meta' del ragionamento e'
+  // che allora dipendono da quanto **il caricatore** porta: a parita' di watt
+  // nelle batterie restano gli stessi, qualunque cosa d'altro tiri corrente
+  // dalla stessa presa.
+  assert.equal(scomposizione(447, 199).dispersi, scomposizione(300, 199).dispersi);
+  assert.notEqual(scomposizione(447, 199).dispersi, scomposizione(447, 50).dispersi);
 });

@@ -59,6 +59,20 @@ const NUM = v => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
 // caricatore, e i tre numeri sommano esattamente il misurato: chi guarda puo'
 // controllare il conto a occhio.
 //
+// **Il verso del conto, corretto il 03/12/2026.** Il primo conto partiva dalla
+// presa: `uscita * rendimento` era «quel che arriva», e il resto «dispersi».
+// Cosi' addebitava al caricatore anche le perdite di corrente che nel
+// caricatore non e' mai passata -- il frigo e lo Starlink non lo scaldano. Nel
+// caso del proprietario diceva 56 W dispersi e 192 di consumi, invece di 28 e
+// 220: il confine fra le due era spostato del 14 %, e quel confine e'
+// esattamente quel che si vuole leggere.
+//
+// Si parte dall'altro capo. Quel che si **misura** e' quanto entra nelle
+// batterie; il caricatore, per metterlo dentro, deve tirarne
+// `entra / rendimento`, e la differenza e' la sua perdita. Tutto il resto
+// della presa non e' passato dal caricatore: sono carichi del camper. I tre
+// numeri sommano ancora esattamente il misurato.
+//
 // **Mai un negativo.** Se nelle batterie entra piu' di quanto possa arrivare
 // -- rendimento vero migliore di quello di targa, o una terza fonte che carica
 // insieme -- la sottrazione va sotto zero. «Consumi: -20 W» e' un'assurdita'
@@ -67,10 +81,11 @@ const NUM = v => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
 export function scomposizione(uscitaW, nelleEctiveW, { caricatore = RENDIMENTO_CARICATORE } = {}) {
   const uscita = NUM(uscitaW), entra = NUM(nelleEctiveW);
   if (uscita == null || entra == null || !(uscita > 0)) return null;
-  const arriva = uscita * caricatore;
-  const consumi = arriva - entra;
+  // Quanto tira il caricatore dalla presa per mettere `entra` nelle batterie.
+  const tirati = entra / caricatore;
+  const consumi = uscita - tirati;
   return {
-    dispersi: uscita - arriva,
+    dispersi: tirati - entra,
     nelle_ective: entra,
     consumi: consumi < 0 ? null : consumi,
     torna: consumi >= 0,

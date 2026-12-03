@@ -17,14 +17,16 @@ test('col travaso in corso il ramo della 220 porta la scomposizione', () => {
   const f = ramiDellaCarica(fonti, { letture: true, bluetti: conTravaso });
   const s = ramo220(f).scomposizione;
   assert.ok(s, 'il ramo non dice di cosa e’ fatto il buco');
-  assert.equal(Math.round(s.dispersi), 56);
-  assert.equal(Math.round(s.consumi), 192);
+  // I numeri corretti il 03/12/2026: il caricatore, per metterne 199 nelle
+  // batterie, ne tira 227 e ne disperde 28; il resto della presa e' consumo.
+  assert.equal(Math.round(s.dispersi), 28);
+  assert.equal(Math.round(s.consumi), 220);
   assert.equal(Math.round(s.nelle_ective), 199);
 });
 
 test('senza travaso riconosciuto non si scompone niente', () => {
   // La 220 accesa potrebbe alimentare il bollitore: quei watt non passano dal
-  // caricatore, e dire «56 dispersi» sarebbe inventato.
+  // caricatore, e dire «28 dispersi» sarebbe inventato.
   const f = ramiDellaCarica(fonti, { letture: true, bluetti: { uscita_ac_w: 447 } });
   assert.equal(ramo220(f).scomposizione, undefined);
 });

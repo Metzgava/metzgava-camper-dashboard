@@ -1043,7 +1043,12 @@ function vistaFlussoBluetti() {
   // finiva in alto e la curva scendeva di sbieco verso il centro -- sembrava
   // un ramo mancante accanto a un ramo che non c'era.
   const MY = 56;
-  const CY = (n, quanti) => MY + (n - (quanti - 1) / 2) * 52;
+  // Il passo verticale **dipende da quanti rami ha quella colonna**. Col
+  // passo fisso di 52 px i tre rami per destinazione uscivano dal riquadro:
+  // il primo a y=4 e il terzo a y=108, con le etichette tagliate sopra e
+  // sotto. Un ramo tagliato a meta' non dice «tre rami», dice «figura rotta».
+  const PASSO = quanti => (quanti >= 3 ? 38 : 52);
+  const CY = (n, quanti) => MY + (n - (quanti - 1) / 2) * PASSO(quanti);
   const X0 = 70, X1 = 96, X2 = 140, X3 = 166;
 
   const colonna = (lato, rami, verso) => rami.map((r, i) => {
@@ -1057,7 +1062,8 @@ function vistaFlussoBluetti() {
         stroke-linecap="round" opacity="${r.attivo ? 1 : (r.ignoto ? .35 : .55)}"
         ${r.ignoto && !r.attivo ? 'stroke-dasharray="3 5"' : ''}/>
       ${r.attivo ? `<path d="${via}" stroke="var(--carta)" stroke-width="${Math.max(1.5, r.spessore - 3)}"
-        fill="none" stroke-linecap="round" stroke-dasharray="7 7" class="scorre"
+        fill="none" stroke-linecap="round" stroke-dasharray="${
+        r.certezza && r.certezza !== 'misurato' ? '2 7' : '7 7'}" class="scorre"
         style="animation-duration:${r.secondi}s"/>` : ''}
     </g>`;
   }).join('');
@@ -1097,10 +1103,14 @@ function vistaFlussoBluetti() {
         // deve poter sapere perche' stasera vede «Totale» e ieri vedeva
         // «220 V» e «12 V» -- altrimenti il disegno e' cambiato da se', che
         // e' il modo piu' rapido di perdere la fiducia in un cruscotto.
+        //
+        // Un lato scomposto per destinazione non entra qui: non mostra un
+        // totale al posto dei rami, ne ha tre suoi, e la provenienza del
+        // numero da cui partono la dichiara la frase sotto.
         const quali = [
-          ['in entrata', f.entrata.rami],
-          ['in uscita', f.uscita.rami],
-        ].filter(([, rami]) => rami.some(r => r.fonte === 'bluetooth'))
+          ['in entrata', f.entrata],
+          ['in uscita', f.uscita],
+        ].filter(([, l]) => !l.destinazione && l.rami.some(r => r.fonte === 'bluetooth'))
          .map(([dove]) => dove);
         if (!quali.length) return '';
         const eta = dati.bluetti_fonte?.eta_minuti;
@@ -1117,6 +1127,34 @@ function vistaFlussoBluetti() {
           Il totale <b>${quali.join(' e ')}</b> &egrave; letto dalla scatoletta
           via Bluetooth${eta ? `, ${esc(dilloInMinuti(eta))}` : ''}: ${perche}, e un
           totale non si pu&ograve; scrivere al posto di un ramo.</div>`;
+      })()}
+      ${(() => {
+        // **Dove va quel che esce**, chiesto dal proprietario il 03/12/2026
+        // guardando 478 W uscire dalla Bluetti: «puoi separare quanto va alle
+        // Ective e quanto consuma il camper». Sono due cose opposte in un
+        // numero solo -- energia spostata da una batteria all'altra, che si
+        // ritrovera', ed energia spesa.
+        //
+        // La frase sta sotto il disegno e non dentro: nell'SVG ci stanno tre
+        // nomi corti, non il metodo con cui sono stati ricavati. E il metodo
+        // va detto, perche' **nessuno dei tre e' misurato**: due sono
+        // sottrazioni e il terzo viene da un rendimento di targa. Tre numeri
+        // secchi accanto a tre rami verdi direbbero «misurato» senza
+        // scriverlo.
+        if (!f.uscita.destinazione) return '';
+        const r = id => f.uscita.rami.find(x => x.id === id);
+        const w = v => `<b>${num(v, 0)} W</b>`;
+        const eta = dati.bluetti_fonte?.eta_minuti;
+        const da = f.uscita.fonte === 'bluetooth'
+          ? ` (letti dalla scatoletta via Bluetooth${eta ? `, ${esc(dilloInMinuti(eta))}` : ''})`
+          : '';
+        return `<div class="perche" style="text-align:center">
+          Dei ${w(f.uscita.totale)} che escono${da}: \u{1F50B} ${w(r('ective').watt)}
+          <b>alle Ective</b> (<i>dedotto</i>: il totale che entra nelle batterie meno il sole
+          e l\u2019alternatore) \u00b7 \u{1F3E0} ${w(r('camper').watt)} <b>consumi del camper</b>
+          (<i>per differenza</i>) \u00b7 \u2668\ufe0f ${w(r('dispersi').watt)} <b>dispersi</b>
+          in calore nel caricatore (<i>stima</i>, dal rendimento di targa).
+          Nessuno dei tre \u00e8 misurato, e sommano esattamente quel che esce.</div>`;
       })()}
       ${muove ? '' : (() => {
         // Due frasi, e la differenza fra loro e' tutta la grammatica di questa

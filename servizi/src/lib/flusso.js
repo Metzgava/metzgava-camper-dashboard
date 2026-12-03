@@ -173,6 +173,104 @@ const BLUETTI = {
 // e la pagina gli scrive accanto da dove viene.
 const RAMO_TOTALE = { id: 'totale', nome: 'Totale', icona: '\u26A1' };
 
+// I tre rami del lato uscita quando si sa **dove va** quel che esce: alle
+// Ective, ai consumi del camper, disperso in calore nel caricatore.
+//
+// **Chiesto dal proprietario il 03/12/2026**, guardando 478 W uscire dalla
+// Bluetti: «puoi separare quanto va alle Ective e quanto consuma il camper».
+// Sono due cose opposte messe in un numero solo -- energia spostata da una
+// batteria all'altra, che si ritrovera', ed energia spesa.
+//
+// L'ordine: i due che vengono da una sottrazione prima, la stima per ultima.
+// E' la stessa regola di `FONTI`, dove la 220 sta in fondo perche' e' dedotta.
+//
+// Nessuno dei tre e' misurato, e ognuno lo dichiara. `nelle_ective` e' il
+// ramo della 220 della figura delle Ective, che e' il totale meno il sole
+// meno l'alternatore; `consumi` e' una seconda sottrazione; `dispersi` viene
+// da un rendimento di targa.
+const DESTINI = [
+  { id: 'ective', nome: 'Alle Ective', icona: '\u{1F50B}', campo: 'nelle_ective', certezza: 'dedotto' },
+  { id: 'camper', nome: 'Consumi', icona: '\u{1F3E0}', campo: 'consumi', certezza: 'dedotto' },
+  { id: 'dispersi', nome: 'Dispersi', icona: '\u2668\uFE0F', campo: 'dispersi', certezza: 'stima' },
+];
+
+// I nomi sono corti perche' stanno in un'etichetta di dieci pixel accanto al
+// ramo, con **sessantasei pixel** di riquadro a disposizione: misurato sulla
+// pagina vera il 03/12/2026, «Consumi camper» ne prendeva 81 e arrivava a un
+// pixel dal bordo, «Dispersi nel caricatore» usciva del tutto. «Consumi» e'
+// anche il nome che porta gia' il ramo in uscita della figura delle Ective. Il nome per intero, e il
+// metodo con cui ognuno e' stato ricavato, li dice la frase sotto la figura --
+// che e' anche il posto giusto, perche' nessuno dei tre e' misurato.
+
+// Il totale di un lato, **solo se lo sappiamo davvero**.
+//
+// `lato()` somma i rami, e un ramo ignoto vale zero in quella somma: un lato
+// tutto tratteggiato torna `totale: 0`. Leggerlo come uno zero qui vorrebbe
+// dire prendere «non so se c'e' la colonnina» per «la colonnina non c'e'», e
+// scomporre su un'ipotesi.
+const noto = l => (l.rami.some(r => r.ignoto) ? null : numero(l.totale));
+
+// Tre interi che sommano **esattamente** `totale`, col metodo del resto piu'
+// grande: si arrotonda per difetto, e il resto va a chi aveva la virgola piu'
+// alta.
+//
+// **Visto sulla pagina vera il 03/12/2026**: 199 + 219 + 28 = 446, sotto una
+// frase che prometteva 447. Ogni numero era arrotondato per conto suo e il
+// resto si perdeva per strada. Non e' un pelo: l'unico modo che ha chi guarda
+// di controllare questa scomposizione e' sommare i tre numeri che vede, e qui
+// nessuno dei tre e' misurato -- quel controllo e' tutta la fiducia che la
+// figura si merita.
+//
+// Si arrotonda **qui** e non in pagina perche' qui girano le prove, ed e' lo
+// stesso principio per cui i conti di questa figura non stanno in `app.js`.
+function interiCheSommano(valori, totale) {
+  const giu = valori.map(v => Math.floor(v));
+  let resto = Math.round(totale) - giu.reduce((a, b) => a + b, 0);
+  const perVirgola = valori
+    .map((v, i) => [v - Math.floor(v), i])
+    .sort((a, b) => b[0] - a[0]);
+  for (const [, i] of perVirgola) {
+    if (resto <= 0) break;
+    giu[i] += 1;
+    resto -= 1;
+  }
+  return giu;
+}
+
+/**
+ * Il lato uscita scomposto per destinazione, o `null` se non si puo'.
+ *
+ * Quattro condizioni, e ognuna e' una regola che esiste gia' altrove:
+ *
+ * - **esce almeno `SOGLIA_TRAVASO_W`**: sotto, alla presa non c'e' un
+ *   caricatore che lavora ma una spia o un telefono, e quei watt non passano
+ *   dal caricatore delle servizio.
+ * - **non entra niente dalla rete**: con la colonnina attaccata la 220 la fa
+ *   lei, e quei watt possono non passare dal caricatore del camper. E' la
+ *   regola di `origineDella220`, con la stessa soglia.
+ * - **si sa quanto entra nelle Ective**: e' il numero da cui parte tutto il
+ *   conto.
+ * - **il conto torna**: `scomposizione` si rifiuta di produrre un consumo
+ *   negativo, e qui un rifiuto vale «non scompongo».
+ *
+ * E una quinta, che non e' una soglia ma un'eta'. Il conto mette insieme due
+ * misure di due apparecchi diversi: quel che esce dalla Bluetti, fresco, e
+ * quel che entra nelle Ective. Oltre `FERMA_DOPO_MINUTI` la seconda non
+ * racconta piu' lo stesso istante, e «consumi camper» diventerebbe la
+ * differenza fra due momenti lontani. Non sapere l'eta' non e' «vecchio»:
+ * `null` non autorizza a rifiutare piu' di quanto autorizzi ad affermare.
+ */
+function latoPerDestinazione(uscitaPresa, entrata, nelleEctiveW, minutiEctive) {
+  const esce = noto(uscitaPresa), entra = noto(entrata), nelle = numero(nelleEctiveW);
+  if (esce == null || entra == null || nelle == null) return null;
+  if (minutiEctive != null && minutiEctive > FERMA_DOPO_MINUTI) return null;
+  if (esce < SOGLIA_TRAVASO_W || entra >= SOGLIA_RETE_W) return null;
+  const s = scomposizione(esce, nelle);
+  if (!s || !s.torna) return null;
+  const watt = interiCheSommano(DESTINI.map(d => s[d.campo]), esce);
+  return lato(DESTINI.map(({ campo, ...f }, i) => ({ ...f, watt: watt[i] })));
+}
+
 function lato(letti) {
   const totale = letti.reduce((s, r) => s + (r.watt > 0 ? r.watt : 0), 0);
   return {
@@ -234,7 +332,8 @@ function latoBluetti(elenco, b, totale, fonteTotale, conFonte) {
  * questa figura devono venire dallo stesso posto da cui li prende la scheda
  * sopra, o la pagina torna a fare conti fra due istanti diversi.
  */
-export function ramiDellaBluetti(b, fonte = null) {
+export function ramiDellaBluetti(b, fonte = null,
+                                 { nelleEctiveW = null, minutiEctive = null } = {}) {
   const carica = fonte ? numero(fonte.carica) : numero(b?.carica);
   const entra = numero(fonte?.entra_w);
   const esce = numero(fonte?.esce_w);
@@ -243,10 +342,21 @@ export function ramiDellaBluetti(b, fonte = null) {
   // pagina mentre la scatoletta leggeva la Bluetti ogni due minuti: lo stesso
   // buco di 04eeb93, un piano sotto.
   if (!b && carica == null && entra == null && esce == null) return null;
+  // I due lati come li si vedrebbe comunque, e **da quelli** si prova la
+  // scomposizione: cosi' il conto per destinazione parte esattamente dai
+  // numeri che la figura mostra, e non da una seconda strada che potrebbe
+  // dire altro. E' la stessa ragione per cui la carica viene da `fonte`.
+  const entrata = latoBluetti(BLUETTI.entrata, b, entra, fonte?.fonte_entra, !!fonte);
+  const allaPresa = latoBluetti(BLUETTI.uscita, b, esce, fonte?.fonte_esce, !!fonte);
+  const perDestinazione = latoPerDestinazione(allaPresa, entrata, nelleEctiveW, minutiEctive);
   return {
     carica,
-    entrata: latoBluetti(BLUETTI.entrata, b, entra, fonte?.fonte_entra, !!fonte),
-    uscita: latoBluetti(BLUETTI.uscita, b, esce, fonte?.fonte_esce, !!fonte),
+    entrata,
+    // Quando si sa dove va, il lato uscita risponde a quella domanda: «da
+    // quale presa esce» e' quasi sempre una sola, e non dice niente.
+    uscita: perDestinazione
+      ? { ...perDestinazione, fonte: allaPresa.rami[0]?.fonte ?? null, destinazione: true }
+      : allaPresa,
   };
 }
 
