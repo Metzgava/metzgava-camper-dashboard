@@ -1757,6 +1757,55 @@ async function viewPianifica(id) {
   ganciPianifica(id, d);
 }
 
+// Quanto costa percorrere una tratta: gasolio piu' pedaggio. I chilometri
+// da soli non si confrontano - fra due strade si sceglie sul costo - ma il
+// costo va detto per quel che e', cioe' una stima.
+//
+// **Senza chilometri torna `null`, non zero.** Una tratta di cui non si
+// sanno i chilometri non costa niente: non si sa quanto costa. Zero vuol
+// dire «gratis», ed e' l'errore che rassicura.
+function costoTratta(l, trip) {
+  const km = +l.distance_km;
+  if (!(km > 0)) return null;
+  const v = settings.vehicle || {};
+  const kmL = +(trip?.km_per_liter || v.km_per_liter || 10);
+  const euL = +(trip?.fuel_price ?? v.fuel_price ?? 1.75);
+  const gasolio = kmL > 0 ? (km / kmL) * euL : null;
+  // `pedaggio_km` e' null quando il calcolatore non l'ha detto: li' non si
+  // sa se c'e' autostrada, e non e' la stessa cosa che sapere che non ce n'e'.
+  const pedKm = l.pedaggio_km == null ? null : +l.pedaggio_km;
+  const pedaggio = pedKm == null ? null : pedKm * +(v.toll_per_km ?? 0.09);
+  return { gasolio, pedaggio, km,
+    tot: gasolio == null ? null : gasolio + (pedaggio || 0) };
+}
+
+// Il pop-up di un posto dove dormire. Un nome, su una mappa, e' quello che
+// si sa gia': quel che serve e' quanto costa, di che giorno e', perche' e'
+// stato proposto, e due link per andare a vedere.
+//
+// **Il sito del gestore accanto a park4night, non al posto suo.**
+// park4night dice dove sta e com'e', scritto da chi c'e' stato; il sito
+// dice se quest'anno e' aperto, quanto costa adesso e se si prenota.
+function popupProposta(p, numeroDelGiorno) {
+  const r = [`<b>${esc(p.nome || 'un posto')}</b>`];
+  const capo = [];
+  if (numeroDelGiorno != null) capo.push(`giorno ${numeroDelGiorno}`);
+  if (p.stato === 'scelto') capo.push('<b>scelto</b>');
+  else if (p.stato === 'guardare') capo.push('riserva');
+  if (p.tipo_p4n) capo.push(esc(p.tipo_p4n));
+  if (capo.length) r.push(`<span class="muted">${capo.join(' \u00b7 ')}</span>`);
+  // Un prezzo che non si sa si dice, non si mette a zero.
+  r.push(p.prezzo != null ? `\ud83d\udcb6 <b>${eur(p.prezzo)}</b> a notte`
+    : '\ud83d\udcb6 <i>prezzo da sapere</i>');
+  if (p.perche) r.push(`<i>${esc(String(p.perche).slice(0, 160))}</i>`);
+  const link = [];
+  if (p.link) link.push(`<a href="${esc(p.link)}" target="_blank" rel="noopener">park4night${p.p4n_id ? ' ' + esc(p.p4n_id) : ''}</a>`);
+  if (p.sito) link.push(`<a href="${esc(p.sito)}" target="_blank" rel="noopener">il loro sito</a>`);
+  if (p.lat != null) link.push(`<a href="https://www.google.com/maps/dir/?api=1&destination=${+p.lat},${+p.lon}" target="_blank" rel="noopener">portami qui</a>`);
+  if (link.length) r.push(link.join(' \u00b7 '));
+  return r.join('<br>');
+}
+
 // La mappa del giro, dentro lo spazio della pianificazione: in pieno le tappe
 // che fanno il totale, tratteggiate le strade che si stanno ancora
 // confrontando. Vederle vicine e' il motivo per cui si tengono delle
@@ -1772,6 +1821,15 @@ function disegnaGiro(d) {
     L.polyline(g, { color: COLORE_CAMPER, weight: 5, opacity: .9,
       ...(stradaDedotta(l) ? { dashArray: TRATTO_RICOSTRUITO } : {}) }).addTo(map)
       .bindPopup(`<b>Tappa ${i + 1}</b><br>${esc(l.from_name.split(',')[0])} → ${esc(l.to_name.split(',')[0])}<br>${num(l.distance_km)} km · ${dur(l.duration_min * 60)}`
+        + (() => {
+          // Il costo accanto ai chilometri: e' quello su cui si sceglie.
+          const c = costoTratta(l, d.trip);
+          if (!c || c.tot == null) return '<br><i>costo da sapere: mancano i chilometri</i>';
+          return `<br>\u26fd ${eur(c.gasolio)}`
+            + (c.pedaggio == null ? ' \u00b7 \u{1F6E3}\u{FE0F} <i>pedaggio da sapere</i>'
+              : c.pedaggio > 0 ? ` \u00b7 \u{1F6E3}\u{FE0F} ${eur(c.pedaggio)}` : '')
+            + ` \u00b7 <b>${eur(c.tot)}</b> stimati`;
+        })()
         + (stradaDedotta(l) ? '<br><i>strada ricostruita: il tracker misura i chilometri, non la strada</i>' : '')
         + (l.date ? `<br>${fdate(l.date)}` : l.giorno ? `<br>giorno ${l.giorno}` : ''));
     L.marker([l.from_lat, l.from_lon], { icon: pin(COLORE_CAMPER, i + 1) }).addTo(map).bindPopup(esc(l.from_name));
@@ -1788,6 +1846,25 @@ function disegnaGiro(d) {
     L.marker([+x.lat, +x.lon], { icon: dotIcon('#f59e0b', tipoIco(x.kind)) }).addTo(map).bindPopup(`<b>${esc(x.name)}</b>`);
     bordi.push([+x.lat, +x.lon]);
   });
+  // **I posti della lavagna.** Finche' restavano un elenco di codici non si
+  // vedeva la cosa che conta: che la riserva sta a un chilometro dal posto
+  // scelto, o che due notti di fila sono nello stesso punto. Scelti e
+  // riserve non possono avere lo stesso segno, altrimenti la mappa non dice
+  // piu' quale si e' deciso.
+  const numeroDelGiorno = new Map();
+  (d.ipotesi || []).forEach(i => (i.giorni || []).forEach(g => numeroDelGiorno.set(g.id, g.numero)));
+  (d.proposte || []).filter(p => p.lat != null && p.lon != null)
+    .forEach(p => {
+      const scelto = p.stato === 'scelto';
+      const n = numeroDelGiorno.get(p.giorno_id);
+      L.marker([+p.lat, +p.lon], {
+        icon: scelto ? pin('#7c3aed', n != null ? String(n) : '\u{1F6CF}')
+          : dotIcon('#a78bfa', '\u00b7'),
+        opacity: scelto ? 1 : .65,
+        zIndexOffset: scelto ? 400 : 0,
+      }).addTo(map).bindPopup(popupProposta(p, n));
+      if (scelto) bordi.push([+p.lat, +p.lon]);
+    });
   if (bordi.length) map.fitBounds(L.latLngBounds(bordi), { padding: [18, 18] });
   // Una mappa appena infilata nella pagina non sa ancora quanto e' larga
   setTimeout(() => map.invalidateSize(), 0);

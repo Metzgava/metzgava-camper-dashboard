@@ -553,6 +553,13 @@ export async function migrate() {
   -- senza rifare tutti i ragionamenti da capo.
   ALTER TABLE ipotesi ADD COLUMN IF NOT EXISTS diario TEXT;
 
+  -- Il sito del campeggio o dell'area, dove c'e'. park4night dice dove sta
+  -- e com'e' - l'hanno scritto quelli che ci sono stati - ma non dice se
+  -- quest'anno e' aperto, quanto costa adesso e se si prenota. Quelle tre
+  -- cose stanno sul sito del gestore, e sono le tre che servono prima di
+  -- partire.
+  ALTER TABLE proposte ADD COLUMN IF NOT EXISTS sito TEXT;
+
   -- Quello che serve per preparare un viaggio e che non sta da nessun'altra
   -- parte: un appunto, l'indirizzo di un sito, il pdf del traghetto, la pagina
   -- di una rivista fotografata. Non sono le foto del viaggio - quelle vengono
