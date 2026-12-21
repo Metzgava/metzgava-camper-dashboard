@@ -249,6 +249,9 @@ test('la rotta del GPX non indovina il mezzo e misura la traccia', () => {
   assert.ok(corpo.includes('salita_m') && corpo.includes('pendenza_max'),
     'il dislivello misurato non viene scritto');
   assert.ok(corpo.includes('da_confermare'), 'la tappa caricata non nasce da confermare');
+  // Un GPX non dichiara il dislivello: quello che diciamo l'abbiamo contato noi.
+  assert.ok(corpo.includes('m misurati'),
+    'il messaggio non dice che quel dislivello l\u2019abbiamo misurato noi');
 });
 
 // Una rotta che nessuna pagina chiama non serve a niente: il tasto per caricare
@@ -332,4 +335,35 @@ test('la provenienza arriva fino al database e alla pagina', () => {
     'la salita dichiarata da komoot non arriva alla tappa');
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /DA_CHI\[l\.salita_fonte\]/, 'la pagina non dice da dove viene il dislivello');
+});
+
+// Un GPX senza orari - cioe' un percorso disegnato invece che registrato, che
+// e' il caso piu' comune di tutti - non ha durata. La colonna `duration_min`
+// pero' e' NOT NULL, e passarle un null esplicito faceva **500 con l'errore di
+// Postgres in faccia al proprietario**.
+test('un GPX senza orari entra lo stesso, senza durata inventata', () => {
+  const rotta = readFileSync(new URL('../src/routes/pianifica.js', import.meta.url), 'utf8');
+  // I due inserimenti dei giri importati - komoot e GPX - sono i soli che
+  // possano avere una durata che non si sa. `inMappa`, che scrive le tappe di
+  // una strada calcolata, una durata ce l'ha sempre.
+  assert.equal((rotta.match(/t\.duration_min \?\? 0/g) || []).length, 2,
+    'tutti e due gli inserimenti dei giri devono reggere una durata che non si sa');
+  for (const chiave of ["router.post('/trips/:id/giro-gpx'", 'async function giroDaKomoot']) {
+    const i = rotta.indexOf(chiave);
+    assert.notEqual(i, -1, chiave);
+    const corpo = rotta.slice(i, i + 2600);
+    assert.ok(!/t\.duration_min(?!\s*\?\?)/.test(corpo),
+      chiave + ': passa duration_min cosi\u2019 com\u2019e\u2019, e un null fa 500');
+  }
+});
+
+// E uno zero scritto in quella colonna non va letto come «zero minuti»: la
+// riga diceva «0m di cammino» di una camminata che e' durata quel che e'
+// durata e che nessuno ha cronometrato.
+test('una durata che non si sa non si scrive come zero minuti', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const i = app.indexOf('${esc(capiTratta(l))}');
+  const riga = app.slice(i, i + 420);
+  assert.ok(riga.includes('l.duration_min > 0'),
+    'la riga della tappa scrive «0m» di una durata che non si conosce');
 });

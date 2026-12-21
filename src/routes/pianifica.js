@@ -619,7 +619,13 @@ async function giroDaKomoot(tripId, id) {
       to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, salita_fonte, da_confermare)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true) RETURNING *`,
     [tripId, base, t.mezzo, t.from_name, t.from_lat, t.from_lon, t.to_name, t.to_lat, t.to_lon,
-      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max,
+      // `duration_min` e' NOT NULL con DEFAULT 0: un null esplicito la viola e
+      // fa 500. Un GPX disegnato invece che registrato non ha orari, quindi non
+      // ha durata, e inventarne una da una velocita' media scelta da noi
+      // sarebbe un numero nostro spacciato per un numero del giro. Qui si
+      // scrive lo zero che la colonna vuole, e la pagina sa non leggerlo come
+      // «zero minuti».
+      t.distance_km, t.duration_min ?? 0, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max,
       t.salita_fonte])).rows[0];
   return { riga, tour, misura: t };
 }
@@ -666,9 +672,17 @@ router.post('/trips/:id/giro-gpx', gpxInMemoria.single('gpx'), wrap(async (req, 
       to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, salita_fonte, da_confermare)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true) RETURNING *`,
     [tripId, base, t.mezzo, t.from_name, t.from_lat, t.from_lon, t.to_name, t.to_lat, t.to_lon,
-      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max,
+      // `duration_min` e' NOT NULL con DEFAULT 0: un null esplicito la viola e
+      // fa 500. Un GPX disegnato invece che registrato non ha orari, quindi non
+      // ha durata, e inventarne una da una velocita' media scelta da noi
+      // sarebbe un numero nostro spacciato per un numero del giro. Qui si
+      // scrive lo zero che la colonna vuole, e la pagina sa non leggerlo come
+      // «zero minuti».
+      t.distance_km, t.duration_min ?? 0, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max,
       t.salita_fonte])).rows[0];
-  const salita = t.salita_m == null ? 'dislivello non misurato' : `\u26f0\ufe0f ${t.salita_m} m`;
+  // Un GPX non dichiara il dislivello: quello scritto qui l'abbiamo contato noi,
+  // e si dice, perche' «misurati» e «dichiarati» sono due cose diverse.
+  const salita = t.salita_m == null ? 'dislivello non misurato' : `\u26f0\ufe0f ${t.salita_m} m misurati`;
   res.json({ cosa: 'tappa', riga, detto: `In mappa: ${t.from_name} \u2014 ${t.distance_km} km \u00b7 ${salita}` });
 }));
 
