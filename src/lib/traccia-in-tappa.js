@@ -10,6 +10,7 @@
 //
 // Qui non si calcola niente. Si misura quello che la traccia dice.
 import { A_MUSCOLI } from './mezzi.js';
+import { samplePoints } from './util.js';
 
 const R = 6371000;
 const rad = g => g * Math.PI / 180;
@@ -183,7 +184,15 @@ export function tappaDaTraccia(punti, { mezzo, nome, giorno = null, date = null,
     // durata ricavata da una velocita' media scelta da noi sarebbe un numero
     // nostro presentato come un numero del giro.
     duration_min: durata_s == null ? null : Math.round(durata_s / 60),
-    geometry: p.map(x => [x.lat, x.lon]),
+    // **La riga da disegnare non e' la riga da misurare.** I chilometri qui
+    // sopra escono dai punti veri, perche' assottigliare prima taglia gli
+    // angoli e toglie strada. Ma questa geometria e' anche quella che parte
+    // verso il browser a ogni apertura del viaggio, e un GPX registrato a un
+    // punto al secondo su quattro ore fa quattordicimila coppie. Si misura sul
+    // pieno e si salva l'assottigliato - lo stesso che si fa da sempre per gli
+    // allenamenti - con cinque decimali, che valgono gia' un metro: gli altri
+    // dieci sono peso che viaggia e non si vede.
+    geometry: samplePoints(p, 500).map(x => [+x.lat.toFixed(5), +x.lon.toFixed(5)]),
     ...misuraProfilo(p, salita_dichiarata_m),
     giorno, date,
     // Come ogni tappa che l'app mette in mappa da sola: una proposta, non un

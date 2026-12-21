@@ -256,3 +256,26 @@ test('i fumetti delle mappe non scrivono A come arrivo di A', () => {
   assert.ok(!/\$\{esc\(l\.from_name\.split\(','\)\[0\]\)\} → \$\{esc\(l\.to_name\.split\(','\)\[0\]\)\}/.test(src),
     'un fumetto scrive ancora «partenza → arrivo» senza accorgersi degli anelli');
 });
+
+// Sotto «Dove dormiamo o dove ci fermiamo» ci sono i segnaposto park4night dei
+// punti del viaggio e il collegamento «Tutto il percorso su Maps». Tutti e due
+// prendevano **ogni** tappa, giri compresi: i segnaposto proponevano di
+// cercare dove parcheggiare il camper in cima a una camminata, e il percorso
+// su Maps passava gli arrivi dei giri come tappe intermedie, deviando la
+// strada del camper per andare a prendere la bici dove l'aveva lasciata.
+test('i punti del viaggio sono quelli dove il camper ci arriva', () => {
+  const src = sorgente('public/app.js');
+  const i = src.indexOf('Apri park4night sui punti del viaggio');
+  assert.notEqual(i, -1);
+  const blocco = src.slice(Math.max(0, i - 900), i + 600);
+  assert.ok(blocco.includes('conIlCamper'),
+    'i segnaposto e il percorso su Maps prendono ancora anche i giri');
+
+  const { conIlCamper } = esegui(src, ['conIlCamper'], {
+    A_MUSCOLI: new Set(['bici', 'piedi']),
+    mezzoDi: l => l.mezzo || 'camper',
+  });
+  const tappe = [{ mezzo: 'camper' }, { mezzo: 'bici' }, { mezzo: 'traghetto' }, { mezzo: 'piedi' }];
+  assert.deepEqual(conIlCamper(tappe).map(l => l.mezzo), ['camper', 'traghetto'],
+    'il camper sale sul traghetto, in bici no');
+});

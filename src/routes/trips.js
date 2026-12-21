@@ -88,6 +88,18 @@ const numeroAmmesso = (v, corrente, intero) => {
 };
 // Quanto si sale e quanto e' ripida la peggiore salita: i due numeri con cui
 // un giro in bici o a piedi si giudica, al posto di litri e pedaggi.
+// Da dove viene il dislivello, dopo una modifica.
+//
+// Se il proprietario lo corregge a mano, quel numero non e' piu' ne' misurato
+// da noi ne' dichiarato da komoot: e' suo. Lasciare la provenienza com'era
+// farebbe dire alla pagina «600 m dichiarati» di una cifra che komoot non ha
+// mai detto - attribuire a qualcun altro un numero scritto in casa e'
+// esattamente il contrario di quello per cui questa colonna esiste.
+//
+// Non si inventa una terza etichetta: senza provenienza la pagina scrive il
+// numero e basta, senza dire chi l'ha contato.
+const fonteDopoLaMano = (b, cur) => b?.salita_m === undefined ? (cur?.salita_fonte ?? null) : null;
+
 const numeriAltimetrici = (b, cur) => ({
   salita_m: numeroAmmesso(b?.salita_m, cur?.salita_m, true),
   pendenza_max: numeroAmmesso(b?.pendenza_max, cur?.pendenza_max, false),
@@ -999,9 +1011,10 @@ router.put('/legs/:id', wrap(async (req, res) => {
     ? (String(b.pedaggio_km).trim() === '' ? null : num(b.pedaggio_km))
     : (scelto ? (scelto.pedaggio_km != null ? num(scelto.pedaggio_km) : null) : (changedPts ? null : cur.pedaggio_km));
   const alt = numeriAltimetrici(b, cur);
+  const fonte = fonteDopoLaMano(b, cur);
   const leg = (await q(`UPDATE legs SET date=$2, from_name=$3, from_lat=$4, from_lon=$5, to_name=$6, to_lat=$7, to_lon=$8, distance_km=$9, duration_min=$10, fuel_price=$11, geometry=$12, notes=$13, position=coalesce($14,position), senza_gasolio=$15, pedaggio_km=$16, senza_pedaggio=$17,
       mezzo=$18, compagnia=$19, codice=$20, tariffa=$21, tariffa_currency=$22, condizioni=$23, sconto=$24, start_time=$25, end_time=$26, senza_tariffa=$27,
-      tracciato_vero=$28, scarto_ricostruzione_km=$29, salita_m=$30, pendenza_max=$31 WHERE id=$1 RETURNING *`,
+      tracciato_vero=$28, scarto_ricostruzione_km=$29, salita_m=$30, pendenza_max=$31, salita_fonte=$32 WHERE id=$1 RETURNING *`,
     [cur.id, b.date ?? cur.date, b.from?.name ?? cur.from_name, b.from?.lat ?? cur.from_lat, b.from?.lon ?? cur.from_lon, b.to?.name ?? cur.to_name, b.to?.lat ?? cur.to_lat, b.to?.lon ?? cur.to_lon,
       geo.distance_km, geo.duration_min, b.fuel_price != null && b.fuel_price !== '' ? num(b.fuel_price) : null, JSON.stringify(geo.geometry), b.notes ?? cur.notes, b.position,
       b.senza_gasolio != null ? !!b.senza_gasolio : cur.senza_gasolio, pedKm,
@@ -1011,7 +1024,7 @@ router.put('/legs/:id', wrap(async (req, res) => {
       // Il bollino della traccia vera e il suo scarto escono da
       // `numeriDellaTappa`, che sa se la riga e' stata sostituita o
       // rimessa com'era. Qui non si decide niente: si scrive.
-      geo.tracciato_vero, geo.scarto_ricostruzione_km, alt.salita_m, alt.pendenza_max])).rows[0];
+      geo.tracciato_vero, geo.scarto_ricostruzione_km, alt.salita_m, alt.pendenza_max, fonte])).rows[0];
   await costiTappa(leg.id);
   // I costi scritti a mano vengono dopo il ricalcolo: sono loro a dover restare
   await costoAMano(leg.id, 'gasolio', b.costo_gasolio);

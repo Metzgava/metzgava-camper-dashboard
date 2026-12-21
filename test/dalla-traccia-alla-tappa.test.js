@@ -450,3 +450,44 @@ test('su una traccia corta una dichiarazione non si beve al buio', () => {
   assert.equal(t.salita_m, null);
   assert.ok(t.distance_km >= 0);
 });
+
+// ---- La riga da disegnare non e' la riga da misurare ----
+//
+// I chilometri si misurano sui punti veri: assottigliare prima taglia gli
+// angoli e toglie strada. Ma quella stessa geometria e' anche quella che parte
+// verso il browser **a ogni apertura del viaggio**, e un GPX registrato a un
+// punto al secondo su quattro ore fa quattordicimila coppie. Si misura sul
+// pieno e si salva l'assottigliato, che e' quello che gia' si fa per gli
+// allenamenti.
+test('la traccia si misura sul pieno e si salva assottigliata', () => {
+  // Un giro lungo, fitto: mille punti su una decina di chilometri.
+  const n = 1000;
+  const punti = Array.from({ length: n }, (_, i) => ({
+    lat: 57 + i * 0.0001, lon: -7 + Math.sin(i / 40) * 0.0004, alt: 100 + Math.sin(i / 30) * 60,
+  }));
+  const t = tappaDaTraccia(punti, { mezzo: 'bici', nome: 'Giro lungo' });
+
+  // La misura resta quella dei punti veri.
+  const pieno = tappaDaTraccia(punti, { mezzo: 'bici', nome: 'x' });
+  assert.equal(t.distance_km, pieno.distance_km);
+  assert.ok(t.salita_m > 0);
+
+  // Ma la riga salvata e' assottigliata, e i capi restano i capi.
+  assert.ok(t.geometry.length <= 501, 'salvati ' + t.geometry.length + ' punti');
+  assert.ok(t.geometry.length > 100, 'assottigliata troppo: ' + t.geometry.length);
+  assert.equal(t.geometry[0][0], +punti[0].lat.toFixed(5));
+  assert.equal(t.geometry[t.geometry.length - 1][0], +punti[n - 1].lat.toFixed(5));
+
+  // Le coordinate non portano quindici decimali: il quinto vale gia' un metro,
+  // e gli altri dieci sono peso che viaggia e non si vede.
+  for (const [la, lo] of t.geometry) {
+    assert.ok(String(la).split('.')[1]?.length <= 5 || !String(la).includes('.'), 'lat ' + la);
+    assert.ok(String(lo).split('.')[1]?.length <= 5 || !String(lo).includes('.'), 'lon ' + lo);
+  }
+});
+
+test('una traccia corta non si assottiglia affatto', () => {
+  const punti = Array.from({ length: 80 }, (_, i) => ({ lat: 57 + i * 0.0002, lon: -7, alt: 100 + i }));
+  const t = tappaDaTraccia(punti, { mezzo: 'piedi', nome: 'Sentiero' });
+  assert.equal(t.geometry.length, 80);
+});

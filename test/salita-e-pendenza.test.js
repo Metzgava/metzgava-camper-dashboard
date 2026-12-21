@@ -1,5 +1,6 @@
 // Di un giro in bici o a piedi i numeri che contano non sono litri e pedaggi:
 // sono **quanto si sale** e **quanto e' ripida la peggiore salita**. Il
+import { readFileSync } from 'node:fs';
 // proprietario ha una soglia sua - 500 metri di dislivello, pendenze sotto il
 // 10-12% - e senza questi due numeri un giro non si puo' nemmeno giudicare.
 //
@@ -79,4 +80,33 @@ test('le due colonne esistono nel database, e ammettono il vuoto', () => {
 test('la rotta che salva una tappa scrive davvero le due colonne', () => {
   assert.match(server, /salita_m=\$\d+/);
   assert.match(server, /pendenza_max=\$\d+/);
+});
+
+// Se il proprietario corregge il dislivello a mano, quel numero non e' piu'
+// ne' misurato da noi ne' dichiarato da komoot: e' suo. Lasciare la
+// provenienza com'era farebbe dire alla pagina «600 m dichiarati» di un numero
+// che ha scritto lui, cioe' attribuire a komoot una cifra che komoot non ha
+// mai detto.
+test('un dislivello corretto a mano perde la provenienza di prima', () => {
+  const src = sorgente('src/routes/trips.js');
+  assert.match(src, /salita_fonte=\$32/, 'l\u2019UPDATE non tocca la provenienza');
+  const { fonteDopoLaMano } = esegui(src, ['fonteDopoLaMano']);
+  // Non l'ha toccato: resta quello che era.
+  assert.equal(fonteDopoLaMano({}, { salita_fonte: 'dichiarata' }), 'dichiarata');
+  assert.equal(fonteDopoLaMano({}, { salita_fonte: 'misurata' }), 'misurata');
+  // L'ha scritto lui: la provenienza di prima non vale piu'.
+  assert.equal(fonteDopoLaMano({ salita_m: 600 }, { salita_fonte: 'dichiarata' }), null);
+  assert.equal(fonteDopoLaMano({ salita_m: '' }, { salita_fonte: 'misurata' }), null);
+  assert.equal(fonteDopoLaMano({ salita_m: 0 }, { salita_fonte: 'dichiarata' }), null);
+});
+
+// E i due campi devono esistere nel modulo, se no si correggono solo
+// chiamando l'API a mano.
+test('il modulo ha i campi per dislivello e pendenza', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /name="salita_m"/, 'nessun campo per il dislivello');
+  assert.match(app, /name="pendenza_max"/, 'nessun campo per la pendenza');
+  // Si mostrano solo dove hanno senso: un camper non ha un dislivello da dire.
+  assert.match(app, /\$\('#altimetria', el\)\.hidden = !A_MUSCOLI\.has\(mezzo\(\)\)/,
+    'i campi altimetrici si offrono anche su una tappa in camper');
 });

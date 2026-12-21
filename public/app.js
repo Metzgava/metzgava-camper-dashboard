@@ -112,6 +112,13 @@ const aMuscoli = l => A_MUSCOLI.has(mezzoDi(l));
 // Questi ultimi prendono uno strato a testa, cosi' si possono guardare i soli
 // giri a piedi senza accendere anche le pedalate: un traghetto e una pedalata
 // non sono la stessa cosa, e nemmeno una pedalata e una camminata.
+// Le tappe dove il camper ci arriva davvero: quelle guidate e quelle su cui
+// ci si fa portare, perche' sul traghetto il camper ci sale. Un giro in bici
+// o a piedi finisce dove il camper non c'e': proporre di parcheggiarlo li', o
+// passare da li' per calcolare la strada, vuol dire mandarlo dove non puo'
+// andare.
+const conIlCamper = tappe => (tappe || []).filter(l => !A_MUSCOLI.has(mezzoDi(l)));
+
 const stratoDi = l => inCamper(l) ? 'camper' : aMuscoli(l) ? mezzoDi(l) : 'altri';
 
 const CAT = { gasolio: ['⛽', 'Gasolio'], traghetto: ['⛴️', 'Traghetti'], area_sosta: ['🅿️', 'Aree sosta'], campeggio: ['⛺', 'Campeggi'], pedaggi: ['🛣️', 'Pedaggi'], vitto: ['🍝', 'Vitto'], spesa: ['🛒', 'Spesa'], visite: ['🏛️', 'Visite'], manutenzione: ['🔧', 'Manutenzione'], altro: ['💶', 'Altro'],
@@ -3925,13 +3932,13 @@ async function viewTrip(id) {
       <div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>Tappe</h2>${`<div class="row">${legs.some(l => !l.external_id) ? '<button class="btn sm" id="sostituisci" title="Al posto del percorso previsto, quello davvero percorso">\ud83d\udce1 Sostituisci con CarLock</button>' : '<button class="btn sm" id="carlock">\ud83d\udce1 Importa CarLock</button>'}<button class="btn sm" id="riordina" title="Rimette le tappe in fila per data e ora">\u2195\ufe0f In ordine di data</button><button class="btn sm" id="tracciati" title="Il percorso davvero registrato dal tracker, per i giorni di questo viaggio">\ud83d\udccd Tracciati veri</button><button class="btn sm" id="damaps" title="Incolla un itinerario di Google Maps">\ud83d\uddfa\ufe0f Da Maps</button><button class="btn primary sm" id="addleg">\uff0b Tappa</button></div>`}</div>
         <div id="legs">${legs.length ? legs.map(legRow).join('') : '<div class="empty">Aggiungi la prima tappa: la distanza stradale e il costo del gasolio vengono calcolati automaticamente.</div>'}</div></div>
       <div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>\ud83c\udd7f\ufe0f Dove dormiamo o dove ci fermiamo</h2>${'<div class="row"><button class="btn sm" id="cercasoste" title="Aree sosta e campeggi alle destinazioni delle tappe">\ud83d\udd0e Alle destinazioni</button><button class="btn primary sm" id="addsosta">\uff0b Sosta</button></div>'}</div>
-        ${legs.length ? `<div class="small muted" style="padding:0 16px 10px">
-          <a class="btn sm" href="${mapsIndicazioni({ lat: legs[0].from_lat, lon: legs[0].from_lon }, { lat: legs[legs.length - 1].to_lat, lon: legs[legs.length - 1].to_lon }, legs.slice(0, -1).map(l => ({ lat: l.to_lat, lon: l.to_lon })))}" target="_blank" rel="noopener">\ud83d\uddfa\ufe0f Tutto il percorso su Maps</a>
-          ${legs.length > MAX_TAPPE_MAPS + 1 ? `<span class="small muted"> \u00b7 Google accetta ${MAX_TAPPE_MAPS} punti intermedi: le tappe oltre restano fuori</span>` : ''}
+        ${conIlCamper(legs).length ? (() => { const gomma = conIlCamper(legs); return `<div class="small muted" style="padding:0 16px 10px">
+          <a class="btn sm" href="${mapsIndicazioni({ lat: gomma[0].from_lat, lon: gomma[0].from_lon }, { lat: gomma[gomma.length - 1].to_lat, lon: gomma[gomma.length - 1].to_lon }, gomma.slice(0, -1).map(l => ({ lat: l.to_lat, lon: l.to_lon })))}" target="_blank" rel="noopener">\ud83d\uddfa\ufe0f Tutto il percorso su Maps</a>
+          ${gomma.length > MAX_TAPPE_MAPS + 1 ? `<span class="small muted"> \u00b7 Google accetta ${MAX_TAPPE_MAPS} punti intermedi: le tappe oltre restano fuori</span>` : ''}
           <div style="margin-top:8px">Apri park4night sui punti del viaggio:
-          ${[{ n: legs[0].from_name, lat: legs[0].from_lat, lon: legs[0].from_lon }, ...legs.map(l => ({ n: l.to_name, lat: l.to_lat, lon: l.to_lon }))]
+          ${[{ n: gomma[0].from_name, lat: gomma[0].from_lat, lon: gomma[0].from_lon }, ...gomma.map(l => ({ n: l.to_name, lat: l.to_lat, lon: l.to_lon }))]
             .filter(x => x.lat != null)
-            .map(x => `<a class="p4n-punto" href="${p4n(x.lat, x.lon)}" target="_blank" rel="noopener">\ud83c\udd7f\ufe0f ${esc(String(x.n).split(',')[0])}</a>`).join(' ')}</div></div>` : ''}
+            .map(x => `<a class="p4n-punto" href="${p4n(x.lat, x.lon)}" target="_blank" rel="noopener">\ud83c\udd7f\ufe0f ${esc(String(x.n).split(',')[0])}</a>`).join(' ')}</div></div>`; })() : ''}
         <div class="list" id="soste">${soste.length ? soste.map(s => sostaRiga(s, fotoSosta.get(s.id), trip.cover_photo_id)).join('') : '<div class="empty">Nessuna sosta segnata. Cercale alle destinazioni, oppure aggiungile a mano: sosta, infratto, area sosta, camping, appartamento o quello che \u00e8, con i giorni, il costo e un giudizio a stelle.</div>'}</div></div>
 
       ${(() => {
@@ -4764,6 +4771,11 @@ function legForm(trip, legs, leg = null, costi = null) {
     <div><label class="f">Arrivo</label><input id="to" required value="${esc(to?.name || '')}" placeholder="Cerca citt\u00e0 o luogo\u2026" autocomplete="off"></div>
     <div class="form-grid"><div><label class="f">Data</label><input type="date" name="date" value="${leg?.date ? iso(leg.date) : (last?.date ? iso(last.date) : (trip.start_date ? iso(trip.start_date) : today()))}"></div>
       <div id="riga-gasolio"><label class="f">Gasolio \u20ac/l (vuoto = ${trip.fuel_price ?? settings.vehicle?.fuel_price})</label><input type="number" step="0.001" name="fuel_price" value="${leg?.fuel_price ?? ''}" placeholder="${trip.fuel_price ?? settings.vehicle?.fuel_price}"></div></div>
+    <div id="altimetria" hidden class="form-grid">
+      <div><label class="f">Dislivello (m)</label><input type="number" step="1" min="0" name="salita_m" value="${leg?.salita_m ?? ''}" placeholder="vuoto = non si sa">
+        <div class="small muted">Lasciandolo vuoto resta «non misurato», che non è come scrivere zero.</div></div>
+      <div><label class="f">Salita più ripida (%)</label><input type="number" step="0.1" min="0" name="pendenza_max" value="${leg?.pendenza_max ?? ''}" placeholder="vuoto = non si sa"></div>
+    </div>
     <div id="biglietto" hidden class="stack">
       <div class="form-grid">
         <div><label class="f">Compagnia</label><input name="compagnia" value="${esc(leg?.compagnia || '')}" placeholder="Es. Moby, ITA Airways, Trenitalia"></div>
@@ -4842,6 +4854,9 @@ function legForm(trip, legs, leg = null, costi = null) {
         // Offrirlo lo stesso vuol dire far scrivere dodici euro a qualcuno e
         // non fargli vedere nessuna spesa, senza spiegazione.
         $('#biglietto', el).hidden = camper || A_MUSCOLI.has(mezzo());
+        // Dislivello e pendenza si dicono solo di un giro: di una tappa in
+        // camper o in traghetto non vuol dire niente quanto si è saliti.
+        $('#altimetria', el).hidden = !A_MUSCOLI.has(mezzo());
         $('#riga-gasolio', el).hidden = !camper;
         $('#costi-camper', el).hidden = !camper;
         $('#strade', el).hidden = !camper;
