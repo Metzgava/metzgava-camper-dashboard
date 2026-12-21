@@ -5763,6 +5763,18 @@ const viaggiDelCruscotto = (perElenco, perNumeri, inElenco = []) => {
   return r;
 };
 
+// Come si chiama lo stato di un viaggio nella tabella del Cruscotto.
+//
+// Finche' i viaggi arrivavano dagli allenamenti un pianificato li' dentro era
+// una rarita', e l'etichetta cavava «chiuso» da «non e' aperto». Adesso che i
+// pianificati partiti entrano da soli, quella scorciatoia direbbe «chiuso» di
+// un viaggio che e' in corso proprio oggi.
+const etichettaStato = stato => {
+  if (stato === 'open') return { classe: 'open', testo: 'aperto' };
+  if (stato === 'bozza') return { classe: 'bozza', testo: 'in preparazione' };
+  return { classe: 'closed', testo: 'chiuso' };
+};
+
 // Quali viaggi contano, nel Cruscotto, per i km del camper e le ore al volante.
 //
 // **Chiesto dal proprietario il 21/12/2026**, guardando i totali veri: «siamo
@@ -5779,14 +5791,24 @@ const viaggiDelCruscotto = (perElenco, perNumeri, inElenco = []) => {
 // `viaggi`: `[{ id, stato, titolo, da, a }]`, con `da` e `a` gia' risolte in
 // date ISO dalla pagina -- `a` e' la fine vera, cioe' oggi per un viaggio
 // aperto che non e' ancora rientrato.
-const viaggiCheContano = (viaggi, f = {}) => {
+//
+// `oggi` si passa da fuori perche' una regola che dipende dall'orologio, se
+// l'orologio se lo legge da sola, non si riesce a provare.
+const viaggiCheContano = (viaggi, f = {}, oggi = (d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date())) => {
   const ids = f.ids || [], stati = f.stati || [], anni = f.anni || [], mesi = f.mesi || [];
   const cerca = (f.cerca || '').trim().toLowerCase();
   const periodoScelto = !!(anni.length || mesi.length || f.dal || f.al);
   return viaggi.filter(v => {
-    // Un viaggio ancora da fare ha tappe **teoriche**: sommarle qui direbbe di
+    // Un viaggio ancora da partire ha tappe **teoriche**: sommarle direbbe di
     // aver guidato dove non si e' ancora andati, ed e' l'errore che rassicura.
-    if (v.stato === 'bozza') return false;
+    //
+    // Ma dal giorno della partenza quei chilometri si stanno facendo, e un
+    // pianificato non diventa «aperto» da solo: resta tale finche' non lo si
+    // apre a mano. Tenerlo fuori anche dopo la partenza farebbe sparire dai
+    // totali un viaggio che e' in corso. Senza data di partenza non matura
+    // mai: non si sa quando quei km diventano veri, e sceglierlo noi sarebbe
+    // inventarsi la data.
+    if (v.stato === 'bozza' && !(v.da && v.da <= oggi)) return false;
     if (stati.length && !stati.includes(v.stato)) return false;
     if (cerca && !(v.titolo || '').toLowerCase().includes(cerca)) return false;
     // Scegliere un viaggio per nome e' gia' scegliere il periodo: cercarlo e
@@ -5815,14 +5837,15 @@ const viaggiCheContano = (viaggi, f = {}) => {
 // viaggio a partire dalla sua chiave nell'elenco; una chiave che non e' un
 // viaggio (le uscite senza viaggio) non porta chilometri.
 //
-// **Qui non si scarta niente**: chi decide cosa entra e' `viaggiCheContano`,
-// e la tabella qui sotto mostra riga per riga gli stessi viaggi. Scartarne uno
-// solo nel totale farebbe un riquadro che non torna con le sue righe, e quel
-// disaccordo non si spiega a chi guarda.
-const totaliDeiViaggi = (chiavi, datiViaggio) => {
+// `contano` e' l'unico cancello, ed e' lo **stesso** che decide cosa mostrano
+// le righe della tabella qui sotto. Un viaggio puo' essere in elenco per via
+// di un allenamento e non portare chilometri -- un pianificato che deve
+// ancora partire e' il caso -- ma allora la sua riga non li mostra nemmeno:
+// un riquadro che non torna con le sue righe non si spiega a chi guarda.
+const totaliDeiViaggi = (chiavi, datiViaggio, contano = () => true) => {
   let km = 0, minuti = 0;
   for (const k of chiavi) {
-    const v = datiViaggio(k);
+    const v = contano(k) ? datiViaggio(k) : null;
     if (!v) continue;
     km += v.km || 0;
     minuti += v.minuti_guida || 0;
@@ -5932,13 +5955,18 @@ async function viewDashboard() {
         : t.start_date ? iso(t.start_date) : null);
     const inElenco = viaggiCheContano(
       trips.map(t => ({ id: t.id, stato: t.status, titolo: nomeViaggio(t), da: t.start_date ? iso(t.start_date) : null, a: fineVera(t) })),
-      { ids: dash.trips.filter(x => x !== 'none'), stati: dash.stati, anni: dash.anni, mesi: dash.mesi, dal: dash.from, al: dash.to, cerca: dash.q });
+      { ids: dash.trips.filter(x => x !== 'none'), stati: dash.stati, anni: dash.anni, mesi: dash.mesi, dal: dash.from, al: dash.to, cerca: dash.q },
+      iso(new Date()));
     const perTrip = viaggiDelCruscotto(filtra({ senzaAtleta: true }), f, inElenco);
     const tripOrd = Object.entries(perTrip).sort((a, b) => b[1].km - a[1].km);
     const datiViaggio = id => trips.find(x => x.id === +id);
     // I km del camper vengono dalle tappe del viaggio, non dagli allenamenti:
     // sono due grandezze diverse e vanno tenute separate.
-    const { km: kmCamper, minuti: guidaTot } = totaliDeiViaggi(tripOrd.map(([id]) => id), datiViaggio);
+    // Un viaggio entra in elenco anche solo perche' ci si e' allenati; i suoi
+    // chilometri li porta solo se `viaggiCheContano` lo ha accettato.
+    const portaKm = new Set(inElenco.map(x => String(x.id)));
+    const conta = id => portaKm.has(String(id));
+    const { km: kmCamper, minuti: guidaTot } = totaliDeiViaggi(tripOrd.map(([id]) => id), datiViaggio, conta);
 
     const MAX = 60;
     $('#out').innerHTML = `
@@ -5956,8 +5984,8 @@ async function viewDashboard() {
       </div>
         <div class="card pad-0" style="margin-bottom:14px"><div style="padding:14px 16px 6px"><h2>Per viaggio</h2></div>
           <div class="table-wrap"><table><thead><tr><th>Viaggio</th><th>Date</th><th class="num">Km camper</th><th class="num">Guida</th><th class="num">Attività</th><th class="num">Km allenam.</th><th class="num">Tempo</th><th class="num">Spesa</th></tr></thead>
-          <tbody>${tripOrd.map(([id, r]) => { const v = datiViaggio(id); return `<tr><td>${+id ? `<a href="#/trip/${id}">${esc(v ? nomeViaggio(v) : r.titolo)}</a>` : `<span class="muted">${esc(r.titolo)}</span>`}${v ? ` <span class="badge ${v.status === 'open' ? 'open' : 'closed'}">${v.status === 'open' ? 'aperto' : 'chiuso'}</span>` : ''}</td>
-            <td class="nowrap small">${v ? `${dateCliccabili(v)}` : '<span class="muted">\u2014</span>'}</td><td class="num">${v ? num(v.km, 0) : '—'}</td><td class="num nowrap" ${v?.minuti_strada > v?.minuti_guida + 5 ? `title="In strada ${dur(v.minuti_strada * 60)}, soste comprese"` : ''}>${v?.minuti_guida ? dur(v.minuti_guida * 60) : '—'}</td><td class="num">${r.n}</td><td class="num">${num(r.km)}</td><td class="num">${dur(r.s)}</td><td class="num">${v ? eur(v.total) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">Nessun dato con questi filtri</td></tr>'}</tbody></table></div></div>
+          <tbody>${tripOrd.map(([id, r]) => { const v = datiViaggio(id); return `<tr><td>${+id ? `<a href="#/trip/${id}">${esc(v ? nomeViaggio(v) : r.titolo)}</a>` : `<span class="muted">${esc(r.titolo)}</span>`}${v ? (e => ` <span class="badge ${e.classe}">${e.testo}</span>`)(etichettaStato(v.status)) : ''}</td>
+            <td class="nowrap small">${v ? `${dateCliccabili(v)}` : '<span class="muted">\u2014</span>'}</td><td class="num">${v && conta(id) ? num(v.km, 0) : '—'}</td><td class="num nowrap" ${v?.minuti_strada > v?.minuti_guida + 5 ? `title="In strada ${dur(v.minuti_strada * 60)}, soste comprese"` : ''}>${v?.minuti_guida && conta(id) ? dur(v.minuti_guida * 60) : '—'}</td><td class="num">${r.n}</td><td class="num">${num(r.km)}</td><td class="num">${dur(r.s)}</td><td class="num">${v ? eur(v.total) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">Nessun dato con questi filtri</td></tr>'}</tbody></table></div></div>
       <div class="grid due">
         <div class="card"><h2>Km di allenamento per sport</h2><div class="small muted">i km in camper sono nella tabella accanto</div>
           <div class="barre-oriz">${sportOrd.map(([k, v]) => `<div class="barra-oriz">

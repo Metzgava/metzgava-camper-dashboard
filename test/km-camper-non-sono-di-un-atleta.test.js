@@ -106,11 +106,36 @@ test('un viaggio senza uscite di nessuno conta lo stesso', () => {
   assert.deepEqual(idsDi(viaggiCheContano(viaggi, {})), [1, 2]);
 });
 
-test('un viaggio ancora da fare non conta: quei km non sono stati guidati', () => {
-  // I pianificati hanno tappe teoriche. Sommarle qui direbbe di aver guidato
-  // dove non si e' ancora andati, ed e' l'errore che rassicura.
+test('un viaggio ancora da partire non conta: quei km non sono stati guidati', () => {
+  // I pianificati hanno tappe teoriche. Sommarle prima della partenza direbbe
+  // di aver guidato dove non si e' ancora andati: e' l'errore che rassicura.
   const viaggi = [v(1, '2026-06-01', '2026-06-10'), v(9, '2027-07-01', '2027-07-20', { stato: 'bozza' })];
-  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {})), [1]);
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {}, '2026-12-21')), [1]);
+});
+
+test('un pianificato conta da quando matura la data di partenza', () => {
+  // **Chiesto dal proprietario il 21/12/2026.** Un pianificato non diventa
+  // «aperto» da solo: resta tale finche' non lo si apre a mano. Ma dal giorno
+  // della partenza quei chilometri si stanno facendo, e tenerli fuori farebbe
+  // sparire un viaggio in corso dai totali.
+  const viaggi = [v(9, '2027-07-01', '2027-07-20', { stato: 'bozza' })];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {}, '2027-06-30')), []);
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {}, '2027-07-01')), [9], 'il giorno della partenza conta gia’');
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {}, '2027-07-10')), [9]);
+});
+
+test('un pianificato senza data di partenza non matura mai', () => {
+  // Non si sa quando comincia, quindi non si sa quando quei km diventano
+  // veri: dire di si’ sarebbe inventarsi la data.
+  const viaggi = [v(9, null, null, { stato: 'bozza' })];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {}, '2027-07-10')), []);
+});
+
+test('i viaggi normali non li tocca la data di oggi', () => {
+  // La maturazione riguarda i pianificati: un viaggio fatto conta sempre,
+  // anche se e' nel futuro per un orologio sbagliato.
+  const viaggi = [v(1, '2099-01-01', '2099-01-10')];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {}, '2026-12-21')), [1]);
 });
 
 test('fuori dalle date scelte un viaggio non conta', () => {
@@ -175,6 +200,15 @@ test('i totali sommano esattamente i viaggi in elenco', () => {
   assert.equal(r.minuti, 920);
 });
 
+test('un viaggio in elenco che non conta non porta chilometri', () => {
+  // Il caso vero: un pianificato che deve ancora partire, finito in elenco
+  // perche' ci si era attaccato un allenamento. In tabella la sua riga mostra
+  // «—», quindi il riquadro e le righe continuano a dire la stessa cosa.
+  const dati = { 1: { km: 476, minuti_guida: 600 }, 2: { km: 449, minuti_guida: 320 } };
+  const r = totaliDeiViaggi(['1', '2'], id => dati[id], id => id === '1');
+  assert.deepEqual(r, { km: 476, minuti: 600 });
+});
+
 test('una chiave che non e’ un viaggio non porta chilometri', () => {
   // «Senza viaggio» sta in elenco con le sue uscite, ma non ha tappe.
   assert.deepEqual(totaliDeiViaggi(['0'], () => undefined), { km: 0, minuti: 0 });
@@ -187,4 +221,21 @@ test('il cruscotto passa i viaggi ai totali, non gli allenamenti', () => {
   const k = app.indexOf('viaggiDelCruscotto(', i);
   assert.ok(k > 0 && app.slice(k, app.indexOf(';', k)).split(',').length >= 3,
     'i viaggi non arrivano all’elenco del cruscotto');
+});
+
+// ---------------------------------------------------------------------------
+// L'etichetta dello stato, nella tabella del Cruscotto.
+//
+// Finche' i viaggi arrivavano dagli allenamenti, un pianificato li' dentro era
+// una rarita'. Adesso che i pianificati partiti entrano da soli, l'etichetta
+// si legge tutti i giorni -- e diceva «chiuso» di un viaggio che e' in corso.
+const etichettaStato = presaDalSorgente('etichettaStato');
+
+test('un pianificato non si chiama ne’ aperto ne’ chiuso', () => {
+  assert.deepEqual(etichettaStato('bozza'), { classe: 'bozza', testo: 'in preparazione' });
+});
+
+test('aperto e chiuso restano quelli di prima', () => {
+  assert.deepEqual(etichettaStato('open'), { classe: 'open', testo: 'aperto' });
+  assert.deepEqual(etichettaStato('closed'), { classe: 'closed', testo: 'chiuso' });
 });
