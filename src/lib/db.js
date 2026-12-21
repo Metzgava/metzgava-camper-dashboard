@@ -539,6 +539,20 @@ export async function migrate() {
   -- prima domanda, e un puntino sulla mappa non risponde
   ALTER TABLE photos ADD COLUMN IF NOT EXISTS luogo TEXT;
 
+  -- Quel che bisogna sapere per quel giorno e non sta in nessuna delle altre
+  -- caselle: che il traghetto per Handa prende solo contanti, che in Harris i
+  -- distributori sono due, che la domenica meta' delle cose e' chiusa. Sono le
+  -- righe che altrimenti restano in un foglio a parte - e un foglio a parte,
+  -- in viaggio, non ce l'ha dietro nessuno.
+  ALTER TABLE giorni ADD COLUMN IF NOT EXISTS note TEXT;
+
+  -- Il racconto di tutta la pianificazione: perche' quell'ordine di tappe,
+  -- quante ore si guida ogni giorno, dove conviene fermarsi due notti e
+  -- perche'. I giorni dicono **cosa** si fa; il diario dice **perche' cosi'**,
+  -- e a mesi di distanza e' l'unica cosa che permette di cambiare il giro
+  -- senza rifare tutti i ragionamenti da capo.
+  ALTER TABLE ipotesi ADD COLUMN IF NOT EXISTS diario TEXT;
+
   -- Quello che serve per preparare un viaggio e che non sta da nessun'altra
   -- parte: un appunto, l'indirizzo di un sito, il pdf del traghetto, la pagina
   -- di una rivista fotografata. Non sono le foto del viaggio - quelle vengono

@@ -450,12 +450,15 @@ router.put('/ipotesi/:id', wrap(async (req, res) => {
   if (!cur) return res.status(404).json({ error: 'Ipotesi non trovata' });
   const b = req.body || {};
   const tieni = (nuovo, vecchio, max) => nuovo === undefined ? vecchio : testo(nuovo, max);
-  await q(`UPDATE ipotesi SET nome=$2, destinazione=$3, dest_lat=$4, dest_lon=$5, perche=$6, stato=$7 WHERE id=$1`,
+  await q(`UPDATE ipotesi SET nome=$2, destinazione=$3, dest_lat=$4, dest_lon=$5, perche=$6, stato=$7, diario=$8 WHERE id=$1`,
     [cur.id, tieni(b.nome, cur.nome, 200), tieni(b.destinazione, cur.destinazione, 200),
       b.lat === undefined ? cur.dest_lat : (Number.isFinite(+b.lat) ? +b.lat : null),
       b.lon === undefined ? cur.dest_lon : (Number.isFinite(+b.lon) ? +b.lon : null),
       tieni(b.perche, cur.perche, 1000),
-      ['aperta', 'scelta', 'scartata'].includes(b.stato) ? b.stato : cur.stato]);
+      ['aperta', 'scelta', 'scartata'].includes(b.stato) ? b.stato : cur.stato,
+      // **Passa da `tieni`.** Salvare il nome da un modulo che il diario non
+      // ha azzererebbe mille righe scritte una volta sola.
+      tieni(b.diario, cur.diario, 60000)]);
   res.json({ ok: true });
 }));
 
@@ -488,10 +491,11 @@ router.post('/ipotesi/:id/giorni', wrap(async (req, res) => {
   if (!ip) return res.status(404).json({ error: 'Ipotesi non trovata' });
   const b = req.body || {};
   const n = +(await q('SELECT coalesce(max(numero),0)+1 AS n FROM giorni WHERE ipotesi_id=$1', [ip.id])).rows[0].n;
-  const r = (await q(`INSERT INTO giorni (ipotesi_id, numero, titolo, luoghi, notte, prezzo_notte)
-    VALUES($1,$2,$3,$4,$5,$6) RETURNING id, numero`,
+  const r = (await q(`INSERT INTO giorni (ipotesi_id, numero, titolo, luoghi, notte, prezzo_notte, note)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, numero`,
   [ip.id, n, testo(b.titolo, 200), testo(b.luoghi, 2000), testo(b.notte, 200),
-    Number.isFinite(+b.prezzo_notte) && b.prezzo_notte !== null && b.prezzo_notte !== '' ? +b.prezzo_notte : null])).rows[0];
+    Number.isFinite(+b.prezzo_notte) && b.prezzo_notte !== null && b.prezzo_notte !== '' ? +b.prezzo_notte : null,
+    testo(b.note, 20000)])).rows[0];
   res.json({ ok: true, ...r });
 }));
 
@@ -502,9 +506,9 @@ router.put('/giorni/:id', wrap(async (req, res) => {
   const tieni = (nuovo, vecchio, max) => nuovo === undefined ? vecchio : testo(nuovo, max);
   const prezzo = b.prezzo_notte === undefined ? cur.prezzo_notte
     : (b.prezzo_notte === null || b.prezzo_notte === '' || !Number.isFinite(+b.prezzo_notte) ? null : +b.prezzo_notte);
-  await q('UPDATE giorni SET titolo=$2, luoghi=$3, notte=$4, prezzo_notte=$5 WHERE id=$1',
+  await q('UPDATE giorni SET titolo=$2, luoghi=$3, notte=$4, prezzo_notte=$5, note=$6 WHERE id=$1',
     [cur.id, tieni(b.titolo, cur.titolo, 200), tieni(b.luoghi, cur.luoghi, 2000),
-      tieni(b.notte, cur.notte, 200), prezzo]);
+      tieni(b.notte, cur.notte, 200), prezzo, tieni(b.note, cur.note, 20000)]);
   res.json({ ok: true });
 }));
 

@@ -1381,6 +1381,7 @@ const giornoRiga = (g, libere, posti) => {
     ${fermate}
     ${g.luoghi ? `<div class="small">📍 ${esc(g.luoghi)}</div>` : ''}
     ${g.notte ? `<div class="small muted">🛏️ ${esc(g.notte)}${g.prezzo_notte != null ? ` · ${eur(g.prezzo_notte)}` : ' · prezzo da sapere'}</div>` : ''}
+    ${g.note ? `<div class="nota" style="margin-top:6px">${esc(g.note).replace(/\n/g, '<br>')}</div>` : ''}
     <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap">
       <select class="btn sm" data-strada-dentro="${g.id}">
         <option value="">＋ una strada…</option>
@@ -1407,6 +1408,8 @@ const ipotesiCard = (i, libere, posti) => {
         <button class="btn ghost icon" data-ipotesi-cambia="${i.id}" title="Cambia">✏️</button>
         <button class="btn ghost danger icon" data-ipotesi-togli="${i.id}" title="Togli questa ipotesi">🗑</button></span></div>
     ${i.perche ? `<div class="small" style="padding:0 16px 6px"><i>«${esc(i.perche)}»</i></div>` : ''}
+    ${i.diario ? `<details class="nota" data-chiave="diario-${i.id}" style="margin:0 16px 8px"><summary style="cursor:pointer">\u{1F4D6} Il diario del viaggio</summary><div style="margin-top:8px">${esc(i.diario).replace(/\n/g, '<br>')}</div></details>` : ''}
+    <div style="padding:0 16px 8px"><button class="btn ghost sm" data-diario="${i.id}">\u{1F4D6} ${i.diario ? 'Cambia il diario' : 'Scrivi il diario'}</button></div>
     <div class="small muted" style="padding:0 16px 6px">${c.giorni ? `${c.giorni} giorn${c.giorni === 1 ? 'o' : 'i'} · ${c.notti} nott${c.notti === 1 ? 'e' : 'i'}${c.km ? ` · ${num(c.km)} km · ${dur(c.minuti * 60)} di guida` : ' · ancora senza tratte'}` : 'nessun giorno, ancora'}</div>
     ${contoRiga(c)}
     <div class="giorni-ipotesi">${(i.giorni || []).map(g => giornoRiga(g, libere, posti)).join('')}</div>
@@ -1816,6 +1819,28 @@ function partenzaForm(tripId, d, dopo) {
 // Un'ipotesi nuova, o una da correggere. La destinazione si cerca sulla mappa
 // perche' «Lofoten» da solo non si disegna; ma si puo' anche solo scriverla, se
 // non si sa ancora dove esattamente.
+// Il diario di una pianificazione: il racconto che sta dietro ai giorni.
+// Sta in una finestra sua e non dentro al modulo dell'ipotesi perche' sono
+// mille righe, e perche' chi cambia il nome di un'ipotesi non deve passare in
+// mezzo al diario per arrivare al tasto Salva.
+function diarioForm(ip, dopo) {
+  modal(`<h2>\u{1F4D6} Il diario del viaggio</h2>
+    <form id="f" class="stack" style="margin-top:12px">
+      <textarea name="diario" rows="18" maxlength="60000" style="font-family:inherit;line-height:1.5"
+        placeholder="Perche' quest'ordine di tappe, quante ore si guida, dove conviene fermarsi due notti e perche'.">${esc(ip?.diario || '')}</textarea>
+      <div class="small muted">I giorni dicono <b>cosa</b> si fa. Qui si scrive <b>perche' cosi'</b>: fra sei mesi e' l'unica cosa che permette di cambiare il giro senza rifare tutti i ragionamenti da capo.</div>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Annulla</button><button class="btn primary">Salva</button></div></form>`,
+  (el, close) => {
+    $('[data-x]', el).onclick = close;
+    $('#f', el).onsubmit = safe(async e => {
+      e.preventDefault();
+      await api('/ipotesi/' + ip.id, { method: 'PUT',
+        body: { diario: $('[name=diario]', el).value } });
+      close(); dopo?.();
+    });
+  });
+}
+
 function ipotesiForm(tripId, ip, dopo) {
   let punto = ip?.dest_lat != null ? { lat: ip.dest_lat, lon: ip.dest_lon, name: ip.destinazione } : null;
   modal(`<h2>💭 ${ip ? 'Cambia l’ipotesi' : 'Un’ipotesi di viaggio'}</h2>
@@ -1861,6 +1886,8 @@ function giornoForm(ipotesiId, g, dopo) {
           <input name="notte" value="${esc(g?.notte || '')}" placeholder="Es. area sosta di Innsbruck" maxlength="200"></div>
         <div style="flex:1;min-width:90px"><label class="f">Quanto costa</label>
           <input name="prezzo_notte" inputmode="decimal" value="${g?.prezzo_notte ?? ''}" placeholder="€"></div></div>
+      <div><label class="f">Da sapere per questo giorno</label>
+        <textarea name="note" rows="4" maxlength="20000" placeholder="Es. il traghetto per Handa prende solo contanti e non si prenota; ultima corsa di andata alle 13:30">${esc(g?.note || '')}</textarea></div>
       <div class="small muted">Un giorno senza un posto dove dormire non si conta fra le notti. I prezzi che sai fanno la media per quelli che non sai.</div>
       <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Annulla</button><button class="btn primary">${g ? 'Salva' : 'Aggiungi'}</button></div></form>`,
   (el, close) => {
@@ -1873,6 +1900,7 @@ function giornoForm(ipotesiId, g, dopo) {
         luoghi: $('[name=luoghi]', el).value.trim(),
         notte: $('[name=notte]', el).value.trim(),
         prezzo_notte: grezzo === '' ? null : +grezzo,
+        note: $('[name=note]', el).value.trim(),
       };
       if (corpo.prezzo_notte != null && !Number.isFinite(corpo.prezzo_notte)) return toast('Il prezzo è un numero', true);
       if (g) await api('/giorni/' + g.id, { method: 'PUT', body: corpo });
@@ -2112,6 +2140,7 @@ function ganciPianifica(id, d) {
   const ipotesiSua = n => (d.ipotesi || []).find(x => x.id === +n);
 
   $$('[data-ipotesi-cambia]').forEach(b => b.onclick = () => ipotesiForm(id, ipotesiSua(b.dataset.ipotesiCambia), rifai));
+  $$('[data-diario]').forEach(b => b.onclick = () => diarioForm(ipotesiSua(b.dataset.diario), rifai));
 
   $$('[data-ipotesi-stato]').forEach(b => b.onclick = safe(async () => {
     // In ballo → scelta → scartata → in ballo: un giro, non un menu
