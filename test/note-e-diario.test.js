@@ -78,3 +78,18 @@ test('e li lascia scrivere: due caselle di testo, non due etichette', () => {
   assert.match(modulo, /note:\s*\$\('\[name=note\]'/,
     'il modulo del giorno non rimanda indietro quel che si e’ scritto');
 });
+
+test('il diario si disegna a larghezza fissa, se no la mappa si sfalda', () => {
+  // Dentro al diario c’e’ una tabella allineata a spazi — la mappa dei trenta
+  // giorni, transito contro permanenza. Con un font proporzionale le colonne
+  // si sfaldano e la tabella smette di dire quel che diceva: i km finiscono
+  // sotto le ore. `pre-wrap` tiene gli a capo e gli spazi, il monospazio
+  // tiene le colonne.
+  const i = PAGINA.indexOf('data-chiave="diario-');
+  assert.ok(i > -1, 'il diario non si disegna piu’');
+  const riga = PAGINA.slice(i, PAGINA.indexOf('\n', i));
+  assert.match(riga, /white-space:pre-wrap/, 'gli a capo e gli spazi si perdono');
+  assert.match(riga, /font-family:ui-monospace/, 'senza monospazio le colonne si sfaldano');
+  assert.doesNotMatch(riga, /replace\(\/\\n\/g/,
+    'con <br> gli spazi iniziali della tabella si perdono lo stesso');
+});

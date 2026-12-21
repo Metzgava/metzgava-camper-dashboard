@@ -1408,7 +1408,7 @@ const ipotesiCard = (i, libere, posti) => {
         <button class="btn ghost icon" data-ipotesi-cambia="${i.id}" title="Cambia">✏️</button>
         <button class="btn ghost danger icon" data-ipotesi-togli="${i.id}" title="Togli questa ipotesi">🗑</button></span></div>
     ${i.perche ? `<div class="small" style="padding:0 16px 6px"><i>«${esc(i.perche)}»</i></div>` : ''}
-    ${i.diario ? `<details class="nota" data-chiave="diario-${i.id}" style="margin:0 16px 8px"><summary style="cursor:pointer">\u{1F4D6} Il diario del viaggio</summary><div style="margin-top:8px">${esc(i.diario).replace(/\n/g, '<br>')}</div></details>` : ''}
+    ${i.diario ? `<details class="nota" data-chiave="diario-${i.id}" style="margin:0 16px 8px"><summary style="cursor:pointer">\u{1F4D6} Il diario del viaggio</summary><div style="margin-top:8px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.45;overflow-x:auto">${esc(i.diario)}</div></details>` : ''}
     <div style="padding:0 16px 8px"><button class="btn ghost sm" data-diario="${i.id}">\u{1F4D6} ${i.diario ? 'Cambia il diario' : 'Scrivi il diario'}</button></div>
     <div class="small muted" style="padding:0 16px 6px">${c.giorni ? `${c.giorni} giorn${c.giorni === 1 ? 'o' : 'i'} · ${c.notti} nott${c.notti === 1 ? 'e' : 'i'}${c.km ? ` · ${num(c.km)} km · ${dur(c.minuti * 60)} di guida` : ' · ancora senza tratte'}` : 'nessun giorno, ancora'}</div>
     ${contoRiga(c)}
