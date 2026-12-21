@@ -5724,6 +5724,40 @@ async function viewWorkout(id) {
 const dash = { trips: [], stati: [], atleti: [], sport: [], fonti: [], anni: [], mesi: [], from: '', to: '', q: '', aperte: {} };
 const MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
+// I viaggi del cruscotto: quali entrano in elenco, e con quali numeri.
+//
+// **Due elenchi, e la differenza fra loro e' la riparazione del 21/12/2026.**
+// Il proprietario: «i totali dei km in camper di Caterina devono sempre
+// essere uguali a quelli di Metz, viaggiamo sempre insieme». Aveva ragione.
+// Qui i viaggi nascevano dagli allenamenti **dell'atleta scelto**, e il
+// riquadro «Km in camper» sommava i km dei soli viaggi finiti li' dentro:
+// un viaggio in cui aveva corso soltanto uno dei due spariva dal totale
+// dell'altro, e il camper quei chilometri li aveva fatti con tutti e due a
+// bordo.
+//
+// La regola, detta una volta: il filtro dell'atleta risponde a **di chi sono
+// le attivita'**, e i chilometri del camper non sono di nessuno in
+// particolare. Quindi `perElenco` arriva senza quel filtro e decide **quali
+// viaggi contano**; `perNumeri` ce l'ha dentro e riempie le colonne delle
+// attivita'. Gli altri filtri restano in tutti e due: restringere a uno sport
+// cambia i viaggi, ma li cambia uguale per tutti e due.
+const viaggiDelCruscotto = (perElenco, perNumeri) => {
+  const r = {};
+  for (const w of perElenco) {
+    const k = w.trip_id || 0;
+    r[k] ||= { titolo: w.trip_title || 'Senza viaggio', n: 0, km: 0, kcal: 0, s: 0 };
+  }
+  for (const w of perNumeri) {
+    const v = r[w.trip_id || 0];
+    if (!v) continue;
+    v.n++;
+    v.km += (w.distance_m || 0) / 1000;
+    v.kcal += w.calories || 0;
+    v.s += w.duration_s || 0;
+  }
+  return r;
+};
+
 // Menu a tendina con scelta multipla, riusato da tutti i filtri del Cruscotto
 function tendinaMulti(id, etichetta, voci, scelti, vuoto) {
   const testo = !scelti.length ? vuoto
@@ -5767,13 +5801,16 @@ async function viewDashboard() {
   const vociStati = [{ valore: 'open', nome: 'Aperti' }, { valore: 'closed', nome: 'Chiusi' }];
 
   // Filtra gli allenamenti: un elenco vuoto non vincola, piu' valori si sommano
-  const filtra = () => {
+  // `senzaAtleta` serve a una cosa sola: decidere **quali viaggi** entrano nel
+  // cruscotto. I chilometri del camper non sono di un atleta, e chi ha corso
+  // quel giorno non deve poterli far sparire dal totale dell'altro.
+  const filtra = ({ senzaAtleta = false } = {}) => {
     const q = dash.q.trim().toLowerCase();
     const idsStato = new Set(trips.filter(t => dash.stati.includes(t.status)).map(t => t.id));
     return ws.filter(w => {
       if (dash.trips.length && !dash.trips.includes(w.trip_id ? String(w.trip_id) : 'none')) return false;
       if (dash.stati.length && !(w.trip_id && idsStato.has(w.trip_id))) return false;
-      if (dash.atleti.length && !dash.atleti.includes(w.athlete)) return false;
+      if (!senzaAtleta && dash.atleti.length && !dash.atleti.includes(w.athlete)) return false;
       if (dash.sport.length && !dash.sport.includes(w.sport)) return false;
       if (dash.fonti.length && !dash.fonti.includes(w.source)) return false;
       if (dash.anni.length && !dash.anni.includes(annoDi(w))) return false;
@@ -5781,7 +5818,7 @@ async function viewDashboard() {
       const d = iso(w.started_at);
       if (dash.from && d < dash.from) return false;
       if (dash.to && d > dash.to) return false;
-      if (q && !`${w.name || ''} ${w.sport || ''} ${w.trip_title || ''} ${w.athlete || ''}`.toLowerCase().includes(q)) return false;
+      if (q && !`${w.name || ''} ${w.sport || ''} ${w.trip_title || ''} ${senzaAtleta ? '' : w.athlete || ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
   };
@@ -5816,8 +5853,7 @@ async function viewDashboard() {
     const sportOrd = Object.entries(perSport).sort((a, b) => b[1] - a[1]);
     const maxKm = Math.max(1, ...sportOrd.map(x => x[1]));
 
-    const perTrip = {};
-    f.forEach(w => { const k = w.trip_id || 0; (perTrip[k] ||= { titolo: w.trip_title || 'Senza viaggio', n: 0, km: 0, kcal: 0, s: 0 }); const r = perTrip[k]; r.n++; r.km += (w.distance_m || 0) / 1000; r.kcal += w.calories || 0; r.s += w.duration_s || 0; });
+    const perTrip = viaggiDelCruscotto(filtra({ senzaAtleta: true }), f);
     // Un viaggio chiesto per nome nei filtri compare comunque, anche se in quel
     // periodo non ci si e' allenati: le ore al volante ci sono lo stesso, e
     // cercarlo e non trovarlo sembrerebbe che non sia mai esistito
