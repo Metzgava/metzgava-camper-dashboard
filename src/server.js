@@ -72,7 +72,14 @@ const IMPRONTA = (() => {
   } catch { return String(Date.now()); }
 })();
 
-app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date(), versione: IMPRONTA }));
+// `versione` e' l'impronta dei file di public/: non cambia quando la modifica
+// tocca solo il server. Il 21/12/2026 questo ha reso impossibile verificare da
+// fuori quale codice stesse girando quassu'. `commit` copre quel buco: Railway
+// lo mette in RAILWAY_GIT_COMMIT_SHA, e in locale resta `null` -- che e' la
+// verita', perche' in locale non gira nessun commit pubblicato, non un ripiego.
+// I Servizi ce l'hanno dal 24/11/2026, per lo stesso identico motivo.
+const COMMIT = (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) || null;
+app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date(), versione: IMPRONTA, commit: COMMIT }));
 app.use('/api/auth', auth);
 app.use('/api/ingest', ingest);
 // I link di sola lettura stanno davanti agli altri: le rotte dei viaggi
