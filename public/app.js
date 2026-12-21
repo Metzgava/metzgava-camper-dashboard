@@ -119,6 +119,34 @@ const aMuscoli = l => A_MUSCOLI.has(mezzoDi(l));
 // andare.
 // Come si chiama una cosa sulla mappa, perche' un tasto la ritrovi. Senza id
 // non si fabbrica una chiave: porterebbe a cercare qualcosa che non c'e'.
+// Gli allenamenti divisi per disciplina. Pedalare e camminare non sono la
+// stessa cosa: sommarli fa un totale che non risponde a nessuna domanda,
+// perche' 150 km sono tanti a piedi e pochi in bici.
+//
+// I chilometri che non ci sono restano `null`, non zero: il nuoto in piscina
+// e la palestra non si misurano in chilometri, e scrivere «0 km» direbbe che
+// non ci si e' mossi. Basta pero' una sola uscita misurata perche' il totale
+// si dica: quei chilometri sono veri.
+const perDisciplina = allenamenti => {
+  const per = new Map();
+  for (const w of allenamenti || []) {
+    const sport = String(w.sport || '').trim() || 'Altro';
+    if (!per.has(sport)) per.set(sport, { sport, n: 0, metri: 0, misurata: false, kcal: 0 });
+    const r = per.get(sport);
+    r.n++;
+    // Attenzione: qui `num` formatta, non converte. La distanza va letta con
+    // Number, e il `> 0` scarta da solo il null e la stringa vuota, che
+    // Number manderebbe a zero.
+    const m = Number(w.distance_m);
+    if (Number.isFinite(m) && m > 0) { r.metri += m; r.misurata = true; }
+    const k = Number(w.calories);
+    if (Number.isFinite(k)) r.kcal += k;
+  }
+  return [...per.values()]
+    .map(r => ({ sport: r.sport, n: r.n, km: r.misurata ? Math.round(r.metri / 100) / 10 : null, kcal: r.kcal }))
+    .sort((a, b) => (b.km ?? -1) - (a.km ?? -1) || b.n - a.n);
+};
+
 const chiaveMappa = (tipo, id) => tipo && id != null && id !== '' ? `${tipo}:${id}` : null;
 
 // Il tasto che da una riga porta al suo punto sulla mappa del viaggio. Maps
@@ -3983,7 +4011,7 @@ async function viewTrip(id) {
       ${totals.pedaggio_km > 0 || (totals.by_category.find(c => c.category === 'pedaggi')?.total || 0) > 0
         ? `<div class="tile"><div class="label">Autostrada</div><div class="value">${eur(totals.by_category.find(c => c.category === 'pedaggi')?.total || 0)}</div><div class="sub">${[totals.pedaggio_km > 0 ? `${num(totals.pedaggio_km)} km a pedaggio` : '', expenses.some(e => e.category === 'pedaggi' && e.edited) ? '' : 'stima'].filter(Boolean).join(' · ')}</div></div>`
         : ''}
-      <div class="tile"><div class="label">Allenamenti</div><div class="value">${workouts.length}</div><div class="sub">${atletiDelViaggio.length > 1 ? atletiDelViaggio.map(n => `${esc(n)} ${workouts.filter(w => w.athlete === n).length}`).join(' \u00b7 ') + '<br>' : ''}${num(workouts.reduce((a, w) => a + (w.distance_m || 0), 0) / 1000)} km di attività · ${num(workouts.reduce((a, w) => a + (w.calories || 0), 0), 0)} kcal</div></div>
+      <div class="tile"><div class="label">Allenamenti</div><div class="value">${workouts.length}</div><div class="sub">${atletiDelViaggio.length > 1 ? atletiDelViaggio.map(n => `${esc(n)} ${workouts.filter(w => w.athlete === n).length}`).join(' \u00b7 ') + '<br>' : ''}${perDisciplina(workouts).map(r => `<span class="riga-disciplina">${sportIco(r.sport)} ${esc(r.sport)} ${r.n}${r.km == null ? '' : ` \u00b7 ${num(r.km)} km`}</span>`).join('')}${workouts.some(w => w.calories) ? `<div>${num(workouts.reduce((a, w) => a + (w.calories || 0), 0), 0)} kcal</div>` : ''}</div></div>
     </div>
     <div class="card pad-0"><div id="map" class="map tall"></div>
       ${legendaViaggio(d)}</div>

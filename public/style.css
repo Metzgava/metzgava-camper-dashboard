@@ -932,3 +932,8 @@ input[type=checkbox], input[type=radio] { width: auto; }
 .btn.sm.ghost[data-vaia]:hover, .btn.sm.ghost[data-vaia]:focus-visible { opacity: 1; }
 .item .dove-sosta { order: 9; margin-left: auto; align-self: flex-start; }
 .item > .btn.sm.ghost[data-vaia] { align-self: center; margin-left: 6px; }
+
+/* Le discipline nel riquadro Allenamenti, una per riga: lette in colonna si
+   confrontano, messe in fila si sommano a occhio in un totale che non vuol
+   dire niente. */
+.tile .riga-disciplina { display: block; white-space: nowrap; }
