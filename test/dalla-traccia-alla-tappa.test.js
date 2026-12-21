@@ -1,5 +1,6 @@
 // Da una traccia vera a una tratta del viaggio.
 //
+import { sorgente, esegui } from './sorgente.js';
 // **I chilometri escono dalla traccia, non da un router.** Il calcolatore di
 // strade di questa app sa fare solo l'automobile (`geo.js`: `route/v1/driving`,
 // `directions/driving-car`), quindi far nascere un giro in bici di li' vorrebbe
@@ -362,8 +363,90 @@ test('un GPX senza orari entra lo stesso, senza durata inventata', () => {
 // durata e che nessuno ha cronometrato.
 test('una durata che non si sa non si scrive come zero minuti', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  const i = app.indexOf('${esc(capiTratta(l))}');
+  // `capiTratta` compare in piu' punti: qui serve la riga dell'itinerario,
+  // quella che porta i chilometri in grassetto.
+  const i = app.indexOf('${esc(capiTratta(l))}</b></div><div class="nowrap">');
+  assert.notEqual(i, -1, 'la riga dell\u2019itinerario non si trova piu\u2019');
   const riga = app.slice(i, i + 420);
   assert.ok(riga.includes('l.duration_min > 0'),
     'la riga della tappa scrive «0m» di una durata che non si conosce');
+});
+
+// ---- Modificare un giro non deve portargli via la traccia ----
+//
+// `PUT /legs/:id` rifa' il tragitto di ogni tappa non in camper quando arrivano
+// gli orari - e il modulo di modifica li manda **sempre**, anche vuoti. Per una
+// tappa in traghetto va bene: la sua riga e' una linea fra due porti e si puo'
+// rifare. Per un giro importato no: **la sua riga e' la traccia vera**, e
+// rifarla la sostituisce con un segmento di due punti coi chilometri in linea
+// d'aria. Su un anello i due capi coincidono, quindi la distanza in linea
+// d'aria e' zero: il giro sparisce dalla mappa e la riga resta a dire
+// «0 km · 553 m dichiarati». E' la direzione rassicurante dell'errore: una
+// tappa che sembra ancora a posto e non e' piu' vera.
+test('un giro importato non si lascia rifare il tragitto', () => {
+  const src = sorgente('src/routes/trips.js');
+  const i = src.indexOf("if (m.mezzo !== 'camper') {");
+  assert.notEqual(i, -1);
+  const ramo = src.slice(i, i + 900);
+  assert.ok(/tracciaSua|aMuscoli/.test(ramo),
+    'il ramo che rifa\u2019 il tragitto non distingue un giro importato da un traghetto');
+});
+
+test('una traccia vera si riconosce e non si sostituisce con due punti', () => {
+  const src = sorgente('src/routes/trips.js');
+  const { tracciaSua } = esegui(src, ['tracciaSua'], {
+    A_MUSCOLI: new Set(['bici', 'piedi']),
+    mezzoValido: m => ['bici', 'piedi', 'camper', 'traghetto'].includes(m) ? m : 'camper',
+  });
+  const linea = JSON.stringify([[57, -7], [57.1, -7], [57.2, -7], [57.3, -7]]);
+  // Un giro con la sua traccia: intoccabile.
+  assert.equal(tracciaSua({ mezzo: 'bici', geometry: linea }), true);
+  assert.equal(tracciaSua({ mezzo: 'piedi', geometry: JSON.parse(linea) }), true);
+  // Un traghetto ha una linea fra due porti: quella si rifa' come sempre.
+  assert.equal(tracciaSua({ mezzo: 'traghetto', geometry: linea }), false);
+  // Un giro senza traccia non ha niente da proteggere.
+  assert.equal(tracciaSua({ mezzo: 'bici', geometry: JSON.stringify([[57, -7], [58, -7]]) }), false);
+  assert.equal(tracciaSua({ mezzo: 'bici', geometry: null }), false);
+  // Una geometria illeggibile non deve far esplodere il salvataggio.
+  assert.equal(tracciaSua({ mezzo: 'bici', geometry: 'questa non e json' }), false);
+});
+
+// ---- Una traccia piu' corta della finestra di lisciatura non si misura ----
+//
+// `aPasso` campiona ogni cento metri e `liscia` media su cinque campioni: su
+// una traccia di centocinquanta metri i campioni sono tre, la media li
+// appiattisce tutti allo stesso valore e la salita esce **zero**. Non e' una
+// stima bassa, e' uno zero: e `0` in quest'app vuol dire «misurato piatto» -
+// Howmore ha davvero dieci metri - mentre qui non abbiamo misurato niente.
+// Sotto la finestra di lisciatura il metodo non sa rispondere, e lo dice.
+test('una traccia troppo corta da null, non zero', () => {
+  const salita = (metri, dislivello) => {
+    const n = 30, passo = metri / (n - 1);
+    const punti = Array.from({ length: n }, (_, i) => ({
+      lat: 57 + i * passo / 111320, lon: -7, alt: 100 + i / (n - 1) * dislivello,
+    }));
+    return tappaDaTraccia(punti, { mezzo: 'piedi', nome: 'Raccordo' });
+  };
+  for (const metri of [55, 150, 250, 400]) {
+    const t = salita(metri, 50);
+    assert.equal(t.salita_m, null, metri + ' m: salita ' + t.salita_m + ' invece di null');
+    assert.equal(t.pendenza_max, null, metri + ' m: pendenza ' + t.pendenza_max);
+    assert.equal(t.salita_fonte, null, metri + ' m: fonte ' + t.salita_fonte);
+    // I chilometri invece si misurano benissimo anche su cento metri.
+    assert.ok(t.distance_km >= 0, metri + ' m');
+  }
+  // Appena la traccia e' abbastanza lunga, il dislivello torna.
+  const lunga = salita(3000, 150);
+  assert.ok(lunga.salita_m > 50, 'su tre chilometri misura ' + lunga.salita_m + ' m');
+  assert.equal(lunga.salita_fonte, 'misurata');
+});
+
+// Su una traccia troppo corta anche una salita dichiarata resta fuori: senza
+// un misurato con cui confrontarla non si puo' dire se e' credibile. Ma il
+// giro entra lo stesso, coi suoi chilometri.
+test('su una traccia corta una dichiarazione non si beve al buio', () => {
+  const punti = Array.from({ length: 10 }, (_, i) => ({ lat: 57 + i * 0.0001, lon: -7, alt: 100 + i }));
+  const t = tappaDaTraccia(punti, { mezzo: 'piedi', nome: 'Due passi', salita_dichiarata_m: 900 });
+  assert.equal(t.salita_m, null);
+  assert.ok(t.distance_km >= 0);
 });

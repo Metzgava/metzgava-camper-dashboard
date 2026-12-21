@@ -50,7 +50,11 @@ export function aPasso(punti, passo = 100) {
 // Media mobile sul profilo delle quote. Il rumore di misura - un metro su e uno
 // giu' lungo una strada piana - sommato ingenuamente diventa dislivello, e
 // gonfia la salita di due o tre volte.
-export function liscia(v, finestra = 5) {
+// Quanti campioni servono perche' la lisciatura voglia dire qualcosa. Sotto
+// questa soglia la media prende tutta la traccia e la appiattisce.
+export const FINESTRA = 5;
+
+export function liscia(v, finestra = FINESTRA) {
   const m = Math.floor(finestra / 2);
   return v.map((_, i) => {
     const a = v.slice(Math.max(0, i - m), i + m + 1).filter(x => x != null);
@@ -87,6 +91,18 @@ export function misuraProfilo(punti, dichiarata = null) {
     return { salita_m: null, pendenza_max: null, salita_fonte: null };
   }
   const campioni = aPasso(punti, 100);
+
+  // **Una traccia piu' corta della finestra di lisciatura non si misura.**
+  // La finestra copre cinquecento metri: su una traccia piu' corta la media
+  // prende tutto e appiattisce ogni differenza, e la salita esce zero. Ma `0` qui
+  // dentro vuol dire «misurato piatto» - Howmore ha davvero dieci metri - e
+  // qui non abbiamo misurato niente: la risposta e' «non lo so». Nemmeno una
+  // salita dichiarata passa, perche' senza un misurato con cui confrontarla
+  // non c'e' modo di dire se e' credibile.
+  let lunghezza = 0;
+  for (let i = 1; i < punti.length; i++) lunghezza += metriFra(punti[i - 1], punti[i]);
+  if (lunghezza < FINESTRA * 100) return { salita_m: null, pendenza_max: null, salita_fonte: null };
+
   const zs = liscia(campioni.map(p => p.alt));
 
   let salita = 0;
@@ -117,7 +133,10 @@ export function misuraProfilo(punti, dichiarata = null) {
   // traccia senza dichiarazione passerebbe per una che dichiara zero metri, e
   // un giro con cinquecento metri di salita direbbe «in piano».
   const d = dichiarata == null || dichiarata === '' ? NaN : Number(dichiarata);
-  const credibile = Number.isFinite(d) && d >= 0 && (misurata === 0 || d <= misurata * 10);
+  // Il margine assoluto serve al caso piatto: senza, un misurato di zero
+  // lasciava passare qualunque dichiarazione, anche milleduecento metri su
+  // una traccia piana.
+  const credibile = Number.isFinite(d) && d >= 0 && d <= misurata * 10 + 100;
 
   return {
     salita_m: credibile ? Math.round(d) : misurata,

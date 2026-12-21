@@ -226,3 +226,33 @@ test('un giro non offre i tasti del camper, e Maps lo calcola col mezzo giusto',
   assert.ok(riga.includes("${aMuscoli(l) ? '' : `<a class=\"btn sm\" href=\"${p4n(l.to_lat, l.to_lon)}"),
     'un giro in bici offre ancora park4night, che cerca dove mettere il camper');
 });
+
+// Il riquadro del biglietto promette che «la tariffa entra da sola fra le
+// spese del viaggio». Per bici e piedi non entra: `MEZZI` non da' loro una
+// categoria, per scelta, perche' una pedalata non si paga. Offrirlo lo stesso
+// vuol dire far scrivere dodici euro a qualcuno e non mostrargli nessuna
+// spesa, senza nessuna spiegazione.
+test('un giro a muscoli non offre il riquadro del biglietto', () => {
+  const src = sorgente('public/app.js');
+  assert.match(src, /\$\('#biglietto', el\)\.hidden = camper \|\| A_MUSCOLI\.has\(mezzo\(\)\)/,
+    'il riquadro del biglietto si apre ancora su una pedalata');
+});
+
+// Due mappe disegnano le tappe. `disegnaGiro` era gia' stata corretta per
+// seguire il colore del mezzo; la mappa del viaggio aveva ancora il teal del
+// camper cablato nel segnaposto, quindi un giro in bici partiva da un
+// segnaposto color camper sopra una riga color bici.
+test('il segnaposto segue il mezzo su tutte e due le mappe', () => {
+  const src = sorgente('public/app.js');
+  assert.ok(!src.includes("pin('#0f766e'"), 'una mappa ha ancora il colore del camper cablato');
+  assert.ok((src.match(/pin\(stileTratta\(l\)\.color/g) || []).length >= 2,
+    'il segnaposto non segue il mezzo su tutte e due le mappe');
+});
+
+// «A → A» nei fumetti: un anello ha lo stesso nome sui due capi, e i fumetti
+// delle due mappe lo scrivevano due volte con la freccia in mezzo.
+test('i fumetti delle mappe non scrivono A come arrivo di A', () => {
+  const src = sorgente('public/app.js');
+  assert.ok(!/\$\{esc\(l\.from_name\.split\(','\)\[0\]\)\} → \$\{esc\(l\.to_name\.split\(','\)\[0\]\)\}/.test(src),
+    'un fumetto scrive ancora «partenza → arrivo» senza accorgersi degli anelli');
+});

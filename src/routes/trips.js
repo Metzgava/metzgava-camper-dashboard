@@ -815,6 +815,30 @@ const sceltoDaFuori = p => (p && Array.isArray(p.geometry) && p.geometry.length 
 // no: una rotta e un volo le statali non le seguono, e disegnare l'autostrada
 // sotto un aereo sarebbe un racconto falso. Resta la linea fra i due punti, e i
 // chilometri sono quelli in linea d'aria quando nessuno li dichiara.
+// **Questa tappa ha una traccia sua, importata, che non si rifa'.**
+//
+// La riga di un traghetto e' una linea fra due porti: rifarla non toglie
+// niente. La riga di un giro in bici o a piedi **e' la traccia vera**, quella
+// che qualcuno ha percorso e che komoot o un GPX ci hanno consegnato:
+// sostituirla con un segmento fra i due capi butta via la strada vera e i
+// chilometri con lei. Su un anello i due capi coincidono, quindi i chilometri
+// in linea d'aria sono **zero**, e la tappa resta li' a dire «0 km e 553 m di
+// dislivello»: sembra ancora a posto e non e' piu' vera.
+//
+// Due punti soli non sono una traccia: sono gia' il segmento che si rifarebbe.
+function tracciaSua(tappa) {
+  if (!A_MUSCOLI.has(mezzoValido(tappa?.mezzo))) return false;
+  const g = tappa?.geometry;
+  if (!g) return false;
+  let punti = g;
+  if (typeof g === 'string') {
+    // Una geometria illeggibile non deve far esplodere un salvataggio: non e'
+    // una traccia da proteggere, e basta dirlo.
+    try { punti = JSON.parse(g); } catch { return false; }
+  }
+  return Array.isArray(punti) && punti.length > 2;
+}
+
 async function tragittoTappa(mezzo, from, to, b) {
   if (mezzoValido(mezzo) !== 'camper') {
     const km = num(b?.distance_km) > 0 ? num(b.distance_km)
@@ -896,7 +920,12 @@ router.put('/legs/:id', wrap(async (req, res) => {
   // dritta per chi vola o naviga
   const cambiaMezzo = m.mezzo !== mezzoValido(cur.mezzo);
   if (m.mezzo !== 'camper') {
-    if (cambiaMezzo || changedPts || b.distance_km != null || b.start_time !== undefined || b.end_time !== undefined) {
+    // Un giro con la sua traccia non si rifa'. Il modulo di modifica manda
+    // sempre gli orari, anche vuoti, quindi senza questa guardia bastava
+    // aprire «Modifica» e salvare per perdere la traccia e azzerare i
+    // chilometri di un anello.
+    if (!tracciaSua(cur)
+      && (cambiaMezzo || changedPts || b.distance_km != null || b.start_time !== undefined || b.end_time !== undefined)) {
       // Cambiando mezzo i chilometri di prima non valgono piu': quelli di strada
       // non sono quelli in linea d'aria. Si ricontano, a meno che non arrivino
       // scritti adesso
@@ -1996,7 +2025,13 @@ router.get('/summary', wrap(async (req, res) => {
   // Europa al volante. Le tappe invece si contano tutte: sono tappe lo stesso.
   const km = (await q(`SELECT to_char(date_trunc('${group}', coalesce(date, created_at::date)), 'YYYY-MM-DD') AS period,
       coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'), 0)::float AS km,
-      coalesce(sum(distance_km), 0)::float AS km_tutti, count(*)::int AS legs
+      -- km_tutti finisce sulla pagina come «km con altri mezzi», accanto ai
+      -- km in camper: sono i mezzi su cui ci si fa portare, traghetti e voli.
+      -- Una pedalata li' dentro mette quaranta chilometri di fatica nello
+      -- stesso secchio di una traversata per Oban.
+      coalesce(sum(distance_km) FILTER (WHERE mezzo IS NULL OR mezzo NOT IN ('bici','piedi')), 0)::float AS km_tutti,
+      coalesce(sum(distance_km) FILTER (WHERE mezzo IN ('bici','piedi')), 0)::float AS km_muscoli,
+      count(*)::int AS legs
     FROM legs WHERE coalesce(date, created_at::date) BETWEEN $1 AND $2${tripCond}
       AND ${SOLO_VIAGGI_MATURI} GROUP BY 1 ORDER BY 1`, params)).rows;
   // Gli allenamenti si possono restringere a un atleta: con piu' atleti in casa, e
@@ -2016,6 +2051,7 @@ router.get('/summary', wrap(async (req, res) => {
       .reduce((a, b) => a + b.total, 0).toFixed(2),
     km: +km.reduce((a, b) => a + b.km, 0).toFixed(1),
     km_tutti: +km.reduce((a, b) => a + b.km_tutti, 0).toFixed(1),
+    km_muscoli: +km.reduce((a, b) => a + b.km_muscoli, 0).toFixed(1),
     legs: km.reduce((a, b) => a + b.legs, 0),
     trips: (await q(`SELECT count(DISTINCT trip_id)::int AS n FROM expenses WHERE date BETWEEN $1 AND $2${tripCond}`, params)).rows[0].n,
     workouts: wo.reduce((a, b) => a + b.n, 0),

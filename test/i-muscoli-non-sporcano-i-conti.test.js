@@ -197,3 +197,20 @@ test('le aree sosta non si cercano in cima a un giro in bici', () => {
   // Senza il mezzo nella SELECT il filtro non puo' funzionare.
   assert.match(corpo, /SELECT id, mezzo, to_name/, 'la query non legge il mezzo');
 });
+
+// La pagina delle statistiche stampa `km_tutti - km` come «km con altri
+// mezzi», accanto ai km in camper. «Altri mezzi» vuol dire quelli su cui ci si
+// fa portare - traghetti, voli - e una pedalata li' dentro mette quaranta
+// chilometri di fatica nello stesso secchio di una traversata per Oban. E' lo
+// stesso anti-obiettivo del viaggio, in un'altra pagina.
+test('nelle statistiche i km a muscoli hanno il loro secchio', () => {
+  const src = sorgente('src/routes/trips.js');
+  const i = src.indexOf('AS km_tutti');
+  assert.notEqual(i, -1);
+  const query = src.slice(Math.max(0, i - 500), i + 300);
+  assert.ok(query.includes("NOT IN ('bici','piedi')"),
+    'i km a muscoli finiscono ancora fra gli «altri mezzi»');
+  assert.ok(query.includes('AS km_muscoli'), 'i km a muscoli non si contano da nessuna parte');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.ok(app.includes('km a muscoli'), 'la pagina non mostra i km a muscoli');
+});

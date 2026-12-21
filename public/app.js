@@ -1727,7 +1727,7 @@ async function viewPianifica(id) {
     <div id="mappa-giro" class="mappa-giro"></div>
     <div class="small muted" style="padding:8px 16px 0">Quello che è in mappa fa il totale. Le strade che stai ancora confrontando si vedono tratteggiate${numeri.fuori_mappa ? `: ne hai ${numeri.fuori_mappa}` : ''}.</div>
     <div class="list">${legs.map(l => `<div class="item"><div class="item-main"><div class="grow">
-        <div class="title">${esc(l.from_name.split(',')[0])} → ${esc(l.to_name.split(',')[0])}${l.percorso_id ? ' <span class="small muted">🛣️ da una strada</span>' : ''}</div>
+        <div class="title">${esc(capiTratta(l))}${l.percorso_id ? ' <span class="small muted">🛣️ da una strada</span>' : ''}</div>
         <div class="meta">${[quando(l.date, l.giorno), l.distance_km ? `${num(l.distance_km)} km` : null].filter(Boolean).join(' · ')}</div></div></div>
       <div class="item-actions">${tastoGiorno('legs', l)}<button class="btn ghost icon${l.da_confermare ? ' acceso' : ''}" data-conferma="legs:${l.id}" title="${l.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`).join('')
       || '<div class="empty">Nessuna tappa in mappa. Le tappe nascono dalle strade possibili qui sopra: scegli una variante e premi «🗺️ inserisci percorso su mappa». Da quel momento i suoi chilometri entrano nel totale.</div>'}</div>
@@ -1967,7 +1967,7 @@ function disegnaGiro(d) {
   legs.forEach((l, i) => {
     const g = tragittoDisegnato(l);
     L.polyline(g, stileTratta(l)).addTo(map)
-      .bindPopup(`<b>${inCamper(l) ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(l.from_name.split(',')[0])} → ${esc(l.to_name.split(',')[0])}<br>${num(l.distance_km)} km · ${dur(l.duration_min * 60)}`
+      .bindPopup(`<b>${inCamper(l) ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(capiTratta(l))}<br>${num(l.distance_km)} km${l.duration_min > 0 ? ` · ${dur(l.duration_min * 60)}` : ''}`
         + (() => {
           // Di un giro non si dice il gasolio: si dice quanto si sale e quanto
           // e' ripido, che sono i numeri su cui lo si sceglie.
@@ -3369,8 +3369,8 @@ function mappaDelViaggio(el, d, opz = {}) {
     const suGomma = inCamper(l);
     const suoStrato = strato(stratoDi(l));
     L.polyline(g, { ...stileTratta(l), opacity: .85 })
-      .addTo(suoStrato).bindPopup(`<b>${suGomma ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(l.from_name.split(',')[0])} → ${esc(l.to_name.split(',')[0])}<br>${num(l.distance_km)} km · ${dur(l.duration_min * 60)}${l.compagnia || l.codice ? `<br>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}` : ''}${l.start_time ? `<br>${esc(l.start_time)}–${esc(l.end_time || '')}` : ''}`);
-    L.marker([l.from_lat, l.from_lon], { icon: pin('#0f766e', i + 1) }).addTo(suoStrato).bindPopup(esc(l.from_name));
+      .addTo(suoStrato).bindPopup(`<b>${suGomma ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(capiTratta(l))}<br>${num(l.distance_km)} km${l.duration_min > 0 ? ` · ${dur(l.duration_min * 60)}` : ''}${l.compagnia || l.codice ? `<br>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}` : ''}${l.start_time ? `<br>${esc(l.start_time)}–${esc(l.end_time || '')}` : ''}`);
+    L.marker([l.from_lat, l.from_lon], { icon: pin(stileTratta(l).color, i + 1) }).addTo(suoStrato).bindPopup(esc(l.from_name));
     if (i === legs.length - 1) L.marker([l.to_lat, l.to_lon], { icon: pin('#dc2626', '🏁') }).addTo(suoStrato).bindPopup(esc(l.to_name));
     g.forEach(p => bounds.push(p));
     // I punti dichiarati si segnano: sono l'unica parte di quella riga che
@@ -4836,7 +4836,12 @@ function legForm(trip, legs, leg = null, costi = null) {
       const mezzo = () => $('#mezzo', el).value;
       const mostraMezzo = () => {
         const camper = mezzo() === 'camper';
-        $('#biglietto', el).hidden = camper;
+        // Il riquadro del biglietto promette che «la tariffa entra da sola fra
+        // le spese». Per bici e piedi non entra: `MEZZI` non da' loro una
+        // categoria di spesa, per scelta, perche' una pedalata non si paga.
+        // Offrirlo lo stesso vuol dire far scrivere dodici euro a qualcuno e
+        // non fargli vedere nessuna spesa, senza spiegazione.
+        $('#biglietto', el).hidden = camper || A_MUSCOLI.has(mezzo());
         $('#riga-gasolio', el).hidden = !camper;
         $('#costi-camper', el).hidden = !camper;
         $('#strade', el).hidden = !camper;
@@ -6540,7 +6545,7 @@ async function viewSummary() {
       ${atleti.length > 1 ? `<div class="field w-sm"><label class="f">Allenamenti di</label><select id="f-atleta">
         <option value="">Tutti insieme</option>${atleti.map(a => `<option value="${a.id}" ${state.atleta === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>` : ''}
       <div class="field w-sm"><label class="f">Raggruppa</label><select id="group">${[['day', 'Giorno'], ['week', 'Settimana'], ['month', 'Mese'], ['year', 'Anno']].map(([k, l]) => `<option value="${k}" ${state.group === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>${viaggio ? '' : '<div class="field" style="align-self:flex-end"><button class="btn primary" id="go">Applica</button></div>'}</div></div>
-    <div class="tiles" style="margin:14px 0"><div class="tile accent"><div class="label">Speso</div><div class="value">${eur(s.totals.spent)}</div><div class="sub">${s.totals.trips} viagg${s.totals.trips === 1 ? 'io' : 'i'}</div></div><div class="tile"><div class="label">Km in camper</div><div class="value">${num(s.totals.km, 0)}</div><div class="sub" title="Gasolio e pedaggi divisi per i chilometri in camper">${s.totals.legs} tappe${s.totals.km_tutti > s.totals.km ? ` · ${num(s.totals.km_tutti - s.totals.km, 0)} km con altri mezzi` : ''}${s.totals.km ? `<br>${eur(s.totals.strada / s.totals.km)}/km di strada` : ''}</div></div><div class="tile"><div class="label">Allenamenti</div><div class="value">${s.totals.workouts}</div><div class="sub">${num(s.totals.workout_km)} km</div></div><div class="tile"><div class="label">Calorie</div><div class="value">${num(s.totals.calories, 0)}</div></div></div>
+    <div class="tiles" style="margin:14px 0"><div class="tile accent"><div class="label">Speso</div><div class="value">${eur(s.totals.spent)}</div><div class="sub">${s.totals.trips} viagg${s.totals.trips === 1 ? 'io' : 'i'}</div></div><div class="tile"><div class="label">Km in camper</div><div class="value">${num(s.totals.km, 0)}</div><div class="sub" title="Gasolio e pedaggi divisi per i chilometri in camper">${s.totals.legs} tappe${s.totals.km_tutti > s.totals.km ? ` · ${num(s.totals.km_tutti - s.totals.km, 0)} km con altri mezzi` : ''}${s.totals.km_muscoli > 0 ? ` · ${num(s.totals.km_muscoli, 0)} km a muscoli` : ''}${s.totals.km ? `<br>${eur(s.totals.strada / s.totals.km)}/km di strada` : ''}</div></div><div class="tile"><div class="label">Allenamenti</div><div class="value">${s.totals.workouts}</div><div class="sub">${num(s.totals.workout_km)} km</div></div><div class="tile"><div class="label">Calorie</div><div class="value">${num(s.totals.calories, 0)}</div></div></div>
     ${dettaglio ? graficiDelViaggio(dettaglio) : ''}
     <div class="grid cols-2" style="margin-top:14px">
       <div class="card"><h2>Spese per ${({ day: 'giorno', week: 'settimana', month: 'mese', year: 'anno' })[state.group]}</h2>
