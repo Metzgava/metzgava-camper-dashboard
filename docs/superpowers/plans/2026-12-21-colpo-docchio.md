@@ -44,7 +44,7 @@
 
 ---
 
-### Attività 1: Il cablaggio diventa un dato dell'Impianto
+### Task 1: Il cablaggio diventa un dato dell'Impianto
 
 **Files:**
 - Modify: `servizi/src/lib/db.js`
@@ -111,7 +111,7 @@ git commit -m "Il cablaggio dei pannelli e' un dato del camper, non una riga di 
 
 ---
 
-### Attività 2: Il ramo in continua della Bluetti prende il nome dal cablaggio
+### Task 2: Il ramo in continua della Bluetti prende il nome dal cablaggio
 
 **Files:**
 - Modify: `servizi/src/lib/flusso.js` (~riga 161)
@@ -175,7 +175,7 @@ git commit -m "In continua, sulla Bluetti, e' il Charger: lo dice il cablaggio"
 
 ---
 
-### Attività 3: Il netto del camper, e la lancetta del flusso
+### Task 3: Il netto del camper, e la lancetta del flusso
 
 **Files:**
 - Create: `servizi/src/lib/netto.js`
@@ -271,7 +271,7 @@ git commit -m "Il netto del camper: quel che entra da fuori meno quel che si con
 
 ---
 
-### Attività 4: I tre quadranti sul primo schermo
+### Task 4: I tre quadranti sul primo schermo
 
 **Files:**
 - Modify: `servizi/public/app.js` (`manometro` ~137, `vistaAdesso` ~392, `battito` ~2092)
@@ -369,7 +369,7 @@ git commit -m "Tre quadranti sul primo schermo, con le ore di ciascuna riserva"
 
 ---
 
-### Attività 5: Le animazioni salgono, e sotto la fascia «In carica»
+### Task 5: Le animazioni salgono, e sotto la fascia «In carica»
 
 **Files:**
 - Modify: `servizi/public/app.js` (`vistaAdesso`, `barraCarica` ~642)
@@ -454,7 +454,7 @@ git commit -m "Le due animazioni sul primo schermo, e sotto da dove arriva la ca
 
 ---
 
-### Attività 6: Le note in fondo alle pagine
+### Task 6: Le note in fondo alle pagine
 
 **Files:**
 - Modify: `servizi/public/note.js`
