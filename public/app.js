@@ -107,6 +107,12 @@ const inCamper = l => mezzoDi(l) === 'camper';
 // accendono insieme.
 const A_MUSCOLI = new Set(['bici', 'piedi']);
 const aMuscoli = l => A_MUSCOLI.has(mezzoDi(l));
+// Su quale strato della mappa va una tratta. Tre famiglie, non due: il camper,
+// i mezzi col biglietto - traghetto, aereo, treno, bus - e chi va a muscoli.
+// Questi ultimi prendono uno strato a testa, cosi' si possono guardare i soli
+// giri a piedi senza accendere anche le pedalate: un traghetto e una pedalata
+// non sono la stessa cosa, e nemmeno una pedalata e una camminata.
+const stratoDi = l => inCamper(l) ? 'camper' : aMuscoli(l) ? mezzoDi(l) : 'altri';
 
 const CAT = { gasolio: ['⛽', 'Gasolio'], traghetto: ['⛴️', 'Traghetti'], area_sosta: ['🅿️', 'Aree sosta'], campeggio: ['⛺', 'Campeggi'], pedaggi: ['🛣️', 'Pedaggi'], vitto: ['🍝', 'Vitto'], spesa: ['🛒', 'Spesa'], visite: ['🏛️', 'Visite'], manutenzione: ['🔧', 'Manutenzione'], altro: ['💶', 'Altro'],
   // In coda, cosi' le categorie di prima tengono il colore che avevano
@@ -1787,6 +1793,18 @@ async function viewPianifica(id) {
   ganciPianifica(id, d);
 }
 
+// Di un giro in bici o a piedi: quanto si sale e quanto e' ripida la peggiore
+// salita. Sono i due numeri su cui un giro si sceglie, al posto del gasolio.
+//
+// Un dislivello mai misurato si dice «non misurato», non «0 m»: uno zero
+// misurato esiste davvero - Howmore ha dieci metri - e scriverlo al posto di
+// un buco sarebbe dire di sapere una cosa che non si sa.
+const salitaERipido = l => {
+  const s = l.salita_m == null ? '<i>dislivello non misurato</i>' : `\u26f0\ufe0f ${num(l.salita_m, 0)} m`;
+  const p = l.pendenza_max == null ? '' : ` \u00b7 max ${num(l.pendenza_max, 1)}%`;
+  return `<br>${s}${p}`;
+};
+
 // Quanto costa percorrere una tratta: gasolio piu' pedaggio. I chilometri
 // da soli non si confrontano - fra due strade si sceglie sul costo - ma il
 // costo va detto per quel che e', cioe' una stima.
@@ -1795,6 +1813,10 @@ async function viewPianifica(id) {
 // sanno i chilometri non costa niente: non si sa quanto costa. Zero vuol
 // dire «gratis», ed e' l'errore che rassicura.
 function costoTratta(l, trip) {
+  // Chi va a muscoli non consuma gasolio e non paga pedaggi: un costo calcolato
+  // sui suoi chilometri sarebbe un numero inventato, e `null` qui vuol dire
+  // «non esiste», non «non si sa».
+  if (aMuscoli(l)) return null;
   const km = +l.distance_km;
   if (!(km > 0)) return null;
   const v = settings.vehicle || {};
@@ -1848,10 +1870,12 @@ function disegnaGiro(d) {
   const legs = d.legs || [];
   legs.forEach((l, i) => {
     const g = tragittoDisegnato(l);
-    L.polyline(g, { color: COLORE_CAMPER, weight: 5, opacity: .9,
-      ...(stradaDedotta(l) ? { dashArray: TRATTO_RICOSTRUITO } : {}) }).addTo(map)
-      .bindPopup(`<b>Tappa ${i + 1}</b><br>${esc(l.from_name.split(',')[0])} → ${esc(l.to_name.split(',')[0])}<br>${num(l.distance_km)} km · ${dur(l.duration_min * 60)}`
+    L.polyline(g, stileTratta(l)).addTo(map)
+      .bindPopup(`<b>${inCamper(l) ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(l.from_name.split(',')[0])} → ${esc(l.to_name.split(',')[0])}<br>${num(l.distance_km)} km · ${dur(l.duration_min * 60)}`
         + (() => {
+          // Di un giro non si dice il gasolio: si dice quanto si sale e quanto
+          // e' ripido, che sono i numeri su cui lo si sceglie.
+          if (aMuscoli(l)) return salitaERipido(l);
           // Il costo accanto ai chilometri: e' quello su cui si sceglie.
           const c = costoTratta(l, d.trip);
           if (!c || c.tot == null) return '<br><i>costo da sapere: mancano i chilometri</i>';
@@ -1862,7 +1886,7 @@ function disegnaGiro(d) {
         })()
         + (stradaDedotta(l) ? '<br><i>strada ricostruita: il tracker misura i chilometri, non la strada</i>' : '')
         + (l.date ? `<br>${fdate(l.date)}` : l.giorno ? `<br>giorno ${l.giorno}` : ''));
-    L.marker([l.from_lat, l.from_lon], { icon: pin(COLORE_CAMPER, i + 1) }).addTo(map).bindPopup(esc(l.from_name));
+    L.marker([l.from_lat, l.from_lon], { icon: pin(stileTratta(l).color, i + 1) }).addTo(map).bindPopup(esc(l.from_name));
     if (i === legs.length - 1) L.marker([l.to_lat, l.to_lon], { icon: pin('#dc2626', '🏁') }).addTo(map).bindPopup(esc(l.to_name));
     g.forEach(q => bordi.push(q));
   });
@@ -3149,7 +3173,8 @@ function legendaViaggio(d, opz = {}) {
           <span class="small muted" style="width:100%">Tocca una voce per vedere solo quella, ingrandita sul suo percorso. Toccala di nuovo per rivedere tutto.</span>
           ${legs.some(inCamper) ? `<span class="voce" data-strato="camper"><i style="background:${COLORE_CAMPER}"></i>In camper</span>` : ''}
           ${legs.some(l => inCamper(l) && stradaDedotta(l)) ? `<span class="voce" data-strato="camper"><i class="tratteggio" style="border-top-color:${COLORE_CAMPER};border-top-style:dotted"></i>strada ricostruita</span>` : ''}
-          ${legs.some(l => !inCamper(l)) ? `<span class="voce" data-strato="altri"><i class="tratteggio" style="border-top-color:${COLORE_ALTRI_MEZZI}"></i>${[...new Set(legs.filter(l => !inCamper(l)).map(l => MEZZI[mezzoDi(l)][0] + ' ' + MEZZI[mezzoDi(l)][1]))].join(', ')}</span>` : ''}
+          ${legs.some(l => !inCamper(l) && !aMuscoli(l)) ? `<span class="voce" data-strato="altri"><i class="tratteggio" style="border-top-color:${COLORE_ALTRI_MEZZI}"></i>${[...new Set(legs.filter(l => !inCamper(l) && !aMuscoli(l)).map(l => MEZZI[mezzoDi(l)][0] + ' ' + MEZZI[mezzoDi(l)][1]))].join(', ')}</span>` : ''}
+          ${['bici', 'piedi'].filter(m => legs.some(l => mezzoDi(l) === m)).map(m => `<span class="voce" data-strato="${m}"><i class="tratteggio" style="border-top-color:${COLORE_MEZZO[m]}"></i>${MEZZI[m][0]} ${MEZZI[m][1]}</span>`).join('')}
           ${discipline.map(d => `<span class="voce" data-strato="sport:${esc(d)}"><i class="tratteggio" style="border-top-color:${coloreSport(d)}"></i>${sportIco(d)} ${esc(d)}</span>`).join('')}
           ${atletiDelViaggio.length > 1 ? '<span class="stacco"></span>' + atletiDelViaggio.map(nome => `<span class="voce" data-strato="atleta:${esc(nome)}"><i class="tratteggio" style="border-top-color:var(--muted);border-top-style:${trattoDi(nome)[1]}"></i>${esc(nome)}</span>`).join('') : ''}
           ${conPosto ? `<span class="voce" data-strato="foto">\ud83d\udcf7 ${conPosto} fot${conPosto === 1 ? 'o' : 'o'} nel punto dello scatto</span>` : ''}
@@ -3192,10 +3217,8 @@ function mappaDelViaggio(el, d, opz = {}) {
     // Il traghetto e l'aereo non seguono la strada: linea dritta e tratteggiata,
     // perche' quella non e' una strada che si puo' percorrere
     const suGomma = inCamper(l);
-    const suoStrato = strato(suGomma ? 'camper' : 'altri');
-    L.polyline(g, suGomma ? { color: COLORE_CAMPER, weight: 5, opacity: .85,
-        ...(stradaDedotta(l) ? { dashArray: TRATTO_RICOSTRUITO } : {}) }
-      : { color: COLORE_ALTRI_MEZZI, weight: 4, opacity: .9, dashArray: '10 8' })
+    const suoStrato = strato(stratoDi(l));
+    L.polyline(g, { ...stileTratta(l), opacity: .85 })
       .addTo(suoStrato).bindPopup(`<b>${suGomma ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(l.from_name.split(',')[0])} → ${esc(l.to_name.split(',')[0])}<br>${num(l.distance_km)} km · ${dur(l.duration_min * 60)}${l.compagnia || l.codice ? `<br>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}` : ''}${l.start_time ? `<br>${esc(l.start_time)}–${esc(l.end_time || '')}` : ''}`);
     L.marker([l.from_lat, l.from_lon], { icon: pin('#0f766e', i + 1) }).addTo(suoStrato).bindPopup(esc(l.from_name));
     if (i === legs.length - 1) L.marker([l.to_lat, l.to_lon], { icon: pin('#dc2626', '🏁') }).addTo(suoStrato).bindPopup(esc(l.to_name));
@@ -3206,7 +3229,7 @@ function mappaDelViaggio(el, d, opz = {}) {
     (l.via || []).filter(v => v.lat != null && v.lon != null).forEach(v =>
       L.marker([+v.lat, +v.lon], { icon: dotIcon(COLORE_CAMPER, '\u2022') }).addTo(suoStrato)
         .bindPopup(`<b>${esc(v.nome)}</b><br>ci siete passati: la riga passa di qui`));
-    segna(suGomma ? 'camper' : 'altri', g);
+    segna(stratoDi(l), g);
     (l.pois?.stops || []).forEach(s => L.marker([s.lat, s.lon], { icon: dotIcon('#f59e0b', s.kind === 'area_sosta' ? '🅿️' : s.kind === 'campeggio' ? '⛺' : '🚰') }).addTo(suoStrato).bindPopup(`<b>${esc(s.name)}</b><br>${s.kind.replace('_', ' ')}${s.fee ? '<br>Tariffa: ' + esc(s.fee) : ''}${s.website ? `<br><a href="${esc(s.website)}" target="_blank">sito</a>` : ''}`));
   });
   // Un allenamento senza traccia \u2014 il nuoto in piscina, la camminata sul tapis
@@ -5193,6 +5216,32 @@ const COLORE_CAMPER = '#0f766e';
 // Le tappe fatte con un mezzo altrui: un colore solo per tutte, tanto a dire
 // quale mezzo e' ci pensa l'icona nel riquadro che si apre
 const COLORE_ALTRI_MEZZI = '#6366f1';
+// Chi va a muscoli ha un colore a testa: sulla mappa un giro in bici e una
+// camminata si distinguono senza aprire niente. I due colori hanno anche una
+// luminosita' diversa, non solo una tinta diversa, cosi' restano due anche per
+// chi non distingue il rosso dal verde.
+const COLORE_BICI = '#be123c';
+const COLORE_PIEDI = '#ca8a04';
+// Il tratto di chi va a muscoli: una strada vera, percorsa, ma non guidata.
+// Si distingue dal `10 8` del traghetto e dell'aereo, che vuol dire «questa
+// non e' una strada», e dal `2 7` a punti della strada ricostruita, che vuol
+// dire «la strada non l'ha misurata nessuno». Qui la strada c'e' ed e' stata
+// misurata: quello che cambia e' chi l'ha percorsa, e con cosa.
+const TRATTO_A_MUSCOLI = '6 4';
+const COLORE_MEZZO = { bici: COLORE_BICI, piedi: COLORE_PIEDI };
+// Come si disegna la riga di una tratta: colore, spessore e tratto.
+//
+// In un posto solo perche' le mappe che disegnano le tappe sono due, e prima
+// una delle due - quella della pianificazione - le disegnava **tutte** col
+// colore del camper, mezzo o non mezzo. Un giro in bici ci compariva come un
+// pezzo di strada percorsa in camper: la direzione rassicurante dell'errore,
+// disegnata. Due posti che decidono la stessa cosa sono due posti dove
+// dimenticarsene.
+const stileTratta = l => inCamper(l)
+  ? { color: COLORE_CAMPER, weight: 5, opacity: .9, ...(stradaDedotta(l) ? { dashArray: TRATTO_RICOSTRUITO } : {}) }
+  : aMuscoli(l)
+  ? { color: COLORE_MEZZO[mezzoDi(l)], weight: 4, opacity: .9, dashArray: TRATTO_A_MUSCOLI }
+  : { color: COLORE_ALTRI_MEZZI, weight: 4, opacity: .9, dashArray: '10 8' };
 // Il tratto di una strada **ricostruita**: una tappa di CarLock, dove i
 // chilometri e gli orari sono veri ma la strada no -- il tracker manda solo
 // partenza e arrivo, e la riga fra i due la sceglie il navigatore.

@@ -45,8 +45,21 @@ test('non e’ nessuno dei tratti gia’ presi', () => {
 });
 
 test('tutte e due le mappe lo usano: un significato non cambia da una mappa all’altra', () => {
-  assert.ok((app.match(/TRATTO_RICOSTRUITO/g) || []).length >= 3,
-    'il tratto non e’ usato in tutte e due le mappe che disegnano le tappe');
+  // **21/12/2026:** prima si contavano le volte che il nome compariva, perche'
+  // ogni mappa scriveva il suo `dashArray` per conto suo e tre occorrenze
+  // volevano dire «tutte e due le mappe lo sanno». Adesso il disegno di una
+  // tratta si decide in un posto solo, `stileTratta`, e contare le occorrenze
+  // direbbe di no proprio perche' il doppione non c'e' piu'.
+  //
+  // La prova chiede la cosa che garantisce davvero lo stesso significato sulle
+  // due mappe: che il tratto stia dentro `stileTratta`, e che tutte e due le
+  // mappe disegnino le tappe passando di li'.
+  assert.match(app, /const stileTratta = [\s\S]{0,400}TRATTO_RICOSTRUITO/,
+    'il tratto della strada ricostruita non sta dentro stileTratta');
+  assert.ok((app.match(/stileTratta\(l\)/g) || []).length >= 2,
+    'le due mappe non disegnano tutte e due passando da stileTratta');
+  assert.doesNotMatch(app, /L\.polyline\(g, \{ color: COLORE_CAMPER/,
+    'una mappa disegna ancora una tappa col colore del camper per conto suo');
 });
 
 test('si applica solo dove c’e’ una misura che la riga contraddice', () => {
