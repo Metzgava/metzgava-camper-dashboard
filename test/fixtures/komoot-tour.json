@@ -1,0 +1,17 @@
+{
+  "id": 417792198,
+  "type": "tour_planned",
+  "name": "Hebridean Hopscotch – E4: Von Berneray nach Harris",
+  "status": "public",
+  "date": "2021-07-12T11:39:55.334Z",
+  "sport": "touringbicycle",
+  "distance": 73315.75674523703,
+  "duration": 14641,
+  "elevation_up": 552.9820652639528,
+  "elevation_down": 554.2106730695286,
+  "start_point": {
+    "lat": 57.70675,
+    "lng": -7.180541,
+    "alt": 7.2
+  }
+}
