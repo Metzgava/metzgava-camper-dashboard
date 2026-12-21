@@ -2333,6 +2333,18 @@ function dateForm(trip, dopo) {
 
 // La durata in giorni: la prima e l'ultima giornata contano tutt'e due, perche'
 // un viaggio che parte e torna lo stesso giorno e' comunque un giorno.
+// Un viaggio pianificato entra nei totali solo dal giorno in cui parte: prima
+// le sue tappe sono teoriche. Senza data di partenza non matura mai -- non si
+// sa quando quei km diventano veri, e sceglierla noi sarebbe inventarla.
+//
+// **La stessa regola vive in `src/routes/trips.js`** (`SOLO_VIAGGI_MATURI`),
+// in SQL, per i km del riepilogo. Se cambia una, va cambiata l'altra:
+// `test/pianificati-maturano.test.js` le tiene insieme.
+const pianificatoMaturo = (stato, da, oggi) => {
+  if (stato !== 'bozza') return true;
+  return !!da && da <= oggi;
+};
+
 const giorniViaggio = t => {
   if (!t.start_date) return 0;
   // Un viaggio in corso che non ha ancora una data di rientro dura da quando
@@ -2407,14 +2419,20 @@ async function viewTrips() {
     if (!perAnno.has(anno)) perAnno.set(anno, []);
     perAnno.get(anno).push(t);
   });
-  const totKm = trips.reduce((a, t) => a + t.km, 0), totSp = trips.reduce((a, t) => a + t.total, 0);
+  // Chilometri, giorni e conteggio sono di quel che si e' fatto: un viaggio
+  // che deve ancora partire entra nei riquadri il giorno che parte. La spesa
+  // no -- una caparra pagata a dicembre e' uscita a dicembre, e nasconderla
+  // sbaglierebbe dalla parte che rassicura.
+  const oggiIso = iso(new Date());
+  const fatti = trips.filter(t => pianificatoMaturo(t.status, t.start_date ? iso(t.start_date) : null, oggiIso));
+  const totKm = fatti.reduce((a, t) => a + t.km, 0), totSp = trips.reduce((a, t) => a + t.total, 0);
   const totStrada = trips.reduce((a, t) => a + (t.strada || 0), 0);
-  const totGg = trips.reduce((a, t) => a + giorniViaggio(t), 0);
+  const totGg = fatti.reduce((a, t) => a + giorniViaggio(t), 0);
   $('#app').innerHTML = layout(`
     <div class="row between" style="margin-bottom:16px"><h1>I tuoi viaggi</h1><div class="row"><button class="btn" id="carlock">📡 Importa CarLock</button><button class="btn primary" id="new">＋ Nuovo viaggio</button></div></div>
     <div class="tiles" style="margin-bottom:18px">
-      <div class="tile accent"><div class="label">Viaggi</div><div class="value">${trips.length}</div><div class="sub">${open.length ? open.length + ' in corso' : 'nessuno in corso'}</div></div>
-      <div class="tile"><div class="label">Giorni in viaggio</div><div class="value">${num(totGg, 0)}</div><div class="sub">${trips.length ? num(totGg / trips.length, 1) + ' a viaggio' : ''}</div></div>
+      <div class="tile accent"><div class="label">Viaggi</div><div class="value">${fatti.length}</div><div class="sub">${open.length ? open.length + ' in corso' : 'nessuno in corso'}</div></div>
+      <div class="tile"><div class="label">Giorni in viaggio</div><div class="value">${num(totGg, 0)}</div><div class="sub">${fatti.length ? num(totGg / fatti.length, 1) + ' a viaggio' : ''}</div></div>
       <div class="tile"><div class="label">Km in camper</div><div class="value">${num(totKm, 0)}</div><div class="sub">~${num(totKm / (settings.vehicle?.km_per_liter || 10), 0)} litri</div></div>
       <div class="tile"><div class="label">Spesa totale</div><div class="value">${eur(totSp)}</div><div class="sub" title="Gasolio e pedaggi divisi per i chilometri fatti in camper">${totKm ? eur(totStrada / totKm) + '/km di strada' : ''}</div></div>
     </div>
@@ -5808,7 +5826,7 @@ const viaggiCheContano = (viaggi, f = {}, oggi = (d => `${d.getFullYear()}-${Str
     // totali un viaggio che e' in corso. Senza data di partenza non matura
     // mai: non si sa quando quei km diventano veri, e sceglierlo noi sarebbe
     // inventarsi la data.
-    if (v.stato === 'bozza' && !(v.da && v.da <= oggi)) return false;
+    if (!pianificatoMaturo(v.stato, v.da, oggi)) return false;
     if (stati.length && !stati.includes(v.stato)) return false;
     if (cerca && !(v.titolo || '').toLowerCase().includes(cerca)) return false;
     // Scegliere un viaggio per nome e' gia' scegliere il periodo: cercarlo e

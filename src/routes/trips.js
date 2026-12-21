@@ -16,6 +16,7 @@ import { VALUTE, valutaValida, cambioPerSpesa } from '../lib/cambi.js';
 import { requireAuth } from './auth.js';
 import { materialiDi } from './materiali.js';
 import { meteoDelGiorno } from '../lib/meteo.js';
+import { SOLO_VIAGGI_MATURI } from '../lib/viaggi-maturi.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -1898,7 +1899,8 @@ router.get('/summary', wrap(async (req, res) => {
   const km = (await q(`SELECT to_char(date_trunc('${group}', coalesce(date, created_at::date)), 'YYYY-MM-DD') AS period,
       coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'), 0)::float AS km,
       coalesce(sum(distance_km), 0)::float AS km_tutti, count(*)::int AS legs
-    FROM legs WHERE coalesce(date, created_at::date) BETWEEN $1 AND $2${tripCond} GROUP BY 1 ORDER BY 1`, params)).rows;
+    FROM legs WHERE coalesce(date, created_at::date) BETWEEN $1 AND $2${tripCond}
+      AND ${SOLO_VIAGGI_MATURI} GROUP BY 1 ORDER BY 1`, params)).rows;
   // Gli allenamenti si possono restringere a un atleta: con piu' atleti in casa, e
   // con le copie di uno stesso giro su entrambi, sommarli gonfierebbe i totali
   const atleta = req.query.user_id ? +req.query.user_id : null;

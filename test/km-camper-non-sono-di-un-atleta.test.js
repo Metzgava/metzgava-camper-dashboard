@@ -24,13 +24,16 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
-const presaDalSorgente = nome => {
+// Le funzioni su cui quella estratta si appoggia si forniscono da fuori: cosi'
+// si prova una regola per volta, e si vede subito se una di loro sparisce.
+const presaDalSorgente = (nome, appoggi = {}) => {
   const apre = `const ${nome} = `;
   const i = app.indexOf(apre);
   assert.ok(i > 0, `${nome} non si trova piu’ nella pagina`);
   const chiude = app.indexOf('\n};', i);
   assert.ok(chiude > i, `non trovo la fine di ${nome}`);
-  return new Function(`return (${app.slice(i + apre.length, chiude + 2)});`)();
+  const nomi = Object.keys(appoggi);
+  return new Function(...nomi, `return (${app.slice(i + apre.length, chiude + 2)});`)(...nomi.map(n => appoggi[n]));
 };
 
 const viaggiDelCruscotto = presaDalSorgente('viaggiDelCruscotto');
@@ -95,7 +98,8 @@ test('il cruscotto sceglie i viaggi senza guardare l’atleta', () => {
 // si decidono dai viaggi. Il filtro dell'atleta, lo sport e la fonte
 // riguardano le attivita' e non li toccano; viaggio, stato, periodo e ricerca
 // sono del viaggio e restano.
-const viaggiCheContano = presaDalSorgente('viaggiCheContano');
+const pianificatoMaturo = presaDalSorgente('pianificatoMaturo');
+const viaggiCheContano = presaDalSorgente('viaggiCheContano', { pianificatoMaturo });
 
 const v = (id, da, a, extra = {}) => ({ id, stato: 'closed', titolo: `Viaggio ${id}`, da, a, ...extra });
 const idsDi = r => r.map(x => x.id);
