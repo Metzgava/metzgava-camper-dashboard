@@ -85,9 +85,9 @@ test('i conti espongono i consumi dedotti', () => {
 
 test('la pagina li mostra, col bollino di dedotto', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  const i = app.indexOf('Dentro e fuori dalle batterie');
+  const i = app.indexOf('function vistaFlusso() {');
   assert.ok(i > 0, 'la figura non si trova piu’');
-  const figura = app.slice(i, i + 5200);
+  const figura = app.slice(i, app.indexOf('\n}', i));
   assert.match(figura, /consumi_camper/, 'la figura non dice cosa prendono i carichi');
   assert.match(figura, /dedotto|dedott/i, 'il numero passa per misurato');
 });

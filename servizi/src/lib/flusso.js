@@ -540,7 +540,58 @@ export function ramiDellaCarica(fonti, { letture = false, bluetti = null,
   // «nessuna fonte sta caricando», che e' un'affermazione al presente su
   // letture di un'ora prima. Lo stato dice cos'era; il campo `ferma`, accanto,
   // dice a chi scrive la frase che non la deve mettere al presente.
-  const fuori = { totale, rami, uscita, spiegazione };
+  // ---- il di piu' delle fonti ----
+  //
+  // Quel che le fonti danno e nel pacco non entra **non sparisce**: va ai
+  // consumi del camper, sullo stesso 12 V. Fino al 21/12/2026 la figura lo
+  // lasciava cadere nel vuoto -- quattordici watt dai pannelli scritti
+  // accanto a uno zero, senza una linea che dicesse dove andavano -- e il
+  // proprietario ha chiesto di disegnarla.
+  //
+  // **Quale fonte, non si misura.** Sul 12 V la corrente si mescola: sapere
+  // che avanzano quattordici watt non dice da quale apparecchio vengano.
+  // Quando a produrre e' una fonte sola la risposta e' ovvia ed e' sua, e il
+  // ramo parte dalla sua riga; quando sono due, il ramo prende il nome del
+  // mucchio e parte dalla colonna. Dire \u00abdal sole\u00bb a motore acceso
+  // attribuirebbe al sole watt che potrebbero essere dell'alternatore.
+  //
+  // Il ramo della 220 resta fuori dal conto: e' lui stesso una differenza
+  // (totale meno sole meno alternatore), e per costruzione vale zero proprio
+  // quando c'e' un avanzo. Sommarlo sarebbe contare due volte la stessa
+  // sottrazione.
+  const produttori = rami.filter(r => r.id !== 'rete' && (r.watt ?? 0) > 0);
+  const produzione = produttori.reduce((t, r) => t + r.watt, 0);
+  // Da un ignoto non si sottrae: `misurato` nullo vuol dire che non si sa
+  // quanto entra nel pacco, e un avanzo calcolato di li' sarebbe inventato.
+  //
+  // La soglia c'e' e serve: questo e' lo scarto fra numeri letti da
+  // apparecchi diversi in istanti diversi -- la stessa fragilita' che il
+  // ramo della 220 dichiara col suo bollino -- e due watt di differenza sono
+  // rumore, non una corrente che va da qualche parte.
+  const avanzo = misurato == null ? null : produzione - totale;
+  const ai_consumi = avanzo == null || avanzo <= SOGLIA_W ? null : (() => {
+    const unico = produttori.length === 1 ? produttori[0] : null;
+    return {
+      watt: avanzo,
+      nome: unico ? `Dal ${unico.id === 'sole' ? 'sole' : 'l\u2019alternatore'}`
+        : 'Il di piu\u2019 delle fonti',
+      da: unico ? unico.id : null,
+      // La certezza e' quella di una sottrazione, come il ramo della 220.
+      certezza: 'dedotto',
+      // **Scala assoluta, come il ramo in uscita.** Questo ramo e' sempre
+      // solo sul suo percorso, quindi la sua quota su un totale sarebbe
+      // sempre uno: con la scala relativa quattordici watt si disegnavano
+      // come il ramo piu' grosso della figura, accanto a novantadue che ne
+      // uscivano sottili. E' la stessa ragione per cui l'uscita usa
+      // `RIFERIMENTO_USCITA_W`, e si usa lo stesso riferimento: i due rami
+      // arrivano allo stesso nodo e vanno letti l'uno contro l'altro.
+      ...(ferma
+        ? { attivo: false, spessore: SPESSORE.min, secondi: null }
+        : aspetto(avanzo, RIFERIMENTO_USCITA_W)),
+    };
+  })();
+
+  const fuori = { totale, rami, uscita, spiegazione, ai_consumi };
   if (ferma) fuori.ferma = true;
   return fuori;
 }

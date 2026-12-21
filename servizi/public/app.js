@@ -1007,6 +1007,11 @@ function vistaFlusso() {
   // tratto: messi oltre il punto d'arrivo fanno una pancia che si accavalla
   // invece di una convergenza.
   const L = 8, X0 = 96, X1 = 160, X2 = 184, X3 = 254;
+  // La quota a cui passa lo scavalco, e l'aria che gli serve sopra la figura.
+  // Il viewBox parte da -22 **sempre**, anche quando il ramo non c'e': una
+  // figura che cambia altezza quando compare un ramo si muoverebbe sotto gli
+  // occhi, e il primo schermo deve stare fermo.
+  const SU = -6;
   const CY = n => 28 + n * 44, BY = CY(1);
   const qualcosaCarica = f.rami.some(r => r.attivo);
   // Il lato in uscita lo prepara il server, come quelli in entrata. Il ripiego
@@ -1037,6 +1042,21 @@ function vistaFlusso() {
   // sembrano un circuito, e questo non e' uno schema elettrico.
   const rami = f.rami.map((r, i) => tratto(
     `M${X0},${CY(i)} C${X0 + 26},${CY(i)} ${X1 - 26},${BY} ${X1},${BY}`, r)).join('');
+  // **Il di piu' delle fonti, che scavalca le batterie.** Quel che le fonti
+  // danno e nel pacco non entra va ai consumi del camper sullo stesso 12 V:
+  // fino al 21/12/2026 quei watt restavano scritti accanto a uno zero, senza
+  // una linea che dicesse dove andavano.
+  //
+  // Scavalca **sopra**, e di proposito: una linea che passasse in mezzo
+  // sembrerebbe entrare nelle batterie e uscirne, che e' il contrario di
+  // quel che dice. Parte dalla riga della fonte quando e' una sola; dalla
+  // colonna, a mezza altezza, quando sono due e quale sia non si misura.
+  const scavalco = !f.ai_consumi ? '' : (() => {
+    const a = f.ai_consumi;
+    const y0 = a.da === 'sole' ? CY(0) : a.da === 'motore' ? CY(1) : 50;
+    return tratto(`M${X0},${y0} C${X0 + 44},${SU} ${X3 - 44},${SU} ${X3},${BY}`, a);
+  })();
+
   // Quello in uscita e' dritto perche' non deve convergere da nessuna parte:
   // e' un ramo solo, alla stessa altezza del pacco. Una curva inventata qui
   // suggerirebbe una ramificazione che non c'e'.
@@ -1062,15 +1082,20 @@ function vistaFlusso() {
       : 'nessuna fonte sta caricando',
     u.watt == null ? 'quanto esce non si sa'
       : u.watt === 0 ? 'non esce niente' : `escono ${Math.round(u.watt)} watt`,
-  ].join('; ');
+    f.ai_consumi ? `${f.ai_consumi.nome} ${Math.round(f.ai_consumi.watt)} watt vanno ai consumi senza passare dalle batterie` : '',
+  ].filter(Boolean).join('; ');
 
   return `<div class="titolo">Dentro e fuori dalle batterie</div>
     <div class="scheda">
-      <svg viewBox="0 0 304 148" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto"
+      <svg viewBox="0 -22 304 170" style="width:100%;max-width:360px;height:auto;display:block;margin:0 auto"
         aria-label="${esc(voce)}">
         ${rami}
+        ${scavalco}
         ${uscita}
         ${nodi}
+        ${!f.ai_consumi ? '' : `<text x="${(X0 + X3) / 2}" y="-10" text-anchor="middle" font-size="9.5"
+          fill="${f.ai_consumi.attivo ? 'var(--verde)' : 'var(--fioco)'}"
+          >${esc(f.ai_consumi.nome)} ai consumi \u00b7 ${num(f.ai_consumi.watt, 0)} W</text>`}
         <g text-anchor="middle">
           <text x="172" y="${BY - 12}" font-size="10" fill="var(--fioco)">Ective</text>
           <text x="172" y="${BY + 6}" font-size="16">\u{1F50B}</text>
