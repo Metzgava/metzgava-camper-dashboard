@@ -446,12 +446,6 @@ export async function migrate() {
     posizione INT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
-  -- La roba utile si mette in ordine con un'etichetta, e quello che c'e' da
-  -- sapere di un paese dice a quale paese: sono la stessa cosa scritta in due
-  -- modi, e una tabella sola basta.
-  ALTER TABLE materiali ADD COLUMN IF NOT EXISTS etichetta TEXT;   -- luogo | esperienza | documento | leggere | sapere
-  ALTER TABLE materiali ADD COLUMN IF NOT EXISTS dove TEXT;        -- il paese o la regione
-
   -- Le strade possibili, da confrontare prima di sceglierne una. Non sono
   -- tappe: una tappa e' una strada che si fara', queste sono quelle fra cui si
   -- sta decidendo, e le si tiene lì coi loro numeri finche' non si decide.
@@ -501,12 +495,6 @@ export async function migrate() {
   );
   CREATE INDEX IF NOT EXISTS idx_giorni_ipotesi ON giorni(ipotesi_id);
 
-  -- Un posto della lavagna diventa una fermata di un giorno: dove si dorme,
-  -- cosa si vede. Senza giorno resta dov'era, in lavagna, buono per qualunque
-  -- giorno di qualunque ipotesi.
-  ALTER TABLE proposte ADD COLUMN IF NOT EXISTS giorno_id INT REFERENCES giorni(id) ON DELETE SET NULL;
-  CREATE INDEX IF NOT EXISTS idx_proposte_giorno ON proposte(giorno_id);
-
   -- Una strada possibile diventa la tratta di un giorno. Senza giorno resta
   -- dov'era: fra le strade che si stanno ancora guardando.
   ALTER TABLE percorsi ADD COLUMN IF NOT EXISTS giorno_id INT REFERENCES giorni(id) ON DELETE SET NULL;
@@ -524,7 +512,6 @@ export async function migrate() {
   ALTER TABLE stops ADD COLUMN IF NOT EXISTS giorno INT;
   CREATE INDEX IF NOT EXISTS idx_budget_trip ON budget(trip_id);
   CREATE INDEX IF NOT EXISTS idx_liste_trip ON liste(trip_id);
-  CREATE INDEX IF NOT EXISTS idx_proposte_trip ON proposte(trip_id);
   -- Come inquadrare la foto quando fa da copertina: il punto da tenere al centro
   -- e quanto ingrandire. Non si tocca il file, che resta intero: il ritaglio e'
   -- un modo di guardarla, e si puo' sempre rifare.
@@ -552,13 +539,6 @@ export async function migrate() {
   -- e a mesi di distanza e' l'unica cosa che permette di cambiare il giro
   -- senza rifare tutti i ragionamenti da capo.
   ALTER TABLE ipotesi ADD COLUMN IF NOT EXISTS diario TEXT;
-
-  -- Il sito del campeggio o dell'area, dove c'e'. park4night dice dove sta
-  -- e com'e' - l'hanno scritto quelli che ci sono stati - ma non dice se
-  -- quest'anno e' aperto, quanto costa adesso e se si prenota. Quelle tre
-  -- cose stanno sul sito del gestore, e sono le tre che servono prima di
-  -- partire.
-  ALTER TABLE proposte ADD COLUMN IF NOT EXISTS sito TEXT;
 
   -- Quello che serve per preparare un viaggio e che non sta da nessun'altra
   -- parte: un appunto, l'indirizzo di un sito, il pdf del traghetto, la pagina
@@ -589,6 +569,24 @@ export async function migrate() {
     posizione INT NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
+  CREATE INDEX IF NOT EXISTS idx_proposte_trip ON proposte(trip_id);
+  -- Le aggiunte qui sotto stavano piu' in alto, prima che la tabella nascesse.
+  -- Su un database che esiste gia' funzionava lo stesso - la tabella l'aveva
+  -- creata un avvio precedente - ma su uno vuoto la migrazione si piantava e
+  -- l'applicazione non partiva affatto: il giorno in cui si ripristina un
+  -- salvataggio in un database nuovo.
+  --
+  -- Un posto della lavagna diventa una fermata di un giorno: dove si dorme,
+  -- cosa si vede. Senza giorno resta dov'era, in lavagna, buono per qualunque
+  -- giorno di qualunque ipotesi.
+  ALTER TABLE proposte ADD COLUMN IF NOT EXISTS giorno_id INT REFERENCES giorni(id) ON DELETE SET NULL;
+  CREATE INDEX IF NOT EXISTS idx_proposte_giorno ON proposte(giorno_id);
+  -- Il sito del campeggio o dell'area, dove c'e'. park4night dice dove sta
+  -- e com'e' - l'hanno scritto quelli che ci sono stati - ma non dice se
+  -- quest'anno e' aperto, quanto costa adesso e se si prenota. Quelle tre
+  -- cose stanno sul sito del gestore, e sono le tre che servono prima di
+  -- partire.
+  ALTER TABLE proposte ADD COLUMN IF NOT EXISTS sito TEXT;
 
   -- Cosa ne penso e perche' stanno nella stessa riga, perche' sono la stessa
   -- cosa. Sono in due: una tabella di commenti a parte sarebbe una struttura
@@ -616,6 +614,16 @@ export async function migrate() {
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   );
   CREATE INDEX IF NOT EXISTS idx_materiali_trip ON materiali(trip_id, created_at);
+  -- La roba utile si mette in ordine con un'etichetta, e quello che c'e' da
+  -- sapere di un paese dice a quale paese: sono la stessa cosa scritta in due
+  -- modi, e una tabella sola basta.
+  --
+  -- Stanno qui sotto, e non piu' in alto dove erano, per un motivo preciso:
+  -- un ALTER prima del CREATE della sua tabella funziona solo su un database
+  -- che esiste gia'. Su uno vuoto - un ripristino, una copia di prova - la
+  -- migrazione si piantava e l'applicazione non partiva affatto.
+  ALTER TABLE materiali ADD COLUMN IF NOT EXISTS etichetta TEXT;   -- luogo | esperienza | documento | leggere | sapere
+  ALTER TABLE materiali ADD COLUMN IF NOT EXISTS dove TEXT;        -- il paese o la regione
   -- Le spese nate dal vecchio pulsante «aggiungi alle spese» si riattaccano alla
   -- loro sosta. Quelle rimaste uguali al costo lo seguiranno da sole; quelle con
   -- un importo diverso restano come sono: li' qualcuno ha corretto a mano.
@@ -659,7 +667,7 @@ export async function migrate() {
 -- lo calcola sui suoi dati interi), «misurata» se l'abbiamo contato noi sulla
 -- traccia. Sono due cose diverse e vanno dette diverse: senza questa colonna
 -- la pagina direbbe «misurato» anche di un numero che non abbiamo misurato.
-ALTER TABLE legs ADD COLUMN IF NOT EXISTS salita_fonte TEXT;
+  ALTER TABLE legs ADD COLUMN IF NOT EXISTS salita_fonte TEXT;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_legs_external ON legs(trip_id, external_id) WHERE external_id IS NOT NULL;
 
   -- vero quando la disciplina e' stata scelta a mano: ne' il prossimo invio dal
