@@ -406,9 +406,12 @@ function soloBluetooth(f, err) {
 function oreSotto(c) {
   if (!c) return '<span class="vuoto">\u2014</span>';
   if (c.valore != null) return esc(dilloInOre(c.valore));
-  if (c.detto) return esc(c.detto);
+  // **Quel che non e' un numero non si veste da numero.** `.ore-sotto` e'
+  // verde, grassetto, 15 px: in una colonna da 115 px una frase vestita cosi'
+  // sono tre righe dove si cerca una cifra. La classe `vuoto` la smorza.
+  if (c.detto) return `<span class="vuoto">${esc(c.detto)}</span>`;
   const senza = (c.mancano || [])[0];
-  return senza ? `senza ${esc(senza)}` : '<span class="vuoto">\u2014</span>';
+  return `<span class="vuoto">${senza ? `senza ${esc(senza)}` : '\u2014'}</span>`;
 }
 
 // ---------- il quadrante del flusso ----------
@@ -432,9 +435,15 @@ function quadranteFlusso({ watt = null, eta = null } = {}) {
   }).join('');
   const [mx, my] = pt(R + 6, 90), [mx2, my2] = pt(R - 11, 90);
   const centro = `<line x1="${mx.toFixed(1)}" y1="${my.toFixed(1)}" x2="${mx2.toFixed(1)}" y2="${my2.toFixed(1)}" stroke="var(--bordo)" stroke-width="3"/>`;
+  // **Si disegna ferma e si ruota.** `x1,y1,x2,y2` non sono proprieta' CSS:
+  // una `transition` non le interpola, e la lancetta si teletrasporta a ogni
+  // giro invece di muoversi. E' lo stesso inciampo che il manometro qui sopra
+  // risolve da tempo nello stesso modo. L'angolo e' negativo perche' nell'SVG
+  // le y crescono verso il basso: `f = 1` (si carica) deve finire a sinistra.
   const lancetta = f == null ? '' : (() => {
-    const [x, y] = pt(R - 18, 180 * f);
+    const [x, y] = pt(R - 18, 0);
     return `<line class="lancetta-quadro" x1="${CX}" y1="${CY}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"
+      style="transform:rotate(${(-180 * f).toFixed(1)}deg)"
       stroke="var(--testo)" stroke-width="4" stroke-linecap="round"/>`;
   })();
   const cifra = f == null ? '\u2014' : `${watt > 0 ? '+' : ''}${Math.round(watt)}`;
@@ -472,7 +481,7 @@ function quadranteFlusso({ watt = null, eta = null } = {}) {
 // `soloCharger` viene dal cablaggio dichiarato nei dati fissi: il nome del
 // ramo in continua lo decide quello, non questa funzione.
 function fasciaInCarica(conti, b, fonte, soloCharger = false) {
-  const c = conti || {};
+  const c = conti || {}, f = fonte || {};
   const ing = c.ingresso || {}, fe = c.fonti_ective || {};
   const W = v => `${Math.round(v)} W`;
   const riga = (icona, nome, watt, come) => `<div class="riga">
@@ -491,15 +500,30 @@ function fasciaInCarica(conti, b, fonte, soloCharger = false) {
   const piena = c.alla_piena?.detto
     ? ` \u00b7 piena fra ${esc(c.alla_piena.detto)} ${bollo(c.alla_piena.base || 'incompleto')}`
     : '';
+  // **«Piena fra» va sulla prima riga Bluetti che esiste**, non su quella
+  // della colonnina. `alla_piena` si calcola su rete + continua: appesa alla
+  // sola colonnina, in marcia col Charger che carica spariva dalla pagina --
+  // e la barra che e' stata tolta la mostrava in tutti e due i casi.
+  let daMettere = piena;
+  const prendiPiena = () => { const x = daMettere; daMettere = ''; return x; };
   const bluetti = [
-    reteB > 0 ? riga('\u{1F50C}', 'Bluetti \u00b7 dalla colonnina', reteB, 'misurato dalla Bluetti' + piena) : '',
+    reteB > 0 ? riga('\u{1F50C}', 'Bluetti \u00b7 dalla colonnina', reteB,
+      'misurato dalla Bluetti' + prendiPiena()) : '',
     contB > 0 ? riga('\u2699\uFE0F', soloCharger ? 'Bluetti \u00b7 dal Charger' : 'Bluetti \u00b7 in continua', contB,
-      soloCharger ? 'misurato dalla Bluetti \u00b7 alla Bluetti i pannelli non arrivano'
-        : 'misurato dalla Bluetti \u00b7 sole o Charger: non li distingue') : '',
+      (soloCharger ? 'misurato dalla Bluetti \u00b7 alla Bluetti i pannelli non arrivano'
+        : 'misurato dalla Bluetti \u00b7 sole o Charger: non li distingue') + prendiPiena()) : '',
   ].filter(Boolean).join('');
-  const bluettiRighe = bluetti || (reteB == null && contB == null
-    ? muta('\u{1F50B}', 'Bluetti', 'senza letture non si sa che cosa le entri')
-    : muta('\u{1F50B}', 'Bluetti', 'ne\u2019 dalla colonnina ne\u2019 in continua'));
+  // **Il totale dalla scatoletta, quando i rami non ci sono.** Col cloud muto
+  // la scatoletta legge la Bluetti via Bluetooth: il totale lo sa, i rami no.
+  // Dire «non si sa che cosa le entri» mentre la pagina mostra quel totale
+  // due centimetri sopra e' dichiarare un'ignoranza che non si ha.
+  const entraDallaScatoletta = f?.entra_w;
+  const bluettiRighe = bluetti || (entraDallaScatoletta > 0
+    ? riga('\u{1F50B}', 'Bluetti \u00b7 in tutto', entraDallaScatoletta,
+        'dalla scatoletta: il totale s\u00ec, i rami no' + prendiPiena())
+    : reteB == null && contB == null
+      ? muta('\u{1F50B}', 'Bluetti', 'senza letture non si sa che cosa le entri')
+      : muta('\u{1F50B}', 'Bluetti', 'ne\u2019 dalla colonnina ne\u2019 in continua'));
 
   const ective = [
     fe.sole_w > 0 ? riga('\u2600\uFE0F', 'Ective \u00b7 dal sole', fe.sole_w, 'misurato dal SmartSolar') : '',
@@ -738,7 +762,11 @@ function vistaAdesso() {
   const ce = c.consumo_ective || {};
   const trittico = `<div class="trittico">
     <div>${manometro({ pct: f.carica != null ? f.carica : (b?.carica ?? null),
-      nome: 'Bluetti', atteso: !b && f.carica == null, perche: 'da collegare',
+      // Una Bluetti spenta deve dirlo accanto alla sua percentuale: mostrarla
+      // viva e' la direzione che tranquillizza. Lo diceva il manometro grande
+      // che stava qui prima.
+      nome: 'Bluetti' + (b?.in_linea === false ? ' \u00b7 spenta' : ''),
+      atteso: !b && f.carica == null, perche: 'da collegare',
       tendenza: b?.tendenza, compatto: true,
       eta: dati.bluetti?.vecchia ? dilloInMinuti(dati.bluetti.minuti) : null,
       carica: (c.ingresso?.valore || 0) > 0, verso: versoBluetti(b) })}
@@ -746,13 +774,19 @@ function vistaAdesso() {
     <div>${manometro({ pct: ce.carica_pacco ?? null,
       nome: 'Ective', atteso: ce.carica_pacco == null, perche: 'con la scatoletta',
       compatto: true,
+      // La regola e' di `manometro` stesso: se quel che mostra e' vecchio,
+      // deve dirlo **li'**, dove si guarda. Vale per tutte e due le riserve:
+      // l'avviso delle Ective esiste ancora, ma e' sceso sotto due animazioni.
+      eta: ce.vecchia ? dilloInMinuti(ce.eta_minuti) : null,
       carica: (c.fonti_ective?.valore || 0) > 0,
       verso: ce.valore == null ? null : ce.valore > 0 ? 'scarica' : null })}
       <div class="ore-sotto">${oreSotto(c.tempo_residuo_ective)}</div>
       ${ce.avviso ? `<div class="perche" style="color:var(--ambra)">${esc(ce.avviso)}</div>` : ''}</div>
     <div>${quadranteFlusso({ watt: c.netto_camper?.valore ?? null,
       eta: dati.bluetti?.vecchia ? dilloInMinuti(dati.bluetti.minuti) : null })}
-      <div class="perche" style="text-align:center">${esc(c.netto_camper?.perche || c.netto_camper?.mancano?.[0] || '')}</div></div>
+      <div class="perche" style="text-align:center">${
+        c.netto_camper?.base ? bollo(c.netto_camper.base) + ' ' : ''
+        }${esc(c.netto_camper?.perche || (c.netto_camper?.mancano || []).join(', ') || '')}</div></div>
   </div>`;
 
   return `${dati.bluetti?.vecchia ? fasciaVecchia() : ''}
@@ -2064,7 +2098,12 @@ function aggancia() {
 
   const s = $('#salva');
   if (s) s.onclick = sicuro(async () => {
-    const campi = [...document.querySelectorAll('[data-chiave]')];
+    // **Solo i campi.** `data-chiave` lo portano anche i <details> che si
+    // aprono e si chiudono -- le note raccolte in fondo, la calcolatrice, il
+    // registro -- e con un selettore largo il salvataggio chiede
+    // `PUT /impianto/note-in-fondo`, prende un 404 e mostra un errore a ogni
+    // salvataggio. Visto il 21/12/2026.
+    const campi = [...document.querySelectorAll('input[data-chiave], select[data-chiave]')];
     for (const c of campi) await api('/impianto/' + encodeURIComponent(c.dataset.chiave), { method: 'PUT', body: { valore: c.value } });
     brindello('Impianto aggiornato');
     await disegna();

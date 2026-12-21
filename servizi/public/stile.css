@@ -380,8 +380,6 @@ input:-webkit-autofill:active {
 
 /* Il quadrante del flusso: lo zero al centro. */
 .quadrante { text-align: center; }
-.lancetta-quadro { transition: all .8s cubic-bezier(.2, .8, .3, 1); }
-@media (prefers-reduced-motion: reduce) { .lancetta-quadro { transition: none; } }
 
 /* Il conto alla rovescia e' uscito dall'SVG del manometro -- con tre
    quadranti non c'e' piu' «il» manometro a cui appenderlo -- ed e' finito

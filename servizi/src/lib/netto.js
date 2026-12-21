@@ -1,71 +1,79 @@
-// Il netto del camper: mi sto riempiendo o svuotando?
+// Il camper si sta riempiendo o si sta svuotando?
 //
-// Prove: test/netto-camper.test.js. Disegno:
-// docs/superpowers/specs/2026-12-21-colpo-docchio-design.md
+// Disegno: docs/superpowers/specs/2026-12-21-colpo-docchio-design.md
 //
-// E' la domanda per cui si apre l'app in piazzola, e **non** e' il netto
-// della sola Bluetti: quella puo' caricare allegramente mentre le Ective si
-// svuotano, e un quadrante che dicesse «carica» in quel momento sarebbe un
-// quadrante che tranquillizza a sproposito -- la direzione dell'errore che
-// in questo progetto costa di piu'.
+// E' la domanda per cui si apre l'app in piazzola, e non e' il netto della
+// sola Bluetti: quella puo' caricare mentre le Ective si svuotano.
 //
-// **La regola.** Entrate da fuori meno consumi del camper. Un travaso fra le
-// due riserve non e' ne' l'una ne' l'altro cosa: e' energia che cambia
-// scatola. Contarlo da tutte e due le parti farebbe dire «circa zero»
-// mentre nel passaggio se ne perde un quinto, e quel quinto sparirebbe
-// dentro il numero piu' grande della pagina.
+// **Si somma il netto delle due riserve.** Il camper e' due serbatoi: quel
+// che e' dentro il camper e' quel che sta nelle Ective piu' quel che sta
+// nella Bluetti, e come cambia nel tempo e' la somma di come cambiano loro.
+// Nessuna fonte da elencare, nessun consumo da dedurre: sei numeri, tutti
+// letti da un apparecchio.
 //
-// Per questo la 220 che entra nelle Ective **non si somma alle entrate**:
-// passa dalla Bluetti, dov'e' gia' stata contata quando e' entrata. E per
-// questo i watt dispersi nel caricatore **si contano fra i consumi**: sono
-// usciti dalle riserve e non tornano.
-import { scomposizione } from './travaso.js';
+// **Il travaso si cancella da se'**, ed e' il punto: quando la Bluetti carica
+// le Ective, quel che esce da una entra nell'altra e la somma non lo conta
+// ne' come entrata ne' come consumo. Resta solo quel che si perde per
+// strada -- che e' un consumo vero, e deve restare.
+//
+// Il disegno diceva di non farla cosi', per paura che il travaso facesse
+// sembrare il netto zero. **Non lo fa**: quel che esce e quel che arriva non
+// sono lo stesso numero, e la differenza e' proprio la perdita. Il conto
+// scritto come diceva il disegno era giusto ma muto: dipendeva dai consumi
+// dedotti, che non si sanno ogni volta che le Ective caricano dalla 220, e
+// dalla somma delle fonti positive, che non si sa di notte. Il 21/12/2026 il
+// quadrante diceva «non si sa» in tutte le situazioni in cui si apre
+// davvero l'app -- e dava la colpa a letture che invece c'erano.
+//
+// Prove: test/netto-camper.test.js (la formula) e test/netto-camper-vero.test.js
+// (il quadrante, partendo dall'archivio: e' li' che un conto giusto puo'
+// restare muto).
+
+// Quando non c'e' niente di meglio. Il valore vero sta nei dati fissi
+// dell'Impianto, misurato, e il chiamante lo passa.
+export const RENDIMENTO_INVERTER = 0.87;
 
 const N = v => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
+const r = n => Math.round(n);
+const seg = n => (n > 0 ? `+${r(n)}` : `${r(n)}`);
 
 /**
- * I watt netti del camper intero. Positivi: si riempie. Negativi: si spende.
+ * Il netto del camper intero, in watt. Positivo: si riempie.
  *
- * `ectiveDalla220W` e' il **ramo dedotto** delle Ective, quel che arriva
- * loro dal caricatore -- non il totale che entra nel pacco. Sommare sole e
- * alternatore li' dentro farebbe attribuire al caricatore corrente che nel
- * caricatore non e' mai passata.
+ * `paccoNettoW` e' il netto delle Ective col segno della pagina -- positivo
+ * quando entra nel pacco -- cioe' `-u.netto` dei conti.
  *
- * `null` appena manca un pezzo: su un «non so» non si somma. Un netto
- * sbagliato per difetto di un addendo e' peggio di un trattino, perche' il
- * trattino si vede.
+ * I watt in alternata della Bluetti sono quelli **alla presa**, gia' dopo
+ * l'inverter: dalle celle ne esce di piu'. E' la stessa convenzione che
+ * `travaso.js` dichiara, e che li' si corregge nello stesso modo. Non
+ * correggerla qui farebbe sparire ~190 W con la Truma accesa, e li farebbe
+ * sparire nel verso che tranquillizza.
  */
-export function nettoCamper({ soleW, motoreW, bluettiReteW, bluettiContinuaW,
-                              bluettiUscitaAcW, bluettiUscitaDcW,
-                              ectiveDalla220W, consumiCamperW } = {}) {
-  const sole = N(soleW), motore = N(motoreW);
+export function nettoCamper({ paccoNettoW = null,
+                              bluettiReteW = null, bluettiContinuaW = null,
+                              bluettiUscitaAcW = null, bluettiUscitaDcW = null,
+                              rendimentoInverter = RENDIMENTO_INVERTER } = {}) {
+  const pacco = N(paccoNettoW);
   const rete = N(bluettiReteW), continua = N(bluettiContinuaW);
   const ac = N(bluettiUscitaAcW), dc = N(bluettiUscitaDcW);
-  const consumi = N(consumiCamperW);
-  if ([sole, motore, rete, continua, ac, dc, consumi].some(v => v == null)) return null;
+  // Si dice **quale** riserva manca: dare la colpa a tutte e due quando una
+  // sola tace manda a cercare il guasto dalla parte sbagliata.
+  const senza = [];
+  if (pacco == null) senza.push('letture delle Ective');
+  if ([rete, continua, ac, dc].some(v => v == null)) senza.push('letture della Bluetti');
+  if (senza.length) return { watt: null, mancano: senza };
 
-  const entrate = sole + motore + rete + continua;
+  const r_ = Number(rendimentoInverter) > 0 ? Number(rendimentoInverter) : RENDIMENTO_INVERTER;
+  const dalleCelle = ac > 0 ? ac / r_ : 0;
+  const bluetti = rete + continua - dalleCelle - dc;
+  const watt = pacco + bluetti;
 
-  // Dalla presa della Bluetti esce roba che va in due posti diversi: nel
-  // caricatore delle Ective (travaso) e nei carichi del camper (consumo).
-  // Finche' non esce niente non c'e' niente da separare: **zero, non ignoto**.
-  let aiConsumi = 0, dispersi = 0;
-  if (ac > 0) {
-    const s = scomposizione(ac, N(ectiveDalla220W));
-    // Esce corrente ma non si sa quanta ne arrivi nelle Ective: la parte che
-    // va ai carichi non e' calcolabile, e il netto con lei.
-    if (!s || s.consumi == null) return null;
-    aiConsumi = s.consumi;
-    dispersi = s.dispersi;
-  }
-
-  const uscite = consumi + dc + aiConsumi + dispersi;
-  const watt = entrate - uscite;
-  const r = n => Math.round(n);
   return {
     watt,
-    base: 'dedotto',
-    perche: `${r(entrate)} W entrano da fuori, ${r(uscite)} W li consuma il camper`
-      + (dispersi > 0 ? ` (${r(dispersi)} W persi nel caricatore)` : ''),
+    // Con l'inverter acceso un pezzo del conto e' il suo rendimento, che e'
+    // una misura di ieri applicata a oggi: non e' piu' tutto misurato.
+    base: ac > 0 ? 'stima' : 'misurato',
+    perche: `pacco ${seg(pacco)} W, Bluetti ${seg(bluetti)} W`
+      + (ac > 0 ? ` (dei ${r(ac)} W alla presa, dalle celle ne escono ${r(dalleCelle)})` : ''),
   };
 }

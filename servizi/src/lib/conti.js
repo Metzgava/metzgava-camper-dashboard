@@ -571,15 +571,16 @@ export async function tuttiIConti(bluetti) {
   // Bluetti: quella puo' caricare mentre le Ective si svuotano. La regola e
   // le prove stanno in lib/netto.js -- qui si passano i numeri e basta.
   const nettoDelCamper = nettoCamper({
-    soleW: dalSole, motoreW: dalMotore,
+    // Il netto del pacco col segno della pagina: `u.netto` e' positivo quando
+    // dal pacco **esce**, e qui serve il verso opposto.
+    paccoNettoW: u.netto == null ? null : -u.netto,
     bluettiReteW: b?.rete_w ?? null, bluettiContinuaW: b?.fotovoltaico_w ?? null,
     bluettiUscitaAcW: b?.uscita_ac_w ?? null, bluettiUscitaDcW: b?.uscita_dc_w ?? null,
-    ectiveDalla220W: dalla220,
-    consumiCamperW: out.consumi_camper?.watt ?? null,
+    rendimentoInverter: val(m, 'rendimento_inverter_bluetti'),
   });
-  out.netto_camper = nettoDelCamper == null
-    ? manca('W', ['letture delle Ective o della Bluetti'],
-        'Serve sapere tutto quel che entra e tutto quel che esce: su un pezzo che manca non si somma.')
+  out.netto_camper = nettoDelCamper.watt == null
+    ? manca('W', nettoDelCamper.mancano,
+        `Il camper e\u2019 due serbatoi, e di uno non si sa niente: ${nettoDelCamper.mancano.join(', ')}.`)
     : conto(nettoDelCamper.watt, 'W', {
         base: nettoDelCamper.base,
         perche: nettoDelCamper.perche,

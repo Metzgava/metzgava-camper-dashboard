@@ -3,57 +3,83 @@
 // Disegno: docs/superpowers/specs/2026-12-21-colpo-docchio-design.md
 //
 // E' la domanda per cui si apre l'app, e non e' il netto della sola Bluetti:
-// quella puo' caricare mentre le Ective si svuotano. Si conta **quel che
-// entra da fuori meno quel che il camper consuma**.
+// quella puo' caricare mentre le Ective si svuotano. Si sommano i netti delle
+// **due riserve**: il camper e' due serbatoi, e come cambia quel che ha
+// dentro e' la somma di come cambiano loro.
 //
-// Un travaso fra le due riserve non e' ne' l'uno ne' l'altro: se lo si
-// contasse da tutte e due le parti il netto direbbe «circa zero» mentre nel
-// passaggio se ne perde un quinto -- e quel quinto sparirebbe dentro il
-// numero piu' grande della pagina.
+// Un travaso fra le due non si deve contare ne' come entrata ne' come
+// consumo, e con questa somma si cancella da se'. Quel che resta -- la
+// perdita fra inverter e caricatore -- e' un consumo vero e deve restare,
+// altrimenti un quinto dell'energia sparisce dentro il numero piu' grande
+// della pagina.
+//
+// Il comportamento del quadrante, partendo dall'archivio, sta in
+// test/netto-camper-vero.test.js: e' li' che un conto giusto puo' restare muto.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nettoCamper } from '../src/lib/netto.js';
 import { frazioneFlusso, FONDO_SCALA_W } from '../public/quadrante.js';
 
-test('fermi in piazzola attaccati: entra dalla colonnina, esce ai consumi', () => {
-  const n = nettoCamper({ soleW: 0, motoreW: 0, bluettiReteW: 600, bluettiContinuaW: 0,
-    bluettiUscitaAcW: 0, bluettiUscitaDcW: 0, ectiveDalla220W: 0, consumiCamperW: 110 });
-  assert.equal(Math.round(n.watt), 490);
+const soloBluetti = (rete, continua, ac, dc) => ({
+  paccoNettoW: 0, bluettiReteW: rete, bluettiContinuaW: continua,
+  bluettiUscitaAcW: ac, bluettiUscitaDcW: dc,
 });
 
-test('mentre la Bluetti carica le Ective, il netto non dice «circa zero»', () => {
-  // 300 W escono dalla presa della Bluetti, 230 arrivano nelle Ective: il
-  // travaso non e' ne' un'entrata ne' un consumo, ma i watt persi nel
-  // passaggio sono usciti dalle riserve e non tornano.
-  const n = nettoCamper({ soleW: 0, motoreW: 0, bluettiReteW: 0, bluettiContinuaW: 0,
-    bluettiUscitaAcW: 300, bluettiUscitaDcW: 0, ectiveDalla220W: 230, consumiCamperW: 0 });
-  assert.ok(n.watt < -30, `il travaso e' sparito dentro il netto: ${n.watt}`);
+test('fermi in piazzola attaccati: entra dalla colonnina, esce ai consumi', () => {
+  // 600 W dalla presa, 250 alla presa della Bluetti (287 dalle celle), il
+  // pacco fermo: il camper si riempie di quel che resta.
+  const a = nettoCamper(soloBluetti(600, 0, 250, 0));
+  assert.ok(a.watt > 250 && a.watt < 400, `netto = ${a.watt}`);
+  assert.equal(a.base, 'stima', 'con l\u2019inverter acceso il rendimento e\u2019 un\u2019ipotesi');
+});
+
+test('mentre la Bluetti carica le Ective, il netto non dice \u00abcirca zero\u00bb', () => {
+  // 300 W alla presa, 230 nel pacco. Il passaggio si cancella; la perdita no.
+  const a = nettoCamper({ ...soloBluetti(0, 0, 300, 0), paccoNettoW: 230 });
+  assert.ok(a.watt < -50, `il travaso sembra gratis: ${a.watt} W`);
+});
+
+test('la perdita dell\u2019inverter e\u2019 un consumo, non sparisce', () => {
+  // I watt della Bluetti sono quelli **alla presa**: dalle celle ne esce di
+  // piu'. Con la Truma sono quasi duecento watt, e sparirebbero nel verso che
+  // tranquillizza.
+  const con = nettoCamper(soloBluetti(0, 0, 1733, 0));
+  assert.ok(con.watt < -1900, `la perdita dell\u2019inverter e sparita: ${con.watt} W`);
+  assert.match(con.perche, /celle/);
 });
 
 test('in marcia col sole: il Charger e i pannelli sono entrate vere', () => {
-  const n = nettoCamper({ soleW: 210, motoreW: 480, bluettiReteW: 0, bluettiContinuaW: 340,
-    bluettiUscitaAcW: 0, bluettiUscitaDcW: 0, ectiveDalla220W: 0, consumiCamperW: 240 });
-  assert.equal(Math.round(n.watt), 790);
+  // Il sole entra nel pacco, il Charger nella Bluetti: tutte e due contano.
+  const a = nettoCamper({ ...soloBluetti(0, 700, 0, 0), paccoNettoW: 240 });
+  assert.ok(a.watt > 900, `netto = ${a.watt}`);
+  assert.equal(a.base, 'misurato', 'senza inverter acceso non c\u2019e\u2019 niente da ipotizzare');
 });
 
 test('la 220 che entra nelle Ective non si somma alle entrate', () => {
   // **Passa dalla Bluetti**: e' gia' contata quando e' entrata li'. Sommarla
   // di nuovo farebbe comparire dal nulla energia che il camper non ha preso.
-  const a = nettoCamper({ soleW: 0, motoreW: 0, bluettiReteW: 600, bluettiContinuaW: 0,
-    bluettiUscitaAcW: 250, bluettiUscitaDcW: 0, ectiveDalla220W: 200, consumiCamperW: 100 });
+  const a = nettoCamper({ ...soloBluetti(600, 0, 250, 0), paccoNettoW: 200 });
   assert.ok(a.watt < 600, `la 220 delle Ective e stata contata due volte: ${a.watt}`);
 });
 
-test('un pezzo che manca rende ignoto il netto, non zero', () => {
-  assert.equal(nettoCamper({ soleW: 210, motoreW: null, bluettiReteW: 0, bluettiContinuaW: 0,
-    bluettiUscitaAcW: 0, bluettiUscitaDcW: 0, ectiveDalla220W: 0, consumiCamperW: 100 }), null);
+test('senza le Ective si dice che mancano **loro**, non tutte e due', () => {
+  // Dare la colpa a tutte e due quando una sola tace manda a cercare il
+  // guasto dalla parte sbagliata.
+  const b = nettoCamper({ ...soloBluetti(0, 0, 0, 0), paccoNettoW: null });
+  assert.equal(b.watt, null);
+  assert.deepEqual(b.mancano, ['letture delle Ective']);
 });
 
-test('la presa accesa con un travaso che non si sa scomporre: ignoto, non zero', () => {
-  // Esce corrente dalla presa ma non si sa quanta ne arrivi nelle Ective:
-  // la parte che va ai consumi non e' calcolabile.
-  assert.equal(nettoCamper({ soleW: 0, motoreW: 0, bluettiReteW: 0, bluettiContinuaW: 0,
-    bluettiUscitaAcW: 300, bluettiUscitaDcW: 0, ectiveDalla220W: null, consumiCamperW: 0 }), null);
+test('senza la Bluetti si dice che manca lei', () => {
+  const a = nettoCamper({ paccoNettoW: -80, bluettiReteW: null, bluettiContinuaW: null,
+    bluettiUscitaAcW: null, bluettiUscitaDcW: null });
+  assert.equal(a.watt, null);
+  assert.deepEqual(a.mancano, ['letture della Bluetti']);
+});
+
+test('tutto a zero vuol dire fermo, non ignoto', () => {
+  // `0` e\u2019 \u00abnon succede niente\u00bb; `null` e\u2019 \u00abnon lo so\u00bb. Qui si sa.
+  assert.equal(nettoCamper(soloBluetti(0, 0, 0, 0)).watt, 0);
 });
 
 test('la lancetta sta al centro sullo zero', () => {
