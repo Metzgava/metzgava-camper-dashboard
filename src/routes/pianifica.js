@@ -653,7 +653,20 @@ router.post('/trips/:id/cassetta', wrap(async (req, res) => {
       : 'Dal link non ho ricavato dei punti: l’ho messo fra la roba utile' });
   }
 
-  if (letto.tipo === 'link') {
+  // Uno smarttour o una guida komoot: il link e' buono da leggere ma non si
+  // importa, perche' komoot non lo serve su `/v007/tours/`. Lo si dice, e si
+  // dice anche cosa serve al suo posto: indovinare in silenzio e' peggio che
+  // chiedere, e un link finito fra i link senza una parola lascia chi lo ha
+  // incollato ad aspettare una tratta che non arrivera' mai.
+  if (letto.tipo === 'komoot-da-leggere') {
+    let titolo = null;
+    try { titolo = await titoloDellaPagina(letto.url); } catch { /* pagina muta */ }
+    const m = await materiale('link', titolo || 'Komoot', null, letto.url);
+    return res.json({ cosa: 'link', riga: m,
+      detto: 'Fra la roba utile: questo komoot si legge ma non si importa \u2014 per metterlo in mappa serve l\u2019indirizzo di un tour, komoot.com/tour/<numero>' });
+  }
+
+  if (letto.tipo === 'link' || letto.tipo === 'komoot-tour') {
     let titolo = null;
     try { titolo = await titoloDellaPagina(letto.url); } catch { /* pagina muta: resta l'indirizzo */ }
     const m = await materiale('link', titolo || new URL(letto.url).hostname.replace(/^www\./, ''), null, letto.url);

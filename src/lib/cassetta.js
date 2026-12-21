@@ -6,6 +6,7 @@
 // richiesta al sito di qualcun altro.
 import { numeroPark4night } from './geo.js';
 import { puntiDaLinkMaps } from './maps.js';
+import { idDaLinkKomoot } from './komoot.js';
 
 // Gli indirizzi accorciati di Google Maps non dicono niente finché non li si
 // segue: sono un caso a parte, e chi usa la cassetta sa cosa farne.
@@ -33,6 +34,14 @@ export function capisciIncollato(testo) {
   if (p4n) return { tipo: 'park4night', p4n_id: p4n, url: url ? t : null };
 
   if (url) {
+    // Komoot: due esiti, non uno. Un `tour/<numero>` si importa e diventa una
+    // tratta del viaggio; uno smarttour o una guida no - non rispondono su
+    // `/v007/tours/` - e chi li incolla deve sentirsi dire perche', invece di
+    // vedere il link finire fra i link come un sito qualunque.
+    const k = idDaLinkKomoot(t);
+    if (k?.tipo === 'tour') return { tipo: 'komoot-tour', id: k.id, url: t };
+    if (k?.tipo === 'da-leggere') return { tipo: 'komoot-da-leggere', url: t };
+
     const punti = puntiDaLinkMaps(t);
     if (punti.length > 1) return { tipo: 'maps-percorso', punti, url: t };
     if (punti.length === 1) return { tipo: 'maps-punto', punto: punti[0], url: t };
