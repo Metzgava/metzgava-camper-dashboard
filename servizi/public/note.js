@@ -187,3 +187,79 @@ export function riassuntoRegistro(eventi, quandoDetto) {
   // «Invalid Date».
   return ultima == null ? quante : `${quante} · l’ultima ${quandoDetto(ultima)}`;
 }
+
+// ---------------------------------------------------------------------------
+// Le note scendono in fondo alla pagina
+// ---------------------------------------------------------------------------
+//
+// Chiesto il 21/12/2026, insieme ai quadranti sul primo schermo. Chiuderle
+// non era bastato: ventiquattro triangolini sparsi fra i numeri sono ancora
+// ventiquattro cose da scavalcare. Adesso stanno tutte insieme in fondo,
+// dietro un titolo solo.
+//
+// **I `.perche` restano dove sono**, e la differenza non e' la lunghezza.
+// Un `.nota` spiega come si legge la pagina e vale ovunque stia; un `.perche`
+// e' la derivazione del numero che ha sopra -- «misurato su 6 h» -- e
+// staccato da quel numero non vuole piu' dire niente.
+//
+// Come sopra, si lavora **sul testo** e non sul DOM: `rifondi` confronta
+// invece di sostituire, e una modifica fatta dopo il disegno verrebbe
+// annullata al giro dopo, ogni due secondi e mezzo.
+const APRE_NOTA = /<(div|details) class="nota"([^>]*)>/g;
+
+/**
+ * Porta in fondo i riquadri `.nota`, nell'ordine in cui stavano.
+ *
+ * Si passa **dopo** `comprimiNelTesto`: cosi' scendono anche le note lunghe,
+ * che a quel punto sono `<details>`. Sono proprio quelle a dare piu'
+ * fastidio, e se restassero su la raccolta non servirebbe a niente.
+ *
+ * Un blocco che ne contiene un altro dello stesso tipo **si lascia stare**,
+ * con tutto quel che ha dentro: il taglio cadrebbe sulla chiusura sbagliata e
+ * spezzerebbe la pagina. Meglio una nota non spostata che una pagina rotta --
+ * la stessa prudenza che `comprimiNelTesto` usa qui sopra.
+ *
+ * Una pagina senza note torna identica: niente blocco vuoto da aprire per
+ * scoprire che non c'e' niente dentro.
+ */
+export const CHIAVE_IN_FONDO = 'note-in-fondo';
+
+export function raccogliInFondo(html, { titolo = 'Come si legge questa pagina',
+                                        aperte = new Set() } = {}) {
+  const testo = String(html ?? '');
+  const note = [];
+  let fuori = '', da = 0, saltaFino = 0, m;
+  APRE_NOTA.lastIndex = 0;
+  while ((m = APRE_NOTA.exec(testo)) !== null) {
+    if (m.index < saltaFino) continue;
+    const tag = m[1];
+    const chiude = `</${tag}>`;
+    const corpo = m.index + m[0].length;
+    const fine = testo.indexOf(chiude, corpo);
+    if (fine < 0) break;
+    const dentro = testo.slice(corpo, fine);
+    if (dentro.includes(`<${tag}`)) { saltaFino = fine + chiude.length; continue; }
+    note.push(testo.slice(m.index, fine + chiude.length));
+    fuori += testo.slice(da, m.index);
+    da = saltaFino = fine + chiude.length;
+  }
+  if (!note.length) return testo;
+  const quante = note.length === 1 ? '1 spiegazione' : `${note.length} spiegazioni`;
+  // **La chiave, e letta.** La pagina si rifa' da sola ogni due secondi e
+  // mezzo sostituendo tutto: senza questo il blocco si richiuderebbe in
+  // faccia a chi l'ha appena aperto, e sembrerebbe un tasto rotto invece di
+  // una scelta. E' lo stesso inciampo gia' visto il 28/11/2026 sulla
+  // calcolatrice, che aveva la chiave ma non la consultava.
+  const blocco = `<details class="note-in-fondo" data-chiave="${CHIAVE_IN_FONDO}"`
+    + `${aperte.has(CHIAVE_IN_FONDO) ? ' open' : ''}><summary style="cursor:pointer">`
+    + `${titolo} · ${quante}</summary>${note.join('')}</details>`;
+  const resto = fuori + testo.slice(da);
+  // «In fondo» vuol dire in fondo **al corpo della pagina**, non in fondo
+  // alla stringa. Dopo il corpo c'e' la barra di navigazione, che sta fissa
+  // in basso: li' il blocco finisce dietro la barra e non si vede affatto --
+  // visto succedere il 21/12/2026. Dentro il corpo prende il margine che la
+  // pagina tiene gia' per non andare sotto la barra.
+  const chiusura = resto.lastIndexOf('</main>');
+  return chiusura < 0 ? resto + blocco
+    : resto.slice(0, chiusura) + blocco + resto.slice(chiusura);
+}

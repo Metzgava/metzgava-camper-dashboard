@@ -388,3 +388,17 @@ input:-webkit-autofill:active {
    nella testata, accanto all'altra informazione sul tempo. Li' e' testo, non
    SVG: `fill` non lo colora. */
 .quando .conto { color: var(--testo); fill: var(--testo); }
+
+/* ---------- le note raccolte in fondo ----------
+   Chiesto il 21/12/2026. Chiuderle non era bastato: ventiquattro
+   triangolini sparsi fra i numeri sono ancora ventiquattro cose da
+   scavalcare. Adesso stanno tutte insieme qui, dietro un titolo solo.
+   Il blocco e' smorzato di proposito: e' il fondo della pagina, non
+   un'altra cosa da leggere. */
+.note-in-fondo { margin: 18px 0 8px; border-top: 1px solid var(--bordo); padding-top: 12px; }
+.note-in-fondo > summary { color: var(--fioco); font-size: 12px; text-transform: uppercase;
+                           letter-spacing: .7px; list-style: none; padding: 4px 0; }
+.note-in-fondo > summary::-webkit-details-marker { display: none; }
+.note-in-fondo > summary::before { content: '▸ '; }
+.note-in-fondo[open] > summary::before { content: '▾ '; }
+.note-in-fondo > .nota:first-of-type { margin-top: 8px; }

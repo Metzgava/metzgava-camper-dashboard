@@ -7,7 +7,7 @@
 
 import { rifondi } from './rifondi.js';
 import { istantanea, scorri } from './scorri.js';
-import { comprimiNelTesto, riassuntoAttesi, riassuntoCalcolo,
+import { comprimiNelTesto, raccogliInFondo, riassuntoAttesi, riassuntoCalcolo,
          riassuntoRegistro } from './note.js';
 import { frazioneFlusso, FONDO_SCALA_W } from './quadrante.js';
 
@@ -1987,7 +1987,10 @@ async function disegna() {
   // `rifondi` confronta, e una modifica fatta dopo il disegno verrebbe
   // annullata al giro successivo. Una chiamata sola, e vale per tutte le
   // pagine e per le note che verranno. Vedi note.js.
-  rifondi($('#app'), comprimiNelTesto(guscio(dentro), NOTE_APERTE));
+  // **Prima si comprime, poi si raccoglie.** All'incontrario le note lunghe
+  // non sarebbero ancora `<details>` quando la raccolta passa, e resterebbero
+  // su: proprio quelle che danno piu' fastidio.
+  rifondi($('#app'), raccogliInFondo(comprimiNelTesto(guscio(dentro), NOTE_APERTE), { aperte: NOTE_APERTE }));
   scorri($('#app'), prima);
   aggancia();
   // Di ritorno dalla pagina di Bluetti: si dice com'è andata e si pulisce
