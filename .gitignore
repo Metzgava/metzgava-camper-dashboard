@@ -26,3 +26,6 @@ log/
 # scatoletta quando serve:
 #     scp metz@SCATOLETTA:~/sonda/encryption.py scatoletta/sonda/
 scatoletta/sonda/encryption.py
+
+# Il companion visivo di brainstorming: mockup di lavoro, non codice
+.superpowers/
