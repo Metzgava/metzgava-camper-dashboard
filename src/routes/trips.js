@@ -666,12 +666,16 @@ async function cercaSosteArrivo(legId, nome, lat, lon) {
 // perche' le recensioni e le foto stanno la' e non si importano.
 router.get('/trips/:id/vicinanze', wrap(async (req, res) => {
   const raggio = Math.min(Math.max(1000, Number(req.query.raggio) || 5000), 50000);
-  const legs = (await q('SELECT id, to_name, to_lat, to_lon FROM legs WHERE trip_id=$1 ORDER BY position, id', [req.params.id])).rows;
+  const legs = (await q('SELECT id, mezzo, to_name, to_lat, to_lon FROM legs WHERE trip_id=$1 ORDER BY position, id', [req.params.id])).rows;
   if (!legs.length) return res.json({ raggio, luoghi: [], avviso: 'Il viaggio non ha ancora tappe' });
   // Le destinazioni, non la strada: ci si ferma dove si arriva. Casa esclusa,
   // che di aree sosta non ne serve.
   const casa = nomeCasa(await getSettings());
-  const mete = legs.filter(l => !eCasa(l.to_name, casa) && l.to_lat != null).map(l => [l.to_lat, l.to_lon]);
+  // Dove finisce una pedalata o una camminata il camper non ci arriva: si
+  // riparte da dove lo si e' lasciato. Cercare un'area sosta in cima a un giro
+  // in bici vuol dire proporre un posto dove il camper non puo' andare.
+  const mete = legs.filter(l => !aMuscoli(l) && !eCasa(l.to_name, casa) && l.to_lat != null)
+    .map(l => [l.to_lat, l.to_lon]);
   if (!mete.length) return res.json({ raggio, luoghi: [], avviso: `Le tappe arrivano tutte a ${casa}: non c\u2019e\u2019 niente da cercare` });
   const r = await poisAlongRoute(mete, raggio);
   const luoghi = (r.stops || []).map(p => ({ ...p, park4night: linkPark4night(p.lat, p.lon) }));

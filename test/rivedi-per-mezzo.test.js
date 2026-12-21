@@ -206,3 +206,23 @@ test('un giro importato non scrive due volte il suo nome', () => {
   // Un anello ha gia' un nome solo su tutti e due i capi.
   assert.equal(capiTratta({ from_name: 'Giro di Vatersay', to_name: 'Giro di Vatersay' }), 'Giro di Vatersay');
 });
+
+// I tasti sotto una tappa sono tarati sul camper. Su un giro a muscoli due di
+// loro non c'entrano: park4night cerca dove parcheggiare il camper, e Maps
+// calcolava la strada in automobile, che in bici spesso non si fa.
+test('un giro non offre i tasti del camper, e Maps lo calcola col mezzo giusto', () => {
+  const src = sorgente('public/app.js');
+  const { MODO_MAPS } = esegui(src, ['MODO_MAPS']);
+  assert.equal(MODO_MAPS.bici, 'bicycling');
+  assert.equal(MODO_MAPS.piedi, 'walking');
+  // Il camper non sta nella tabella: resta il valore di partenza, driving.
+  assert.equal(MODO_MAPS.camper, undefined);
+
+  const i = src.indexOf('Apri park4night su');
+  const riga = src.slice(Math.max(0, i - 700), i + 200);
+  assert.ok(riga.includes("MODO_MAPS[mezzoDi(l)] || 'driving'"),
+    'Maps calcola la strada sempre in automobile');
+  // Il tasto park4night vive dentro un ramo che lo spegne per i mezzi a muscoli.
+  assert.ok(riga.includes("${aMuscoli(l) ? '' : `<a class=\"btn sm\" href=\"${p4n(l.to_lat, l.to_lon)}"),
+    'un giro in bici offre ancora park4night, che cerca dove mettere il camper');
+});

@@ -183,3 +183,17 @@ test('la scheda dei km in camper usa il conteggio delle sole guidate', () => {
   assert.ok(scheda.includes('totals.legs_guidate'),
     'sotto i km del camper c\u2019e\u2019 ancora il conteggio di tutte le tappe');
 });
+
+// Dove finisce una pedalata il camper non ci arriva: si riparte da dove lo si
+// e' lasciato. Cercare un'area sosta in cima a un giro in bici vuol dire
+// proporre al proprietario un posto dove il camper non puo' andare.
+test('le aree sosta non si cercano in cima a un giro in bici', () => {
+  const src = sorgente('src/routes/trips.js');
+  const i = src.indexOf("router.get('/trips/:id/vicinanze'");
+  assert.notEqual(i, -1);
+  const corpo = src.slice(i, i + 1400);
+  assert.ok(corpo.includes('!aMuscoli(l)'),
+    'le destinazioni dei giri a muscoli finiscono fra i posti dove parcheggiare il camper');
+  // Senza il mezzo nella SELECT il filtro non puo' funzionare.
+  assert.match(corpo, /SELECT id, mezzo, to_name/, 'la query non legge il mezzo');
+});

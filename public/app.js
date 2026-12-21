@@ -3859,7 +3859,7 @@ async function viewTrip(id) {
         }</div>`;
       })() : ''}
       ${rigaCosti(l)}
-      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon })}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a><a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>${eCasa(l.to_name) || aMuscoli(l) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
+      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon }, [], '', MODO_MAPS[mezzoDi(l)] || 'driving')}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a>${aMuscoli(l) ? '' : `<a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>`}${eCasa(l.to_name) || aMuscoli(l) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
   // Ogni materiale si presenta per quello che e': l'appunto si legge, il link
   // si apre, l'immagine si guarda, il file si scarica
   const pesoFile = n => !n ? '' : n > 1048576 ? `${num(n / 1048576, 1)} MB` : `${num(n / 1024, 0)} kB`;
@@ -5222,14 +5222,18 @@ const tastiPortami = (lat, lon, nome = '', classe = 'btn sm') => {
     + `<a class="${classe}" href="${linkMappeApple(lat, lon, nome)}" target="_blank" rel="noopener" title="Apri in Mappe">🧭${solo ? '' : ' Mappe'}</a>`;
 };
 
-function mapsIndicazioni(da, a, intermedie = [], evita = '') {
+// Come Google deve calcolare la strada. Il valore di partenza e' l'automobile,
+// che e' giusto per il camper; per un giro a muscoli no, perche' la strada che
+// Google da' all'automobile in bici spesso non si fa e a piedi nemmeno.
+const MODO_MAPS = { bici: 'bicycling', piedi: 'walking' };
+function mapsIndicazioni(da, a, intermedie = [], evita = '', modo = 'driving') {
   const punto = p => `${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}`;
   // Partenza e arrivo coincidono quando si vuole solo «portami qui»: allora
   // l'origine si lascia decidere al telefono, che sa dov'e'
   const soloMeta = da && a && +da.lat === +a.lat && +da.lon === +a.lon;
   const q = new URLSearchParams(soloMeta
-    ? { api: '1', destination: punto(a), travelmode: 'driving' }
-    : { api: '1', origin: punto(da), destination: punto(a), travelmode: 'driving' });
+    ? { api: '1', destination: punto(a), travelmode: modo }
+    : { api: '1', origin: punto(da), destination: punto(a), travelmode: modo });
   const tappe = intermedie.filter(p => p?.lat != null).slice(0, MAX_TAPPE_MAPS);
   if (tappe.length) q.set('waypoints', tappe.map(punto).join('|'));
   // Quello che la strada scelta evita, lo deve evitare anche Google: altrimenti
