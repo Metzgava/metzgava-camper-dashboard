@@ -6,13 +6,18 @@
 // un posto dove ricopiarle. Quello che nasce qui — il budget ipotizzato e le
 // liste delle cose — qui non c'era, e non si confonde con le spese vere.
 import { Router } from 'express';
+import multer from 'multer';
 import { q } from '../lib/db.js';
 import { wrap, num } from '../lib/util.js';
 import { requireAuth } from './auth.js';
 import { proposteDi, fanneUnaSosta } from './proposte.js';
 import { gasolioPrevisto, campeggiPrevisti, pedaggiPrevisti, costiVariante } from '../lib/budget.js';
 import { contoIpotesi } from '../lib/ipotesi.js';
+import { A_MUSCOLI } from '../lib/mezzi.js';
 import { capisciIncollato } from '../lib/cassetta.js';
+import { tourPubblico, tracciaPubblica, mezzoDelloSport } from '../lib/komoot.js';
+import { tappaDaTraccia } from '../lib/traccia-in-tappa.js';
+import { puntiGpx, intestazioneGpx } from '../lib/gpx.js';
 import { tappeDaPercorso } from '../lib/tappe.js';
 import { dataDelGiorno, giornoDellaData } from '../lib/giorni.js';
 import { leggiPosto } from '../lib/park4night.js';
@@ -593,6 +598,77 @@ router.put('/ipotesi/:id/in-mappa', wrap(async (req, res) => {
     uscite: uscite.map(x => x.nome || x.destinazione || `ipotesi ${x.id}`) });
 }));
 
+// Un giro komoot diventa una tratta del viaggio.
+//
+// **Non passa dal calcolatore di strade.** Quello sa fare solo l'automobile, e
+// farci nascere un giro in bici vorrebbe dire scrivere chilometri d'automobile
+// sotto l'etichetta «bici». Qui la riga e' quella vera, misurata da chi l'ha
+// tracciata, e il dislivello si ricava dalle quote che arrivano con lei.
+async function giroDaKomoot(tripId, id) {
+  const tour = await tourPubblico(id);
+  const mezzo = mezzoDelloSport(tour.sport);
+  if (!mezzo) {
+    return { errore: `Di quel tour komoot non capisco se e\u2019 in bici o a piedi (${tour.sport || 'sport non detto'}): mettilo tu` };
+  }
+  const punti = await tracciaPubblica(id);
+  const t = tappaDaTraccia(punti, { mezzo, nome: tour.nome, durata_s: tour.durata_s });
+  if (!t) return { errore: 'Quel tour komoot non ha una traccia da mettere in mappa' };
+  const base = +(await q('SELECT coalesce(max(position),-1)+1 AS p FROM legs WHERE trip_id=$1', [tripId])).rows[0].p;
+  const riga = (await q(`INSERT INTO legs (trip_id, position, mezzo, from_name, from_lat, from_lon,
+      to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, da_confermare)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true) RETURNING *`,
+    [tripId, base, t.mezzo, t.from_name, t.from_lat, t.from_lon, t.to_name, t.to_lat, t.to_lon,
+      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max])).rows[0];
+  return { riga, tour, misura: t };
+}
+
+// Un file GPX caricato a mano: la seconda strada per far entrare un giro.
+//
+// Komoot non da' tutto - gli smarttour e le guide non si importano, e il giro
+// di qualcun altro potrebbe non essere pubblico - e un GPX arriva da qualunque
+// parte: dal navigatore, da un altro programma, da un amico.
+//
+// Il file resta in memoria e non tocca il disco: da leggere c'e' solo il testo,
+// e tenersi una copia di ogni traccia caricata vorrebbe dire gestire dei file
+// che a nessuno servono piu' dopo trenta secondi.
+const gpxInMemoria = multer({
+  storage: multer.memoryStorage(),
+  // Una traccia di un giorno intero sta in pochi megabyte; venti sono larghi
+  limits: { fileSize: 20 * 1024 * 1024 },
+});
+
+router.post('/trips/:id/giro-gpx', gpxInMemoria.single('gpx'), wrap(async (req, res) => {
+  const tripId = req.params.id;
+  if (!(await q('SELECT 1 FROM trips WHERE id=$1', [tripId])).rowCount) {
+    return res.status(404).json({ error: 'Viaggio non trovato' });
+  }
+  const xml = req.file?.buffer?.toString('utf8') || '';
+  const punti = puntiGpx(xml);
+  if (punti.length < 2) {
+    return res.status(400).json({ error: 'Quel file non ha una traccia dentro: serve un GPX con dei punti' });
+  }
+  const dentro = intestazioneGpx(xml);
+  // Il mezzo: quello scelto da chi carica, se no quello che il file dichiara.
+  // **Se nessuno dei due lo dice, non si indovina**: un GPX non e' tenuto a dire
+  // con che cosa e' stato percorso, e sbagliare il mezzo porta con se' il
+  // colore sbagliato, lo strato sbagliato e la durata sbagliata.
+  const mezzo = A_MUSCOLI.has(String(req.body?.mezzo || '')) ? String(req.body.mezzo)
+    : mezzoDelloSport(dentro.sport);
+  if (!mezzo) {
+    return res.status(400).json({ error: 'Quel GPX non dice se e\u2019 in bici o a piedi: scegli tu il mezzo' });
+  }
+  const nome = String(req.body?.nome || '').trim() || dentro.nome || req.file?.originalname?.replace(/\.gpx$/i, '') || null;
+  const t = tappaDaTraccia(punti, { mezzo, nome });
+  const base = +(await q('SELECT coalesce(max(position),-1)+1 AS p FROM legs WHERE trip_id=$1', [tripId])).rows[0].p;
+  const riga = (await q(`INSERT INTO legs (trip_id, position, mezzo, from_name, from_lat, from_lon,
+      to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, da_confermare)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true) RETURNING *`,
+    [tripId, base, t.mezzo, t.from_name, t.from_lat, t.from_lon, t.to_name, t.to_lat, t.to_lon,
+      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max])).rows[0];
+  const salita = t.salita_m == null ? 'dislivello non misurato' : `\u26f0\ufe0f ${t.salita_m} m`;
+  res.json({ cosa: 'tappa', riga, detto: `In mappa: ${t.from_name} \u2014 ${t.distance_km} km \u00b7 ${salita}` });
+}));
+
 // ---------- la cassetta ----------
 // Un tasto solo: ci si butta dentro un link, un codice o due righe scritte, e
 // quello che ne esce lo decide lei. Dice sempre cosa ha capito - indovinare in
@@ -666,7 +742,22 @@ router.post('/trips/:id/cassetta', wrap(async (req, res) => {
       detto: 'Fra la roba utile: questo komoot si legge ma non si importa \u2014 per metterlo in mappa serve l\u2019indirizzo di un tour, komoot.com/tour/<numero>' });
   }
 
-  if (letto.tipo === 'link' || letto.tipo === 'komoot-tour') {
+  if (letto.tipo === 'komoot-tour') {
+    let fatto = null;
+    try { fatto = await giroDaKomoot(tripId, letto.id); }
+    catch (e) { return res.status(400).json({ error: e.message }); }
+    if (fatto.errore) return res.status(400).json({ error: fatto.errore });
+    const { riga, tour, misura } = fatto;
+    // Il dislivello che diciamo e' quello **misurato** sulla traccia, non quello
+    // che komoot dichiara: komoot dichiara piu' del misurato, e i due numeri
+    // vanno detti per quel che sono.
+    const salita = misura.salita_m == null ? 'dislivello non misurato'
+      : `\u26f0\ufe0f ${misura.salita_m} m${tour.salita_dichiarata_m != null && Math.abs(tour.salita_dichiarata_m - misura.salita_m) > 20 ? ` (komoot ne dichiara ${tour.salita_dichiarata_m})` : ''}`;
+    return res.json({ cosa: 'tappa', riga,
+      detto: `In mappa: ${tour.nome} \u2014 ${misura.distance_km} km \u00b7 ${salita}` });
+  }
+
+  if (letto.tipo === 'link') {
     let titolo = null;
     try { titolo = await titoloDellaPagina(letto.url); } catch { /* pagina muta: resta l'indirizzo */ }
     const m = await materiale('link', titolo || new URL(letto.url).hostname.replace(/^www\./, ''), null, letto.url);

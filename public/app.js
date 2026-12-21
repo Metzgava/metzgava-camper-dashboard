@@ -1727,8 +1727,9 @@ async function viewPianifica(id) {
   const sezioneCassetta = `<div class="card" style="margin-bottom:12px">
     <form id="cassetta" class="row" style="gap:8px">
       <input name="testo" placeholder="Incolla un link, un codice park4night, o scrivi due righe" autocomplete="off" style="flex:1">
-      <button class="btn primary">＋</button></form>
-    <div class="small muted" id="cassetta-esito" style="margin-top:6px">park4night, Google Maps, il sito di un posto, un appunto: capisce lei cos’è, e te lo dice.</div></div>`;
+      <button class="btn primary">＋</button>
+      <label class="btn" title="Un giro in bici o a piedi da un file GPX: la riga e i numeri sono quelli della traccia">\ud83d\udccd GPX<input type="file" id="giro-gpx" accept=".gpx,application/gpx+xml" hidden></label></form>
+    <div class="small muted" id="cassetta-esito" style="margin-top:6px">park4night, Google Maps, il sito di un posto, un appunto: capisce lei cos’è, e te lo dice. Un indirizzo komoot.com/tour/&lt;numero&gt; o un file GPX diventano un giro in mappa.</div></div>`;
 
   // Le strade senza giorno sono quelle che si possono ancora dare a un giorno
   const libere = percorsi.filter(p => !p.giorno_id);
@@ -2112,6 +2113,29 @@ function giornoForm(ipotesiId, g, dopo) {
 // Una strada a mano: partenza, arrivo e le tappe in mezzo. Quella veloce è
 // incollare le indicazioni di Maps nella cassetta; questa serve quando le
 // indicazioni non ci sono ancora e si sta solo immaginando.
+// Con che cosa e' stato fatto questo giro: lo si chiede solo quando ne' chi
+// carica ne' il file lo dicono. Indovinare sarebbe peggio di chiedere - il
+// mezzo sbagliato porta con se' il colore sbagliato sulla mappa, lo strato
+// sbagliato e una durata che dice «di pedalata» su una camminata - e si puo'
+// anche lasciar perdere, che e' quello che succede chiudendo.
+function chiediIlMezzo() {
+  return new Promise(risolvi => {
+    let risposto = false;
+    const chiudi = m => { if (!risposto) { risposto = true; risolvi(m); } };
+    const bg = modal(`<h2>\ud83d\udccd Com\u2019\u00e8 stato fatto questo giro?</h2>
+      <div class="small muted" style="margin-top:8px">Il file non lo dice, e indovinarlo vorrebbe dire segnarlo sulla mappa nel modo sbagliato.</div>
+      <div class="row" style="margin-top:12px;justify-content:flex-end">
+        <button class="btn" data-mezzo="piedi">\ud83e\udd7e A piedi</button>
+        <button class="btn primary" data-mezzo="bici">\ud83d\udeb2 In bici</button>
+      </div>`, (el, close) => {
+      $$('[data-mezzo]', el).forEach(b => b.onclick = () => { chiudi(b.dataset.mezzo); close(); });
+    });
+    // Toccare fuori dal riquadro vuol dire «lascia perdere»: il giro non entra,
+    // e nessun mezzo viene scelto al posto di chi non ha risposto.
+    bg.addEventListener('click', e => { if (e.target === bg) chiudi(null); });
+  });
+}
+
 function stradaForm(tripId, dopo, giornoId) {
   const punti = [null, null];
   modal(`<h2>🛣️ Una strada possibile</h2>
@@ -2260,6 +2284,33 @@ function ganciPianifica(id, d) {
     ultimaCassetta = { ...r, testo: r.riga?.url || r.riga?.nome || r.riga?.testo || '' };
     rifaiTenendo(esito.innerHTML);
   });
+
+  // Un giro da un file GPX. Il mezzo lo dice il file; quando non lo dice, lo
+  // si chiede, perche' indovinarlo porta con se' il colore sbagliato, lo strato
+  // sbagliato e la durata sbagliata.
+  $('#giro-gpx') && ($('#giro-gpx').onchange = safe(async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const esito = $('#cassetta-esito');
+    esito.textContent = 'Leggo la traccia\u2026';
+    const manda = async mezzo => {
+      const fd = new FormData();
+      fd.append('gpx', file);
+      if (mezzo) fd.append('mezzo', mezzo);
+      return api(`/trips/${id}/giro-gpx`, { method: 'POST', body: fd });
+    };
+    let r = null;
+    try { r = await manda(null); }
+    catch (err) {
+      if (!/in bici o a piedi/.test(err.message || '')) throw err;
+      const mezzo = await chiediIlMezzo();
+      if (!mezzo) { esito.textContent = 'Lasciato stare: senza sapere il mezzo il giro non si mette in mappa'; return; }
+      r = await manda(mezzo);
+    }
+    e.target.value = '';
+    esito.textContent = r.detto;
+    rifaiTenendo(esc(r.detto));
+  }));
 
   // Le strade possibili
   $('#piu-strada').onclick = () => stradaForm(id, rifai);

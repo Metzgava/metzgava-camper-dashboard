@@ -133,3 +133,17 @@ export async function tracciaPubblica(id, { fetch: f = fetch } = {}) {
     alt: p.alt == null ? null : +p.alt,
   }));
 }
+
+// Lo sport che komoot dichiara dice con cosa si va: le sue parole sono tante e
+// cambiano, percio' si guarda la radice invece di tenere un elenco che resta
+// indietro. Quello che non si riconosce non si indovina: senza sapere se e' una
+// pedalata o una camminata non si importa, perche' il mezzo sbagliato porta con
+// se' il colore sbagliato, lo strato sbagliato e la durata sbagliata.
+export function mezzoDelloSport(sport) {
+  const s = String(sport || '').toLowerCase();
+  // Un motore non e' muscoli, per quanto la parola finisca in «cycle».
+  if (/motor/.test(s)) return null;
+  if (/bike|bicycle|cycl|mtb/.test(s)) return 'bici';
+  if (/hike|walk|run|jog|foot|nordic|mountaineer/.test(s)) return 'piedi';
+  return null;
+}

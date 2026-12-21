@@ -43,3 +43,36 @@ export function parseGpx(xml) {
     track: samplePoints(pts.map(p => p.ele != null ? [+p.lat.toFixed(5), +p.lon.toFixed(5), Math.round(p.ele)] : [+p.lat.toFixed(5), +p.lon.toFixed(5)]), 500),
   };
 }
+
+// I punti di un GPX, tutti quanti, con la quota dove c'e'.
+//
+// `parseGpx` qui sopra serve agli allenamenti e la sua `track` e' assottigliata
+// a cinquecento punti: va benissimo per disegnare, meno per **misurare**, dove
+// tagliare gli angoli toglie chilometri. Un giro importato si misura sui punti
+// veri, e la traccia da disegnare si ricava da quelli.
+//
+// Una quota che manca resta `null` e non diventa zero: zero metri sul livello
+// del mare e' un posto preciso.
+export function puntiGpx(xml) {
+  const pts = [];
+  const re = /<trkpt\s+([^>]*)>([\s\S]*?)<\/trkpt>|<trkpt\s+([^>]*)\/>/g;
+  let m;
+  while ((m = re.exec(String(xml || '')))) {
+    const a = m[1] || m[3] || '', body = m[2] || '';
+    const lat = +attr(a, 'lat'), lon = +attr(a, 'lon');
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const ele = inner(body, 'ele');
+    pts.push({ lat, lon, alt: ele != null && ele !== '' ? +ele : null });
+  }
+  return pts;
+}
+
+// Il nome e lo sport dichiarati dentro il file: un GPX non dice sempre con che
+// cosa e' stato percorso, e quello che non dice non si indovina.
+export function intestazioneGpx(xml) {
+  const s = String(xml || '');
+  return {
+    nome: inner(s.match(/<trk[\s>][\s\S]*?<\/trk>/)?.[0] || s, 'name') || inner(s, 'name') || null,
+    sport: inner(s, 'type') || null,
+  };
+}

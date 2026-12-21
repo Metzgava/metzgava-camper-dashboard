@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="prova">
+  <trk>
+    <name>Barra e Vatersay</name>
+    <type>touringbicycle</type>
+    <trkseg>
+      <trkpt lat="56.9400" lon="-7.4800"><ele>5</ele></trkpt>
+      <trkpt lat="56.9410" lon="-7.4800"><ele>12</ele></trkpt>
+      <trkpt lat="56.9420" lon="-7.4800"><ele>28</ele></trkpt>
+      <trkpt lat="56.9430" lon="-7.4800"><ele>44</ele></trkpt>
+      <trkpt lat="56.9440" lon="-7.4800"><ele>60</ele></trkpt>
+      <trkpt lat="56.9450" lon="-7.4800"><ele>76</ele></trkpt>
+      <trkpt lat="56.9460" lon="-7.4800"><ele>92</ele></trkpt>
+      <trkpt lat="56.9470" lon="-7.4800"><ele>108</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>
