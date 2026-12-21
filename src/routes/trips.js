@@ -269,6 +269,17 @@ router.put('/settings/vehicle', wrap(async (req, res) => {
   const cur = (await getSettings()).vehicle || {};
   const v = { ...cur, length_m: num(req.body.length_m, cur.length_m || 6), km_per_liter: num(req.body.km_per_liter, 10) || 10,
     fuel_price: num(req.body.fuel_price, cur.fuel_price || 1.75),
+    // **L'altezza non casca su nessun numero.** Le altre misure hanno un
+    // valore di partenza ragionevole; questa no, perche' un'altezza
+    // sbagliata non costa di piu': ti manda sotto una sbarra. Finche'
+    // nessuno l'ha misurata resta vuota, e vuota si vede.
+    //
+    // E qui `num` da solo non basta: **`Number('')` fa zero, che e' un
+    // numero finito**, quindi una casella svuotata salverebbe un camper
+    // alto zero metri - che passa sotto qualsiasi sbarra del mondo. Il
+    // vuoto va riconosciuto prima, e vuol dire «non lo so»: `null`.
+    height_m: req.body.height_m === '' || req.body.height_m === null ? null
+      : num(req.body.height_m, cur.height_m ?? null),
     // Tariffa autostradale al chilometro: un camper in Italia sta in classe B,
     // intorno ai nove centesimi. E' una stima, e resta modificabile
     toll_per_km: num(req.body.toll_per_km, cur.toll_per_km ?? 0.09) };
