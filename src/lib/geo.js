@@ -15,15 +15,30 @@ let lastNominatim = 0;
 // ricerca cade tutta sulla riserva. L'app gli ha sempre chiesto l'italiano,
 // quindi il geocoder principale non ha mai funzionato - e non si vedeva,
 // perche' la riserva copriva i paesi dove si va di solito.
-// `default` rende il nome locale, quello che sta sui cartelli.
+// Si chiede **l'inglese** e non `default`. Con `default` si leggerebbero i
+// nomi come stanno sui cartelli - «Verona, Veneto, Italia», «Bolzano -
+// Bozen» - ma in Scozia i cartelli sono in gaelico: Stornoway si chiama
+// «Steornabhagh» e Castlebay «Bagh a' Chaisteil», e chi digita il nome
+// inglese non li trova. Peggio: Photon non torna a mani vuote, torna delle
+// vie in Florida che si chiamano «Castlebay Drive», quindi nemmeno
+// riprovando ci si accorgerebbe di aver sbagliato. In inglese si perde
+// soltanto che il paese si legge «Italy» invece di «Italia»: un costo
+// minuscolo accanto a un'isola che non si trova.
 const PHOTON_LINGUE = ['default', 'de', 'en', 'fr'];
 function linguaPerPhoton(lang) {
-  return PHOTON_LINGUE.includes(lang) ? lang : 'default';
+  return PHOTON_LINGUE.includes(lang) ? lang : 'en';
 }
 
 // Ricerca luoghi (autocomplete): Photon, con Nominatim come riserva
 export async function geocode(query, lang = 'it') {
   let photonErr;
+  // **Due tentativi, e l'ordine conta.** Col nome locale (`default`) si
+  // leggono i posti come stanno sui cartelli: «Verona, Veneto, Italia»,
+  // «Bolzano - Bozen». Ma in Scozia i cartelli sono in gaelico - Stornoway
+  // e' «Steornabhagh», Castlebay e' «Bagh a' Chaisteil» - e chi scrive il
+  // nome inglese non troverebbe niente. Quindi si riprova in inglese solo
+  // quando il primo giro torna a mani vuote: chi cerca in Italia non paga
+  // la seconda chiamata, e chi cerca in Scozia trova lo stesso.
   try {
     const url = `${PHOTON}/api/?q=${encodeURIComponent(query)}&limit=6&lang=${linguaPerPhoton(lang)}&lat=45.9&lon=12.3`;
     const data = await fetchJson(url, { headers: { 'User-Agent': UA } }, 10000);

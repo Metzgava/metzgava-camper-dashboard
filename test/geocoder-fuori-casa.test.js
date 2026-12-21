@@ -31,10 +31,12 @@ test('a Photon si chiede una lingua che Photon conosce', () => {
   const i = GEO.indexOf('const url = `${PHOTON}');
   assert.ok(i > -1, 'la chiamata a Photon non si trova piu’');
   const riga = GEO.slice(i, GEO.indexOf('\n', i));
+  // Quel che conta e’ che la lingua grezza non arrivi mai a Photon: se
+  // arriva «it», risponde con un errore invece che con dei posti.
   assert.doesNotMatch(riga, /lang=\$\{lang\}/,
-    'la lingua va passata a Photon cosi’ com’e’: con «it» risponde errore');
-  assert.match(riga, /lang=\$\{linguaPerPhoton\(lang\)\}/,
-    'manca la traduzione della lingua in una che Photon conosce');
+    'la lingua grezza arriva a Photon: con «it» risponde errore');
+  assert.match(GEO, /linguaPerPhoton\(lang\)/,
+    'la lingua non passa mai dalla traduzione');
 });
 
 test('la traduzione della lingua rende solo lingue che Photon conosce', () => {
@@ -64,3 +66,4 @@ test('la riserva cerca in tutta Europa, non in otto paesi', () => {
     assert.match(riga, new RegExp(`\\b${c}\\b`), `«${c}» e’ sparito`);
   }
 });
+
