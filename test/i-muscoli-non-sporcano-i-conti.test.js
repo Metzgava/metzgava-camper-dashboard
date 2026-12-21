@@ -136,3 +136,24 @@ test('senza mezzo si continua a contare come un camper', () => {
   // costo non c'e', e non e' zero.
   assert.equal(c.pedaggio, null);
 });
+
+// Il filmato di un mezzo chiude con la scheda di **quel** mezzo: per dirne il
+// dislivello serve il dislivello suo, non quello di tutti i giri messi insieme.
+test('il dislivello si conta anche mezzo per mezzo', () => {
+  const c = contiDelleTappe([
+    tappa(72, 'bici', { salita_m: 425 }),
+    tappa(25, 'bici', { salita_m: 55 }),
+    tappa(12, 'piedi', { salita_m: null }),
+  ]);
+  assert.equal(c.a_muscoli.per_mezzo.bici.salita_m, 480);
+  assert.equal(c.a_muscoli.per_mezzo.bici.salita_ignota, 0);
+  // Nessun giro a piedi misurato: «non lo so», non zero.
+  assert.equal(c.a_muscoli.per_mezzo.piedi.salita_m, null);
+  assert.equal(c.a_muscoli.per_mezzo.piedi.salita_ignota, 1);
+});
+
+test('uno zero misurato non diventa «non lo so» nemmeno per mezzo', () => {
+  const c = contiDelleTappe([tappa(41, 'bici', { salita_m: 0 })]);
+  assert.equal(c.a_muscoli.per_mezzo.bici.salita_m, 0);
+  assert.equal(c.a_muscoli.per_mezzo.bici.salita_ignota, 0);
+});

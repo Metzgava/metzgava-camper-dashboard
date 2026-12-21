@@ -391,11 +391,79 @@ const orariTappa = l => {
   ].filter(Boolean).join(' \u00b7 ');
 };
 const compagniaDi = l => [MEZZI[mezzoDi(l)][1], [l.compagnia, l.codice].filter(Boolean).join(' ')].filter(Boolean).join(' \u00b7 ');
+// Quali tratte entrano in un filmato.
+//
+// La riga di divisione non e' «camper o no», e' **«il camper si e' spostato o
+// no»**. Il traghetto resta dentro al filmato del viaggio, perche' il camper ci
+// sale sopra e togliere la traversata per Newcastle spezzerebbe il racconto a
+// meta'. Un anello in bici no: durante quel giro il camper sta fermo, e
+// infilarlo nel viaggio racconterebbe un pezzo di strada che non ha percorso.
+const tratteDelFilmato = (quale, legs) =>
+  quale.startsWith('atleta:') ? []
+  : A_MUSCOLI.has(quale) ? legs.filter(l => mezzoDi(l) === quale)
+  : legs.filter(l => !aMuscoli(l));
+
+// Gli allenamenti sono quello che si e' **pedalato davvero**. Un giro proposto e
+// un giro fatto restano due cose: mescolarli nello stesso filmato direbbe di
+// aver percorso due volte lo stesso tracciato.
+const allenamentiDelFilmato = (quale, workouts) => {
+  if (quale === 'camper' || A_MUSCOLI.has(quale)) return [];
+  const chi = quale.startsWith('atleta:') ? quale.slice(7) : null;
+  return workouts.filter(w => w.track?.length > 1 && (!chi || w.athlete === chi));
+};
+
+// Come si presenta una tratta nel filmato.
+//
+// Un anello non si intitola «Vatersay \u2192 Vatersay»: partenza e arrivo sono
+// lo stesso posto, e ripeterlo non e' il nome di niente. Un traghetto si
+// intitola con la compagnia, perche' fra due anni il nome dei due porti, da
+// solo, non dice con chi si e' passata la notte in mare.
+// La scheda che chiude il filmato di un mezzo a muscoli: quanti giri, quanti
+// chilometri, quanto tempo e quanto si e' salito.
+//
+// Il dislivello e' la somma dei soli giri **misurati**. Quando qualcuno non lo
+// e', la scheda lo dice: un parziale presentato come totale e' la direzione
+// rassicurante dell'errore, e chi legge 425 metri su un viaggio da 900 non
+// scopre mai che il numero era monco.
+const finaleAMuscoli = (quale, totals) => {
+  const suo = totals?.a_muscoli?.per_mezzo?.[quale];
+  if (!suo) return null;
+  return {
+    titolo: `${MEZZI[quale][0]} ${esc(MEZZI[quale][1])}`,
+    numeri: [
+      [suo.n, suo.n === 1 ? 'giro' : 'giri'],
+      [num(suo.km, 0), 'km'],
+      suo.minuti ? [dur(suo.minuti * 60), MEZZI[quale][1] === 'In bici' ? 'di pedalata' : 'di cammino'] : null,
+      suo.salita_m != null ? [num(suo.salita_m, 0), suo.salita_ignota
+        ? `m di dislivello \u00b7 ${suo.salita_ignota} non misurat${suo.salita_ignota === 1 ? 'o' : 'i'}`
+        : 'm di dislivello'] : null,
+      suo.salita_m == null ? ['\u2014', 'nessun dislivello misurato'] : null,
+    ].filter(Boolean),
+    categorie: [],
+    totale: null,
+  };
+};
+
+const titoloTratta = l => {
+  const da = l.from_name.split(',')[0], a = l.to_name.split(',')[0];
+  if (!inCamper(l) && !aMuscoli(l)) return compagniaDi(l);
+  return da === a ? `anello da ${da}` : `${da} \u2192 ${a}`;
+};
+
 const numeriTappa = l => inCamper(l) ? null : [
   l.duration_min > 0 ? [dur(l.duration_min * 60), DURATA_MEZZO[mezzoDi(l)]] : null,
   l.distance_km > 0 ? [num(l.distance_km, 0), 'km'] : null,
   l.start_time ? [`${esc(l.start_time)}${l.end_time ? '\u2013' + esc(l.end_time) : ''}`, 'orario'] : null,
   biglietto(l) ? [biglietto(l), l.sconto ? `di biglietto \u00b7 ${l.sconto}` : 'di biglietto'] : null,
+  // Di un giro contano quanto si sale e quanto e' ripida la peggiore salita: il
+  // proprietario sceglie su quelli, non sui chilometri. Un dislivello mai
+  // misurato si dice «non misurato» e non «0 m»: uno zero misurato esiste
+  // davvero - Howmore ha dieci metri - e scrivere zero al posto di un buco
+  // sarebbe dire di sapere una cosa che non si sa.
+  !aMuscoli(l) ? null
+    : l.salita_m == null ? ['\u2014', 'dislivello non misurato']
+    : [num(l.salita_m, 0), 'm di dislivello'],
+  aMuscoli(l) && l.pendenza_max != null ? [num(l.pendenza_max, 1) + '%', 'la salita piu\u2019 ripida'] : null,
 ].filter(Boolean);
 
 function riproduci(map, segmenti, foto, opzioni = {}) {
@@ -3164,6 +3232,10 @@ function legendaViaggio(d, opz = {}) {
                 <div class="intestazione">\ud83d\udcf7 Tutte le foto</div>
                 <div class="small muted">Una dopo l\u2019altra, in ordine di quando sono state scattate</div>
                 <button class="btn sm" data-guarda-tutte>\u25b6 Guarda tutte</button></div>` : ''}
+              ${['bici', 'piedi'].filter(m => legs.some(l => mezzoDi(l) === m)).map(m => `<div class="sezione-rivedi">
+                <div class="intestazione">${MEZZI[m][0]} Tracciato ${MEZZI[m][1].toLowerCase()}</div>
+                <div class="small muted">I giri proposti, uno per uno, con quanto si sale e quanto e\u2019 ripido</div>
+                <button class="btn sm" data-rivedi="${m}">\u25b6 Rivedi ${MEZZI[m][1].toLowerCase()}</button></div>`).join('')}
               ${conTraccia.length ? `<div class="sezione-rivedi">
                 <div class="intestazione">\ud83d\udc5f Tracciato allenamenti</div>
                 <div class="small muted">Le uscite dentro le date del viaggio, una per una</div>
@@ -3401,14 +3473,14 @@ function mappaDelViaggio(el, d, opz = {}) {
     const soloCamper = quale === 'camper';
     const atleta = quale.startsWith('atleta:') ? quale.slice(7) : null;
     const pezzi = [
-      ...(atleta ? [] : legs).map(l => ({
+      ...tratteDelFilmato(quale, legs).map(l => ({
         punti: tragittoDisegnato(l),
         faccia: MEZZO_ICONA[mezzoDi(l)] || MEZZO_ICONA.camper,
         da: l.from_name.split(',')[0], a: l.to_name.split(',')[0],
         // Ogni tratta si presenta: in camper col nome dei due capi, con un
         // altro mezzo anche con la compagnia. Sotto, gli orari e la media:
         // sono i numeri che si cercano guardando una tratta rifatta.
-        titolo: inCamper(l) ? `${l.from_name.split(',')[0]} \u2192 ${l.to_name.split(',')[0]}` : compagniaDi(l),
+        titolo: titoloTratta(l),
         chi: inCamper(l) ? null : compagniaDi(l),
         nome: `${l.from_name.split(',')[0]} \u2192 ${l.to_name.split(',')[0]}`,
         sotto: orariTappa(l),
@@ -3420,7 +3492,7 @@ function mappaDelViaggio(el, d, opz = {}) {
         numeri: numeriTappa(l),
         ordine: l.date ? new Date(l.date).getTime() : 0,
       })),
-      ...(soloCamper ? [] : workouts.filter(w => w.track?.length > 1 && (!atleta || w.athlete === atleta))).map(pezzoAllenamento),
+      ...allenamentiDelFilmato(quale, workouts).map(pezzoAllenamento),
     ].sort((a, b) => a.ordine - b.ordine);
     // Alla fine del giro in camper il conto di tutto il viaggio: chilometri,
     // tempo, consumi, e le spese divise per tipologia
@@ -3441,7 +3513,7 @@ function mappaDelViaggio(el, d, opz = {}) {
       ],
       categorie: conSpese ? totals.by_category.map(c => [catLabel(c.category), eur(c.total)]) : [],
       totale: conSpese ? eur(totals.total) : null,
-    } : null;
+    } : finaleAMuscoli(quale, totals);
     // I giorni in cui il camper non si e' mosso: dove si era, e perche' ci si
     // era fermati. Si guarda la sosta aperta quel giorno; se non c'e', il
     // posto dove era arrivata l'ultima tappa.

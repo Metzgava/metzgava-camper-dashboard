@@ -230,7 +230,13 @@ const contiDelleTappe = (tappe) => {
     const o = {};
     for (const l of xs) {
       const k = mezzoValido(l.mezzo);
-      o[k] = { n: (o[k]?.n || 0) + 1, km: (o[k]?.km || 0) + (+l.distance_km || 0), minuti: (o[k]?.minuti || 0) + (l.duration_min || 0) };
+      const p = o[k] ||= { n: 0, km: 0, minuti: 0, salita_m: null, salita_ignota: 0 };
+      p.n++; p.km += +l.distance_km || 0; p.minuti += l.duration_min || 0;
+      // Il dislivello si somma solo dove c'e'. `null` non e' zero: un giro non
+      // misurato lascia il totale a «non lo so» finche' non ne arriva uno
+      // misurato, e intanto si conta quanti mancano.
+      if (l.salita_m == null) p.salita_ignota++;
+      else p.salita_m = (p.salita_m || 0) + (+l.salita_m || 0);
     }
     for (const k of Object.keys(o)) o[k].km = +o[k].km.toFixed(1);
     return o;
