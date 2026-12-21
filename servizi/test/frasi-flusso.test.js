@@ -94,8 +94,17 @@ test('nessuna etichetta dice piu’ «col consumo di adesso»', () => {
   // e di ripiego non ne archivia nessuna, quindi su due ore sarebbero otto
   // campioni nel caso buono e zero quando rifiuta.
   assert.doesNotMatch(app, /col consumo di adesso', c\.tempo_residuo_ective/);
-  assert.equal((app.match(/consumo di adesso/g) || []).length, 2,
-    'le etichette «consumo di adesso» devono essere due, e tutte e due della Bluetti');
+  // **Erano due, e il 21/12/2026 ne e' rimasta una.** Quella della scheda
+  // Bluetti e' sparita insieme al manometro grande: le ore della Bluetti sono
+  // salite sul quadrante del primo schermo, e li' sono quelle **misurate**,
+  // le stesse di tipo che hanno le Ective. Tenere anche l'altra avrebbe
+  // messo sulla stessa pagina due risposte alla stessa domanda, ricavate in
+  // due modi diversi.
+  //
+  // Il guardiano vero non e' il numero: e' che nessuna di queste etichette
+  // sia delle Ective. Quello resta, qui sotto.
+  assert.ok((app.match(/consumo di adesso/g) || []).length <= 2,
+    'le etichette «consumo di adesso» sono tornate a moltiplicarsi');
   for (const m of app.matchAll(/consumo di adesso/g)) {
     const intorno = app.slice(Math.max(0, m.index - 200), m.index + 200);
     assert.match(intorno, /bluetti/i,

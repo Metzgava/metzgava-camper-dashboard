@@ -9,6 +9,7 @@ import { rifondi } from './rifondi.js';
 import { istantanea, scorri } from './scorri.js';
 import { comprimiNelTesto, riassuntoAttesi, riassuntoCalcolo,
          riassuntoRegistro } from './note.js';
+import { frazioneFlusso, FONDO_SCALA_W } from './quadrante.js';
 
 const $ = (s, d = document) => d.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -140,7 +141,7 @@ const PT = (cx, cy, r, g) => [cx + r * Math.cos(g * Math.PI / 180), cy - r * Mat
 // Aveva ragione. Un quadrante e' la cosa piu' convincente che ci sia in una
 // pagina: la lancetta, il colore, l'arco. Se quel che mostra e' vecchio, deve
 // dirlo **li'**, dove si guarda -- non altrove, dove si legge dopo.
-function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', carica = null, verso = null, conto = false, eta = null }) {
+function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', carica = null, verso = null, conto = false, eta = null, compatto = false }) {
   const CX = 118, CY = 112, R = 86;
   // La lunghezza dell'arco da 0 a 100: mezzo giro di raggio R. Serve al
   // tratteggio qui sotto, che e' il modo di far scorrere il livello invece di
@@ -169,7 +170,7 @@ function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', ca
     const [x2, y2] = PT(CX, CY, R - 9, ANG(v));
     const [tx, ty] = PT(CX, CY, R + 17, ANG(v));
     return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="var(--bordo)" stroke-width="2"/>
-      <text x="${tx.toFixed(1)}" y="${(ty + 4).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--fioco)">${v}</text>`;
+      ${compatto ? '' : `<text x="${tx.toFixed(1)}" y="${(ty + 4).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--fioco)">${v}</text>`}`;
   }).join('');
 
   // da dove veniva: la tacca chiara, che e' il «progresso»
@@ -246,14 +247,13 @@ function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', ca
       <path class="arco-carica" d="${arco(0, 100, R)}" stroke="${colore}" stroke-width="13" fill="none" stroke-linecap="round"
             stroke-dasharray="${LUNGO.toFixed(1)}" stroke-dashoffset="${(LUNGO * (1 - pct / 100)).toFixed(1)}"/>` : ''}
       ${tacche}${scia}${lancetta}
-      <text x="${CX}" y="${CY + 34}" text-anchor="middle" font-size="34" font-weight="650" fill="var(--testo)"${pct == null ? '' : ` data-num="${Math.round(pct)}"`}>${pct == null ? '\u2014' : Math.round(pct)}</text>
+      <text x="${CX}" y="${CY + 34}" text-anchor="middle" font-size="${compatto ? 46 : 34}" font-weight="650" fill="var(--testo)"${pct == null ? '' : ` data-num="${Math.round(pct)}"`}>${pct == null ? '\u2014' : Math.round(pct)}</text>
       <text x="${CX}" y="${CY + 48}" text-anchor="middle" font-size="11" fill="var(--fioco)">${pct == null ? '' : 'per cento'}</text>
       ${/* Le tre righe sotto il perno: numero a CY+34, «per cento» a CY+48,
             contatore a CY+62. Il riquadro deve arrivare oltre l'ultima, o
             l'SVG la taglia senza dire niente: e' successo due volte in
             mezz'ora, con «per cento» e poi col contatore. Alzando una riga,
             alzare anche il viewBox qui sopra. */ ''}
-      ${conto ? `<text id="conto" data-fermo="1" class="conto" x="${CX}" y="${CY + 63}" text-anchor="middle" font-size="13" font-weight="600" fill="var(--testo)"></text>` : ''}
     </svg>
     <div style="font-weight:600;margin-top:2px">${esc(nome)}</div>
     ${carica ? '<div class="carica-chip">\u26a1 in carica</div>' : ''}
@@ -363,7 +363,8 @@ function guscio(dentro) {
       <header class="testata">
         <img src="icona.svg" alt="">
         <h1>Camper Servizi</h1>
-        <div class="quando">${etaInTestata()}<br>
+        <div class="quando">${etaInTestata()}
+          <span id="conto" data-fermo="1" class="conto" style="margin-left:8px"></span><br>
           <button class="btn piccolo" id="rileggi" style="margin-top:4px">↻ rileggi</button></div>
       </header>
       ${fasciaCodice()}
@@ -392,6 +393,63 @@ function soloBluetooth(f, err) {
       Il cloud di Bluetti non risponde, quindi mancano i rami 220 V e 12 V, la
       modalit\u00e0 e i comandi.</div>
     ${err ? `<div class="perche">Il cloud dice: ${esc(err)}</div>` : ''}
+  </div>`;
+}
+
+// ---------- le ore sotto un quadrante ----------
+//
+// Delle due ore della Bluetti si prende la **misurata**, perche' e' l'unico
+// tipo che esiste anche per le Ective: due numeri letti insieme a colpo
+// d'occhio devono essere ricavati allo stesso modo. Quando manca, qui si
+// dice **perche'** -- non si ripiega in silenzio sull'altra, che si calcola
+// in un altro modo e darebbe un numero diverso senza avvertire.
+function oreSotto(c) {
+  if (!c) return '<span class="vuoto">\u2014</span>';
+  if (c.valore != null) return esc(dilloInOre(c.valore));
+  if (c.detto) return esc(c.detto);
+  const senza = (c.mancano || [])[0];
+  return senza ? `senza ${esc(senza)}` : '<span class="vuoto">\u2014</span>';
+}
+
+// ---------- il quadrante del flusso ----------
+//
+// Lo zero al centro: a sinistra si carica, a destra si spende. E' l'unico dei
+// tre che non misura una riserva ma **una direzione**, ed e' la domanda per
+// cui si apre l'app. Il fondo scala e la mappatura stanno in quadrante.js,
+// con le prove.
+//
+// Senza netto **non si disegna uno zero**: un quadrante fermo al centro
+// direbbe «non sta succedendo niente», che e' un'altra cosa da «non lo so».
+function quadranteFlusso({ watt = null, eta = null } = {}) {
+  const CX = 118, CY = 112, R = 86;
+  const f = frazioneFlusso(watt);
+  const pt = (r, g) => [CX + r * Math.cos(g * Math.PI / 180), CY - r * Math.sin(g * Math.PI / 180)];
+  const colore = f == null ? 'var(--fioco)' : watt > 0 ? 'var(--verde)' : watt < 0 ? 'var(--ambra)' : 'var(--fioco)';
+  const archi = [[0, 0.5, 'var(--ambra)'], [0.5, 1, 'var(--verde)']].map(([da, a, col]) => {
+    const [x1, y1] = pt(R, 180 * da), [x2, y2] = pt(R, 180 * a);
+    return `<path d="M${x1.toFixed(1)},${y1.toFixed(1)} A${R},${R} 0 0 0 ${x2.toFixed(1)},${y2.toFixed(1)}"
+      stroke="${col}" stroke-width="13" fill="none" stroke-linecap="round" opacity="0.28"/>`;
+  }).join('');
+  const [mx, my] = pt(R + 6, 90), [mx2, my2] = pt(R - 11, 90);
+  const centro = `<line x1="${mx.toFixed(1)}" y1="${my.toFixed(1)}" x2="${mx2.toFixed(1)}" y2="${my2.toFixed(1)}" stroke="var(--bordo)" stroke-width="3"/>`;
+  const lancetta = f == null ? '' : (() => {
+    const [x, y] = pt(R - 18, 180 * f);
+    return `<line class="lancetta-quadro" x1="${CX}" y1="${CY}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"
+      stroke="var(--testo)" stroke-width="4" stroke-linecap="round"/>`;
+  })();
+  const cifra = f == null ? '\u2014' : `${watt > 0 ? '+' : ''}${Math.round(watt)}`;
+  const parola = f == null ? 'non si sa' : watt > 0 ? 'si riempie' : watt < 0 ? 'si spende' : 'ferma';
+  return `<div class="quadrante">
+    <svg viewBox="0 0 236 196" style="width:100%;display:block">
+      ${archi}${centro}${lancetta}
+      <circle cx="${CX}" cy="${CY}" r="6" fill="var(--testo)"/>
+      <text x="14" y="${CY + 16}" font-size="11" fill="var(--fioco)">carica</text>
+      <text x="222" y="${CY + 16}" font-size="11" fill="var(--fioco)" text-anchor="end">spende</text>
+      <text x="${CX}" y="${CY + 48}" text-anchor="middle" font-size="40" font-weight="650" fill="${colore}">${cifra}</text>
+      <text x="${CX}" y="${CY + 64}" text-anchor="middle" font-size="11" fill="var(--fioco)">${f == null ? '' : 'W netti'}</text>
+    </svg>
+    <div style="font-weight:600;margin-top:2px">${esc(parola)}</div>
+    ${eta ? `<div class="perche" style="color:var(--ambra)">\u00b7 ${esc(eta)}</div>` : ''}
   </div>`;
 }
 
@@ -449,7 +507,6 @@ function vistaAdesso() {
   const capo = !dati.bluetti?.collegato
     ? `${f.fonte === 'bluetooth' ? soloBluetooth(f) : ''}
        <div class="scheda">
-        ${manometro({ pct: null, nome: 'Bluetti Elite 300', atteso: true, perche: 'da collegare' })}
         <div class="nota" style="margin-top:10px">Serve una volta sola: si apre la pagina di Bluetti, si preme <b>Agree</b>, e a quel punto chiede l’accesso al tuo account. Si entra, e si torna qui da soli.</div>
         <a class="btn primario largo" style="display:block;text-align:center;text-decoration:none;margin-top:12px" href="${esc(dati.collegamento?.indirizzo || '#')}">Collega la Bluetti</a></div>`
     // **Col cloud muto i numeri della scatoletta si vedono lo stesso**, e
@@ -470,21 +527,6 @@ function vistaAdesso() {
         ? (f.fonte === 'bluetooth' ? soloBluetooth(f) :
           `<div class="scheda"><div class="nota">Nessun apparecchio sul conto Bluetti.</div></div>`)
         : `<div class="scheda">
-            ${dati.bluetti?.vecchia ? fasciaVecchia() : ''}
-            ${manometro({ pct: f.carica != null ? f.carica : b.carica, nome: b.nome + (b.in_linea === false ? ' · spenta' : ''), tendenza: b.tendenza,
-              eta: dati.bluetti?.vecchia ? dilloInMinuti(dati.bluetti.minuti) : null,
-              carica: (dati.conti?.ingresso?.valore || 0) > 0,
-              // Il verso della lancetta e' il **netto**, non l'ingresso: col
-              // sole che entra e il frigo che tira, quel che conta per la
-              // carica e' chi dei due vince. Una lancetta verde su una
-              // batteria che si sta svuotando sarebbe una bugia col colore.
-              verso: versoBluetti(b), conto: true })}
-            ${dati.bluetti?.travaso ? `<div style="margin-top:12px">${fasciaTravaso()}</div>` : ''}
-            <div class="riga" style="margin-top:14px">
-              <div class="cresci"><div class="eti">Col consumo di adesso</div>
-                <div class="cifra" style="font-size:22px">${c.tempo_residuo_bluetti?.detto ? esc(c.tempo_residuo_bluetti.detto) : '<span class="vuoto">—</span>'}</div>
-                <div class="perche">${esc(c.tempo_residuo_bluetti?.perche || '')}</div></div>
-            </div>
             <div class="riga">
               <div class="cresci"><div class="eti">Autonomia, secondo lei</div>
                 <div class="cifra" style="font-size:22px">${b.autonomia_minuti ? esc(dilloInOre(b.autonomia_minuti / 60)) : '<span class="vuoto">—</span>'}</div></div>
@@ -610,7 +652,41 @@ function vistaAdesso() {
         </div>
       </div></div>`).join('');
 
-  return `<div class="titolo">Stazione di accumulo</div>
+  // ---------- il primo schermo ----------
+  //
+  // Tre quadranti in fila, e sotto ciascuno le **sue** ore. Prima qui c'era
+  // un manometro solo -- la Bluetti -- e le Ective, che fanno camminare il
+  // camper, stavano sotto la piega: per vedere il loro 65 % bisognava
+  // scorrere, in piazzola, al buio.
+  //
+  // La carica del pacco e' una **media semplice** delle batterie che hanno
+  // risposto: con una sola viva e' la percentuale di quella. Il numero si
+  // mostra -- e' l'unico che c'e' -- ma l'avviso che lo qualifica sale qui,
+  // adesso che e' la seconda cosa piu' grande dello schermo.
+  const ce = c.consumo_ective || {};
+  const trittico = `<div class="trittico">
+    <div>${manometro({ pct: f.carica != null ? f.carica : (b?.carica ?? null),
+      nome: 'Bluetti', atteso: !b && f.carica == null, perche: 'da collegare',
+      tendenza: b?.tendenza, compatto: true,
+      eta: dati.bluetti?.vecchia ? dilloInMinuti(dati.bluetti.minuti) : null,
+      carica: (c.ingresso?.valore || 0) > 0, verso: versoBluetti(b) })}
+      <div class="ore-sotto">${oreSotto(c.tempo_residuo_bluetti_misurato)}</div></div>
+    <div>${manometro({ pct: ce.carica_pacco ?? null,
+      nome: 'Ective', atteso: ce.carica_pacco == null, perche: 'con la scatoletta',
+      compatto: true,
+      carica: (c.fonti_ective?.valore || 0) > 0,
+      verso: ce.valore == null ? null : ce.valore > 0 ? 'scarica' : null })}
+      <div class="ore-sotto">${oreSotto(c.tempo_residuo_ective)}</div>
+      ${ce.avviso ? `<div class="perche" style="color:var(--ambra)">${esc(ce.avviso)}</div>` : ''}</div>
+    <div>${quadranteFlusso({ watt: c.netto_camper?.valore ?? null,
+      eta: dati.bluetti?.vecchia ? dilloInMinuti(dati.bluetti.minuti) : null })}
+      <div class="perche" style="text-align:center">${esc(c.netto_camper?.perche || c.netto_camper?.mancano?.[0] || '')}</div></div>
+  </div>`;
+
+  return `${dati.bluetti?.vecchia ? fasciaVecchia() : ''}
+    ${dati.bluetti?.travaso ? fasciaTravaso() : ''}
+    ${trittico}
+    <div class="titolo">Stazione di accumulo</div>
     ${capo}
     ${barraCarica()}
     <div class="titolo">Batterie di servizio</div>

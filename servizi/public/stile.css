@@ -356,3 +356,35 @@ input:-webkit-autofill:active {
 @media (prefers-reduced-motion: reduce) {
   .lancetta-quadro, .arco-carica, .arco-consumato { transition: none; }
 }
+
+/* ---------- il primo schermo: tre quadranti in fila ----------
+   Chiesto il 21/12/2026. Prima qui c'era un manometro solo -- la Bluetti --
+   e le Ective, che fanno camminare il camper, stavano sotto la piega: per
+   vedere il loro 65 % bisognava scorrere, in piazzola, al buio.
+   La riga di tre **non va a capo**: a capo vorrebbe dire scorrere, cioe' il
+   difetto che si sta correggendo. A 375 px ciascuno ha 115 px, e per questo
+   i manometri dentro sono in forma compatta, senza le etichette delle
+   tacche -- a un terzo di scala sarebbero cinque pixel di sporco. */
+.trittico { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+.trittico > div { min-width: 0; background: var(--scheda); border: 1px solid var(--bordo);
+                  border-radius: 14px; padding: 8px 4px 10px; text-align: center; }
+.trittico svg { max-width: none; }
+.trittico .perche { font-size: 9.5px; line-height: 1.25; margin-top: 3px; }
+
+/* Le ore della riserva, sotto il suo quadrante. Verdi e grosse: e' la
+   risposta alla domanda per cui si guarda, «quanto duro». Quando non si
+   sanno, al loro posto c'e' una frase che dice perche' -- e allora e'
+   smorzata, perche' non e' un numero. */
+.ore-sotto { font-size: 15px; font-weight: 700; color: var(--verde); margin-top: 3px; line-height: 1.2; }
+.ore-sotto .vuoto { color: var(--fioco); font-weight: 400; }
+
+/* Il quadrante del flusso: lo zero al centro. */
+.quadrante { text-align: center; }
+.lancetta-quadro { transition: all .8s cubic-bezier(.2, .8, .3, 1); }
+@media (prefers-reduced-motion: reduce) { .lancetta-quadro { transition: none; } }
+
+/* Il conto alla rovescia e' uscito dall'SVG del manometro -- con tre
+   quadranti non c'e' piu' «il» manometro a cui appenderlo -- ed e' finito
+   nella testata, accanto all'altra informazione sul tempo. Li' e' testo, non
+   SVG: `fill` non lo colora. */
+.quando .conto { color: var(--testo); fill: var(--testo); }
