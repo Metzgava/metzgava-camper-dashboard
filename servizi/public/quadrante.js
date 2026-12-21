@@ -18,8 +18,10 @@
 export const FONDO_SCALA_W = 2000;
 
 /**
- * Da watt netti a posizione della lancetta: `0` tutto a sinistra (spende),
- * `0.5` al centro (fermo), `1` tutto a destra (carica).
+ * Da watt netti a posizione della lancetta, da sinistra verso destra lungo
+ * l'arco: `0` a destra (spende), `0.5` in cima al centro (fermo), `1` a
+ * sinistra (carica). I due estremi vanno letti come li disegna la pagina --
+ * la carica a sinistra, la spesa a destra -- e non come li ordina il numero.
  *
  * Oltre il fondo scala la lancetta si appoggia e non va oltre, ma **il
  * numero scritto sotto resta vero**: e' la lancetta a non avere piu' spazio,

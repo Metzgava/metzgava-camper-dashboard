@@ -123,3 +123,28 @@ test('il netto del camper porta il suo bollino, come ogni altro numero', () => {
   assert.ok(i > -1);
   assert.match(v.slice(i, i + 500), /bollo\(/, 'il netto non dichiara su che cosa è fatto');
 });
+
+test('la fascia «dati vecchi» non si ripete due volte sullo stesso schermo', () => {
+  // Dal rifacimento la fascia di pagina e la figura della Bluetti stanno a
+  // pochi centimetri: due bande ambra identiche impilate non avvertono il
+  // doppio, si leggono come un errore di disegno. La fascia di pagina,
+  // qualche riga sopra, qualifica gia' tutto quel che segue.
+  const v = corpo('vistaFlussoBluetti');
+  assert.doesNotMatch(v, /fasciaVecchia\(\)/,
+    'la figura della Bluetti rimette la fascia che la pagina ha gia’ messo');
+  assert.match(corpo('vistaAdesso'), /fasciaVecchia\(\)/,
+    'e nemmeno la pagina la mette piu’: l’avviso e sparito del tutto');
+});
+
+test('i tre quadranti hanno la stessa tela, se no le righe sotto non si allineano', () => {
+  // Stanno in tre colonne della stessa larghezza: due viewBox di altezza
+  // diversa si rendono a due altezze diverse, e le ore sotto l'uno finiscono
+  // a un'altezza e quelle sotto l'altro a un'altra.
+  const tele = ['manometro', 'quadranteFlusso'].map(n => {
+    const m = corpo(n).match(/viewBox="0 0 (\d+) (\d+)"/);
+    assert.ok(m, `${n} non ha una tela`);
+    return `${m[1]}x${m[2]}`;
+  });
+  assert.equal(new Set(tele).size, 1,
+    `i quadranti hanno tele di altezza diversa: ${tele.join(', ')}`);
+});

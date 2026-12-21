@@ -56,3 +56,20 @@ test('la copia dell’unità nella pagina è identica a quella del server', () =
   assert.ok(m, 'la pagina non dichiara UNITA_SI_NO');
   assert.equal(m[1], UNITA_SI_NO);
 });
+
+test('una riga mai dichiarata non mostra «no»', () => {
+  // `pannelli_su_bluetti` nullo vuol dire «nessuno l'ha detto», e il menu lo
+  // mostrava come un «no» gia' scelto. Chi apre l'Impianto per cambiare
+  // tutt'altro e preme Salva trasforma quel finto no in un no vero -- e da
+  // quel momento la pagina chiama «dal Charger» un ramo sulla base di una
+  // decisione che nessuno ha preso. E' la direzione che afferma di sapere.
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const i = app.indexOf('<select data-chiave=');
+  assert.ok(i > -1, 'il menu a due stati non si trova piu’');
+  const menu = app.slice(i, app.indexOf('</select>', i));
+  assert.match(menu, /non dichiarato|non detto|—/,
+    'il menu non ha una voce per «nessuno l’ha ancora detto»');
+  // La voce vuota e' quella scelta quando il valore e' nullo.
+  assert.match(menu, /r\.valore == null[^}]*selected|selected[^}]*r\.valore == null/,
+    'con valore nullo il menu non si posa sulla voce «non dichiarato»');
+});

@@ -9,7 +9,7 @@ import { rifondi } from './rifondi.js';
 import { istantanea, scorri } from './scorri.js';
 import { comprimiNelTesto, raccogliInFondo, riassuntoAttesi, riassuntoCalcolo,
          riassuntoRegistro } from './note.js';
-import { frazioneFlusso, FONDO_SCALA_W } from './quadrante.js';
+import { frazioneFlusso } from './quadrante.js';
 
 const $ = (s, d = document) => d.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -141,7 +141,7 @@ const PT = (cx, cy, r, g) => [cx + r * Math.cos(g * Math.PI / 180), cy - r * Mat
 // Aveva ragione. Un quadrante e' la cosa piu' convincente che ci sia in una
 // pagina: la lancetta, il colore, l'arco. Se quel che mostra e' vecchio, deve
 // dirlo **li'**, dove si guarda -- non altrove, dove si legge dopo.
-function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', carica = null, verso = null, conto = false, eta = null, compatto = false }) {
+function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', carica = null, verso = null, eta = null, compatto = false }) {
   const CX = 118, CY = 112, R = 86;
   // La lunghezza dell'arco da 0 a 100: mezzo giro di raggio R. Serve al
   // tratteggio qui sotto, che e' il modo di far scorrere il livello invece di
@@ -449,7 +449,7 @@ function quadranteFlusso({ watt = null, eta = null } = {}) {
   const cifra = f == null ? '\u2014' : `${watt > 0 ? '+' : ''}${Math.round(watt)}`;
   const parola = f == null ? 'non si sa' : watt > 0 ? 'si riempie' : watt < 0 ? 'si spende' : 'ferma';
   return `<div class="quadrante">
-    <svg viewBox="0 0 236 196" style="width:100%;display:block">
+    <svg viewBox="0 0 236 182" style="width:100%;display:block">
       ${archi}${centro}${lancetta}
       <circle cx="${CX}" cy="${CY}" r="6" fill="var(--testo)"/>
       <text x="14" y="${CY + 16}" font-size="11" fill="var(--fioco)">carica</text>
@@ -1269,7 +1269,6 @@ function vistaFlussoBluetti() {
   const muove = [...f.entrata.rami, ...f.uscita.rami].some(r => r.attivo);
   return `<div class="titolo">Dentro e fuori dalla Bluetti</div>
     <div class="scheda">
-      ${vecchia ? fasciaVecchia() : ''}
       <svg viewBox="0 0 236 114" style="width:100%;max-width:340px;height:auto;display:block;margin:0 auto"
         aria-label="${muove ? 'la Bluetti sta scambiando corrente' : 'niente entra e niente esce'}">
         ${colonna('entrata', f.entrata.rami, 'entra')}
@@ -1869,8 +1868,14 @@ async function vistaImpianto() {
       </div>
       <div style="width:132px;flex:none">
         ${r.unita === UNITA_SI_NO
+          // **Tre voci, non due.** Una riga che nessuno ha ancora dichiarato
+          // non e' un «no»: mostrandola cosi', chi apre l'Impianto per
+          // cambiare tutt'altro e preme Salva trasforma un finto no in un no
+          // vero -- e da li' la pagina comincia a chiamare «dal Charger» un
+          // ramo sulla base di una decisione che nessuno ha preso.
           ? `<select data-chiave="${esc(r.chiave)}">
-               <option value="0"${Number(r.valore) ? '' : ' selected'}>no</option>
+               <option value=""${r.valore == null ? ' selected' : ''}>non dichiarato</option>
+               <option value="0"${r.valore != null && !Number(r.valore) ? ' selected' : ''}>no</option>
                <option value="1"${Number(r.valore) ? ' selected' : ''}>sì</option>
              </select>`
           : `<input type="number" step="any" data-chiave="${esc(r.chiave)}" value="${r.valore ?? ''}" placeholder="—">`}

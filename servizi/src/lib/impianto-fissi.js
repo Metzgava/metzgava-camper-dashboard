@@ -5,9 +5,9 @@
 // invece e' solo testo e numeri: le prove la devono poter leggere senza un
 // Postgres acceso, e una prova che chiede un database per controllare una
 // riga di catalogo non la scrive nessuno.
-// I dati fissi del camper. Stanno in archivio e non nel codice per una ragione
-// precisa: sono suoi, cambiano quando cambia un pezzo, e una proiezione fatta
-// su un numero sbagliato e' peggio di nessuna proiezione.
+// Stanno in archivio e non nel codice per una ragione precisa: sono suoi,
+// cambiano quando cambia un pezzo, e una proiezione fatta su un numero
+// sbagliato e' peggio di nessuna proiezione.
 //
 // «misurato = false» vuol dire che il valore viene da un catalogo. Ogni conto
 // che lo usa lo dichiara, e quando una ricarica vera permette di misurarlo, il
