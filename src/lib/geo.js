@@ -9,11 +9,23 @@ const NOMINATIM = process.env.NOMINATIM_URL || 'https://nominatim.openstreetmap.
 const UA = 'camper-dashboard/1.0 (uso personale; contatto: admin@camper-dashboard.local)';
 let lastNominatim = 0;
 
+// **Photon conosce quattro lingue e l'italiano non e' fra quelle.** Se gli si
+// chiede `lang=it` non risponde con dei posti: risponde
+// «Language is not supported. Supported are: default, de, en, fr», e la
+// ricerca cade tutta sulla riserva. L'app gli ha sempre chiesto l'italiano,
+// quindi il geocoder principale non ha mai funzionato - e non si vedeva,
+// perche' la riserva copriva i paesi dove si va di solito.
+// `default` rende il nome locale, quello che sta sui cartelli.
+const PHOTON_LINGUE = ['default', 'de', 'en', 'fr'];
+function linguaPerPhoton(lang) {
+  return PHOTON_LINGUE.includes(lang) ? lang : 'default';
+}
+
 // Ricerca luoghi (autocomplete): Photon, con Nominatim come riserva
 export async function geocode(query, lang = 'it') {
   let photonErr;
   try {
-    const url = `${PHOTON}/api/?q=${encodeURIComponent(query)}&limit=6&lang=${lang}&lat=45.9&lon=12.3`;
+    const url = `${PHOTON}/api/?q=${encodeURIComponent(query)}&limit=6&lang=${linguaPerPhoton(lang)}&lat=45.9&lon=12.3`;
     const data = await fetchJson(url, { headers: { 'User-Agent': UA } }, 10000);
     const res = (data.features || []).map(f => {
       const p = f.properties;
@@ -27,7 +39,7 @@ export async function geocode(query, lang = 'it') {
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
   lastNominatim = Date.now();
   try {
-    const url = `${NOMINATIM}/search?q=${encodeURIComponent(query)}&format=jsonv2&limit=5&accept-language=${lang}&countrycodes=it,fr,at,si,hr,ch,de,es`;
+    const url = `${NOMINATIM}/search?q=${encodeURIComponent(query)}&format=jsonv2&limit=5&accept-language=${lang}&countrycodes=it,fr,at,si,hr,ch,de,es,gb,ie,nl,be,lu,dk,no,se,fi,pt,cz,sk,hu,pl,gr,ro,bg,ee,lv,lt,is`;
     const data = await fetchJson(url, { headers: { 'User-Agent': UA } }, 10000);
     return (Array.isArray(data) ? data : []).map(r => ({ name: r.display_name.split(',').slice(0, 3).join(','), lat: +r.lat, lon: +r.lon, type: r.type }));
   } catch (e) {
