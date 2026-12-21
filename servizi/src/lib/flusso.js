@@ -156,11 +156,28 @@ function aspetto(watt, totale, soglia = 0) {
 // numeri sono misurati**, arrivano dal loro cloud cosi' come sono. Nessun ramo
 // dedotto, nessun bollino di stima -- la figura non deve aggiungere incertezza
 // dove non ce n'e'.
-const BLUETTI = {
-  entrata: [
-    { id: 'fotovoltaico', nome: 'Fotovoltaico', icona: '\u2600\uFE0F', campo: 'fotovoltaico_w' },
+//
+// **Il ramo in continua prende il nome dal cablaggio.** Il Charger del motore
+// entra da quella porta, la stessa a cui si attaccherebbero dei pannelli: se
+// i pannelli li' non ci sono, quel che entra e' il Charger e si puo' dire con
+// un nome. Chi lo sa e' solo chi ha montato i cavi, e lo dichiara nei dati
+// fissi dell'Impianto (`pannelli_su_bluetti`).
+//
+// **Solo un «no» dichiarato fa dire «Charger».** Un dato che manca non e' un
+// no: chiamarlo Charger affermerebbe un cablaggio che nessuno ha dichiarato,
+// che e' lo stesso errore al contrario.
+export function ramiEntrataBluetti(pannelliSuBluetti) {
+  const soloCharger = pannelliSuBluetti === 0 || pannelliSuBluetti === false;
+  return [
+    soloCharger
+      ? { id: 'fotovoltaico', nome: 'Dal Charger', icona: '\u2699\uFE0F', campo: 'fotovoltaico_w' }
+      : { id: 'fotovoltaico', nome: 'Sole o Charger', icona: '\u2600\uFE0F', campo: 'fotovoltaico_w' },
     { id: 'rete', nome: 'Dalla rete', icona: '\u{1F50C}', campo: 'rete_w' },
-  ],
+  ];
+}
+
+const BLUETTI = {
+  entrata: ramiEntrataBluetti(null),
   uscita: [
     { id: 'ac', nome: '220 V', icona: '\u{1F50C}', campo: 'uscita_ac_w' },
     { id: 'dc', nome: '12 V', icona: '\u{1F50B}', campo: 'uscita_dc_w' },
@@ -333,7 +350,8 @@ function latoBluetti(elenco, b, totale, fonteTotale, conFonte) {
  * sopra, o la pagina torna a fare conti fra due istanti diversi.
  */
 export function ramiDellaBluetti(b, fonte = null,
-                                 { nelleEctiveW = null, minutiEctive = null } = {}) {
+                                 { nelleEctiveW = null, minutiEctive = null,
+                                   pannelliSuBluetti = null } = {}) {
   const carica = fonte ? numero(fonte.carica) : numero(b?.carica);
   const entra = numero(fonte?.entra_w);
   const esce = numero(fonte?.esce_w);
@@ -346,7 +364,7 @@ export function ramiDellaBluetti(b, fonte = null,
   // scomposizione: cosi' il conto per destinazione parte esattamente dai
   // numeri che la figura mostra, e non da una seconda strada che potrebbe
   // dire altro. E' la stessa ragione per cui la carica viene da `fonte`.
-  const entrata = latoBluetti(BLUETTI.entrata, b, entra, fonte?.fonte_entra, !!fonte);
+  const entrata = latoBluetti(ramiEntrataBluetti(pannelliSuBluetti), b, entra, fonte?.fonte_entra, !!fonte);
   const allaPresa = latoBluetti(BLUETTI.uscita, b, esce, fonte?.fonte_esce, !!fonte);
   const perDestinazione = latoPerDestinazione(allaPresa, entrata, nelleEctiveW, minutiEctive);
   return {

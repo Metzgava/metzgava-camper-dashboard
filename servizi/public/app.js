@@ -680,8 +680,12 @@ function barraCarica() {
         <div class="perche">${esc(c.alla_piena?.perche || '')}</div></div>
       <div class="valore">${esc(c.alla_piena?.detto || '—')} ${bollo(c.alla_piena?.base || 'incompleto')}</div>
     </div>` : ''}
-    <div class="nota" style="margin-top:8px">Sulla Bluetti il Charger del motore entra dalla <b>stessa porta</b> dei pannelli:
-      «in continua» sono i due insieme e il numero non li distingue. Dirlo e' meglio che indovinare.</div>
+    <div class="nota" style="margin-top:8px">${dati.impianto?.pannelli_su_bluetti?.valore === 0
+      ? `Sulla Bluetti il Charger del motore entra dalla porta della continua, e <b>i pannelli li’ non arrivano</b>:
+         quel che entra in continua è il Charger, e qui si chiama col suo nome.`
+      : `Sulla Bluetti il Charger del motore entra dalla <b>stessa porta</b> dei pannelli:
+         «in continua» sono i due insieme e il numero non li distingue. Dirlo è meglio che indovinare.
+         Se alla Bluetti i pannelli non arrivano, dillo nei <b>dati fissi dell’Impianto</b> e qui comparirà il Charger.`}</div>
   </div>`;
 }
 

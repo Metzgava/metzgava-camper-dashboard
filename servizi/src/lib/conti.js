@@ -385,21 +385,28 @@ export async function tuttiIConti(bluetti) {
   // fare noi coi watt di catalogo, ed e' il motivo per cui si preferisce il suo
   // numero al nostro quando c'e'.
   //
-  // Un'avvertenza che la pagina deve ripetere: sulla Bluetti il Charger del
-  // motore entra dalla **stessa porta** dei pannelli. Il numero non distingue
-  // i due, e attribuirlo a occhio sarebbe peggio che dire che non si sa.
+  // **Che cosa entra in continua lo dice il cablaggio.** Il Charger del
+  // motore entra da quella porta, la stessa a cui si attaccherebbero dei
+  // pannelli. Se i pannelli li' non ci sono -- e chi ha montato i cavi lo
+  // dichiara in `pannelli_su_bluetti` -- quel che entra e' il Charger e si
+  // scrive col suo nome. Altrimenti i due si sommano e il numero non li
+  // distingue: e **quello** si dice, invece di attribuirlo a occhio.
   const rete = b?.rete_w ?? null;
   const continua = b?.fotovoltaico_w ?? null;
+  // Solo un «no» dichiarato fa dire «Charger»: un dato che manca non e' un no.
+  const soloCharger = val(m, 'pannelli_su_bluetti') === 0;
+  const nomeContinua = soloCharger ? 'dal Charger' : 'in continua';
   const entra = rete == null && continua == null ? null : (rete || 0) + (continua || 0);
 
   out.ingresso = entra == null
     ? manca('W', ['letture della Bluetti'], 'Serve il collegamento al cloud.')
     : conto(entra, 'W', {
         base: 'misurato',
-        perche: `${Math.round(rete || 0)} W dalla 220, ${Math.round(continua || 0)} W in continua`,
+        perche: `${Math.round(rete || 0)} W dalla 220, ${Math.round(continua || 0)} W ${nomeContinua}`
+          + (soloCharger ? '' : ' (sole o Charger: la Bluetti non li distingue)'),
         detto: entra === 0 ? 'non sta caricando'
           : [rete ? `${Math.round(rete)} W dalla 220` : null,
-             continua ? `${Math.round(continua)} W in continua` : null].filter(Boolean).join(' + '),
+             continua ? `${Math.round(continua)} W ${nomeContinua}` : null].filter(Boolean).join(' + '),
       });
   // I due pezzi viaggiano insieme al totale: servono a disegnare la barra, e
   // un conto che porta con se' i suoi addendi si verifica a occhio.

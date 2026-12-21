@@ -254,6 +254,8 @@ router.get('/stato', wrap(async (req, res) => {
       {
         nelleEctiveW: conti.fonti_ective?.rete_w ?? null,
         minutiEctive: etaEctiveMinuti(ultimi),
+        // Il cablaggio lo dichiara chi ha montato i cavi, nei dati fissi.
+        pannelliSuBluetti: mappa.pannelli_su_bluetti?.valore ?? null,
       },
     ),
     istantanee: ultimi,
