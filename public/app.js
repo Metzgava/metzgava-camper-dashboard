@@ -161,6 +161,27 @@ async function api(path, opts = {}) {
 const toast = (msg, err = false) => { const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), err ? 4500 : 2500); };
 const safe = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message, true); } };
 
+// Un tasto che lancia un lavoro lungo si spegne, per non farsi premere due
+// volte. **Il punto e' che si riaccenda anche quando il lavoro fallisce.**
+//
+// Spegnere e' facile e sta nel ramo felice; riaccendere, scritto dopo la
+// chiamata, non succede mai se la chiamata lancia. Il risultato e' un tasto
+// morto: il messaggio d'errore arriva - `safe` lo mostra - ma l'unico modo
+// di riprovare e' ricaricare la pagina. Il `finally` e' la differenza fra
+// «riprova» e «ricomincia da capo».
+//
+// L'errore continua a salire: fermarlo qui vorrebbe dire riaccendere un
+// tasto senza dire perche' non ha funzionato, che e' la direzione
+// rassicurante dell'errore.
+async function mentreLavora(bottone, fn) {
+  if (bottone) bottone.disabled = true;
+  try {
+    return await fn();
+  } finally {
+    if (bottone) bottone.disabled = false;
+  }
+}
+
 function modal(html, onMount) {
   const bg = document.createElement('div'); bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal">${html}</div>`;
@@ -2190,8 +2211,8 @@ function ganciPianifica(id, d) {
   // Il tasto che decide: in mappa fa il totale, fuori resta un'alternativa
   $$('[data-in-mappa]').forEach(b => b.onclick = safe(async () => {
     const [pid, dentro] = b.dataset.inMappa.split(':');
-    b.disabled = true;
-    const r = await api(`/percorsi/${pid}/in-mappa`, { method: 'PUT', body: { dentro: dentro === '1' } });
+    const r = await mentreLavora(b, () =>
+      api(`/percorsi/${pid}/in-mappa`, { method: 'PUT', body: { dentro: dentro === '1' } }));
     toast(r.dentro
       ? `In mappa: ${r.tappe} tapp${r.tappe === 1 ? 'a' : 'e'}, e i suoi chilometri entrano nel totale`
       : 'Tolta dalla mappa: resta fra le strade possibili, fuori dai conti');
@@ -2229,8 +2250,8 @@ function ganciPianifica(id, d) {
 
   $$('[data-ipotesi-mappa]').forEach(b => b.onclick = safe(async () => {
     const [iid, dentro] = b.dataset.ipotesiMappa.split(':');
-    b.disabled = true;
-    const r = await api(`/ipotesi/${iid}/in-mappa`, { method: 'PUT', body: { dentro: dentro === '1' } });
+    const r = await mentreLavora(b, () =>
+      api(`/ipotesi/${iid}/in-mappa`, { method: 'PUT', body: { dentro: dentro === '1' } }));
     toast(r.dentro
       ? `In mappa: ${r.tappe} tapp${r.tappe === 1 ? 'a' : 'e'}${r.soste ? ` e ${r.soste} sost${r.soste === 1 ? 'a' : 'e'}` : ''}, coi loro giorni. Ora fa il totale del viaggio.`
         + (r.senza_posto ? ` ${r.senza_posto} post${r.senza_posto === 1 ? 'o' : 'i'} ${r.senza_posto === 1 ? 'non ha' : 'non hanno'} coordinate: ${r.senza_posto === 1 ? 'resta' : 'restano'} fuori dalla mappa.` : '')
