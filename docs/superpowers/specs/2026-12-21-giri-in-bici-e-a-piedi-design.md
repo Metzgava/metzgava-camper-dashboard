@@ -149,13 +149,35 @@ va bene così: è quello che la scelta A significa.
 10. **`da_confermare` è già deciso dal codice**: `inMappa` lo scrive
     `true` in chiaro (`pianifica.js:354`). Un giro importato segue.
 
-## Rischio aperto, da chiudere nel piano
+## Il rischio komoot: provato il 21/12/2026, chiuso
 
-**Komoot serve i tour pianificati e quelli altrui?** `listTours` vede solo
-i `tour_recorded` di chi è connesso. Se l'API non dà un tour per id o non
-espone i tour pubblici altrui, l'obiettivo 4 si riduce a «i tuoi giri
-registrati» più il file GPX — e il GPX diventa la strada principale.
-**Va provato contro komoot prima di scrivere il piano.**
+Provato contro l'API vera, senza credenziali.
+
+| chiamata | esito |
+|---|---|
+| `GET /v007/tours/<id>` **senza autenticazione** | **200.** Nome, tipo, `distance`, `duration`, `elevation_up`, `start_point` |
+| `GET /v007/tours/<id>/coordinates` senza autenticazione | **200.** La linea intera: `lat`, `lng`, **`alt`**, `t`. Provata su un tour: 1551 punti, **tutti con quota** |
+| tour **pianificati** (`tour_planned`) | **si leggono**, non solo i registrati |
+| `GET /v007/tours/<id>.gpx` senza autenticazione | **403.** Il GPX vuole le credenziali: non si usa |
+| tour privato | **403**, distinguibile da **404** di uno che non c'è |
+| link `smarttour/...` e `guide/...` | **404 / 403: non importabili.** Né la forma `e1061582968` né quella numerica rispondono su `/v007/tours/` |
+
+**Conseguenze sul disegno:**
+
+1. **Importare un link komoot non ha bisogno di nessuna credenziale.** La
+   decisione 9 resta vera ma diventa marginale: le integrazioni servono
+   agli allenamenti, non all'importazione.
+2. **La strada è `/coordinates`, non il GPX.** Due chiamate: una per i
+   numeri, una per la linea.
+3. **Le quote arrivano con la traccia**, quindi il dislivello si può
+   ricalcolare col metodo del viaggio (ricampiona, liscia, somma solo gli
+   scalini veri) invece di fidarsi di `elevation_up`. Da fare: komoot
+   dichiara dislivelli più alti dei misurati.
+4. **Importabile è solo un indirizzo `komoot.com/tour/<numero>`.** I link
+   `smarttour` e `guide` che stanno nel diario del viaggio restano da
+   leggere: vanno presentati come tali, e la cassetta deve **dirlo**
+   quando ne riceve uno, invece di fallire in silenzio.
+5. Il file **GPX resta la seconda strada**, per tutto ciò che komoot non dà.
 
 ## Quello che resta al costruttore
 
