@@ -252,6 +252,11 @@ const contiDelleTappe = (tappe) => {
     km: +km.toFixed(1),
     minutes: minuti(guidate),
     legs: tappe.length,
+    // Le sole tappe guidate. `km` qui sopra conta solo il camper, e il numero
+    // che gli sta accanto nella scheda deve contare le stesse cose: «449 km in
+    // camper, 3 tappe» con due tappe in camper e un giro in bici e' il numero
+    // grande smentito da quello piccolo.
+    legs_guidate: guidate.length,
     minuti_strada: guidate.reduce((a, l) => a + (minutiInStrada(l) ?? l.duration_min ?? 0), 0),
     tappe_con_soste: tappe.filter(l => String(l.external_id || '').includes('+') && (minutiInStrada(l) ?? 0) <= (l.duration_min || 0)).length,
     // I chilometri di autostrada escono dal camper e dagli altri mezzi: un

@@ -70,13 +70,21 @@ export function liscia(v, finestra = 5) {
 // pezzi che ci sono direbbe un numero piu' basso del vero, e chi legge non
 // scoprirebbe mai che era monco.
 //
+// **La soglia e' un metro, non tre, ed e' stata tarata su una traccia vera.**
+// Con tre metri, Berneray-Harris - settantatre chilometri di strada che rotola
+// in continuazione - dava 195 m contro i 553 che komoot dichiara: cinque metri
+// per chilometro su Harris, che non sta in piedi. Un metro, con la lisciatura su
+// cinque punti, lascia a zero il rumore di un metro su e uno giu' e tiene la
+// salita vera.
+//
 // **Quel che costa:** la lisciatura lavora su cinquecento metri, quindi su una
 // traccia corta - una passeggiata di un chilometro - i capi ci rimettono e il
-// dislivello esce un po' basso. E' il prezzo per non gonfiarlo di due o tre
-// volte, che e' quello che succede sommando tutte le differenze positive.
-export function misuraProfilo(punti) {
+// dislivello esce un po' basso.
+export function misuraProfilo(punti, dichiarata = null) {
   if (!punti.some(p => p.alt != null) || punti.some(p => p.alt == null)) {
-    return { salita_m: null, pendenza_max: null };
+    // Senza quote non si misura niente, e una salita dichiarata non si puo'
+    // nemmeno controllare: resta null, che vuol dire «non lo so».
+    return { salita_m: null, pendenza_max: null, salita_fonte: null };
   }
   const campioni = aPasso(punti, 100);
   const zs = liscia(campioni.map(p => p.alt));
@@ -85,7 +93,7 @@ export function misuraProfilo(punti) {
   for (let i = 1; i < zs.length; i++) {
     if (zs[i] == null || zs[i - 1] == null) continue;
     const d = zs[i] - zs[i - 1];
-    if (d > 3) salita += d;
+    if (d > 1) salita += d;
   }
 
   let ripida = 0;
@@ -96,11 +104,27 @@ export function misuraProfilo(punti) {
     if (d > 50) ripida = Math.max(ripida, (zs[i] - zs[i - 3]) / d * 100);
   }
 
+  // Arrotondato a cinque metri: e' la precisione che la misura ha davvero, e
+  // scrivere 487 al posto di 485 fingerebbe di saperne di piu'.
+  const misurata = Math.round(salita / 5) * 5;
+
+  // **Quando la fonte dichiara una salita, la sua vince.** Komoot la calcola
+  // sui suoi dati interi; rimisurarla sulle quote che ci serve da' una stima
+  // peggiore della stessa cosa. Una dichiarazione senza senso - negativa, non
+  // un numero, o dieci volte la misura - non si beve solo perche' e' arrivata
+  // scritta: li' si torna a misurare.
+  // `Number(null)` fa **zero**, e zero e' finito: senza questo controllo una
+  // traccia senza dichiarazione passerebbe per una che dichiara zero metri, e
+  // un giro con cinquecento metri di salita direbbe «in piano».
+  const d = dichiarata == null || dichiarata === '' ? NaN : Number(dichiarata);
+  const credibile = Number.isFinite(d) && d >= 0 && (misurata === 0 || d <= misurata * 10);
+
   return {
-    // Arrotondato a cinque metri: e' la precisione che la misura ha davvero, e
-    // scrivere 487 al posto di 485 fingerebbe di saperne di piu'.
-    salita_m: Math.round(salita / 5) * 5,
+    salita_m: credibile ? Math.round(d) : misurata,
     pendenza_max: Math.round(ripida * 10) / 10,
+    // Chi legge deve poter sapere se quel numero l'abbiamo misurato noi o se
+    // ce l'ha detto qualcun altro: sono due cose diverse e si dicono diverse.
+    salita_fonte: credibile ? 'dichiarata' : 'misurata',
   };
 }
 
@@ -108,7 +132,8 @@ export function misuraProfilo(punti) {
 //
 // Non passa da `percorsiConTappe` ne' da `tappeDaPercorso`: un giro importato
 // non ha varianti, e il tasto che le rifarebbe calcola in automobile.
-export function tappaDaTraccia(punti, { mezzo, nome, giorno = null, date = null, durata_s = null } = {}) {
+export function tappaDaTraccia(punti, { mezzo, nome, giorno = null, date = null, durata_s = null,
+  salita_dichiarata_m = null } = {}) {
   if (!A_MUSCOLI.has(String(mezzo || ''))) {
     throw new Error('Un giro importato va in bici o a piedi: «' + (mezzo || 'niente') + '» non va a muscoli');
   }
@@ -140,7 +165,7 @@ export function tappaDaTraccia(punti, { mezzo, nome, giorno = null, date = null,
     // nostro presentato come un numero del giro.
     duration_min: durata_s == null ? null : Math.round(durata_s / 60),
     geometry: p.map(x => [x.lat, x.lon]),
-    ...misuraProfilo(p),
+    ...misuraProfilo(p, salita_dichiarata_m),
     giorno, date,
     // Come ogni tappa che l'app mette in mappa da sola: una proposta, non un
     // fatto, finche' non la conferma qualcuno.

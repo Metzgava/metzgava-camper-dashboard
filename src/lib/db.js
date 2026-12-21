@@ -655,6 +655,11 @@ export async function migrate() {
   -- «non lo so» con «piatto», dentro al database, dove non si vede piu'.
   ALTER TABLE legs ADD COLUMN IF NOT EXISTS salita_m INT;
   ALTER TABLE legs ADD COLUMN IF NOT EXISTS pendenza_max NUMERIC(4,1);
+-- Da dove viene quel dislivello: «dichiarata» se l'ha detto la fonte (komoot
+-- lo calcola sui suoi dati interi), «misurata» se l'abbiamo contato noi sulla
+-- traccia. Sono due cose diverse e vanno dette diverse: senza questa colonna
+-- la pagina direbbe «misurato» anche di un numero che non abbiamo misurato.
+ALTER TABLE legs ADD COLUMN IF NOT EXISTS salita_fonte TEXT;
   CREATE UNIQUE INDEX IF NOT EXISTS idx_legs_external ON legs(trip_id, external_id) WHERE external_id IS NOT NULL;
 
   -- vero quando la disciplina e' stata scelta a mano: ne' il prossimo invio dal

@@ -264,3 +264,72 @@ test('la pagina ha il tasto per caricare un giro', () => {
   assert.match(app, /if \(!mezzo\) \{ esito\.textContent = 'Lasciato stare/,
     'chiudendo senza rispondere il giro entra lo stesso, con un mezzo indovinato');
 });
+
+// ---- Da dove viene il dislivello ----
+//
+// Komoot il dislivello lo **dichiara**, e il suo numero e' la somma delle sue
+// quote: su Berneray→Harris fa 553 m, che e' esattamente quello che komoot
+// mostra. Rimisurarlo da noi, sulle stesse quote gia' lavorate da loro, da' una
+// stima peggiore della stessa cosa: 387 m, cioe' 5,3 m per chilometro su una
+// strada di Harris, che non sta in piedi.
+//
+// Quindi: **quando la fonte dichiara una salita, si riporta la sua**, e si dice
+// che e' sua. Il nostro numero serve per un GPX che non dichiara niente, e si
+// dice che e' nostro. Mettere il nostro come verita' e quello di komoot fra
+// parentesi come se fosse il dubbio era il contrario di questo.
+test('se la fonte dichiara la salita, si riporta la sua', () => {
+  const punti = puntiGpx(readFileSync(new URL('fixtures/giro.gpx', import.meta.url), 'utf8'));
+  const t = tappaDaTraccia(punti, { mezzo: 'bici', nome: 'Giro', salita_dichiarata_m: 553 });
+  assert.equal(t.salita_m, 553);
+  assert.equal(t.salita_fonte, 'dichiarata');
+});
+
+test('senza una salita dichiarata si misura, e si dice che e nostra', () => {
+  const punti = puntiGpx(readFileSync(new URL('fixtures/giro.gpx', import.meta.url), 'utf8'));
+  const t = tappaDaTraccia(punti, { mezzo: 'bici', nome: 'Giro' });
+  assert.ok(t.salita_m > 0);
+  assert.equal(t.salita_fonte, 'misurata');
+});
+
+test('senza quote e senza dichiarazione non c e nessuna fonte', () => {
+  const punti = puntiGpx(readFileSync(new URL('fixtures/senza-quote.gpx', import.meta.url), 'utf8'));
+  const t = tappaDaTraccia(punti, { mezzo: 'piedi', nome: 'Camminata' });
+  assert.equal(t.salita_m, null);
+  assert.equal(t.salita_fonte, null);
+});
+
+// Una salita dichiarata senza senso non si riporta per il solo fatto di essere
+// stata dichiarata: si torna a misurare.
+test('una salita dichiarata assurda non si beve', () => {
+  const punti = puntiGpx(readFileSync(new URL('fixtures/giro.gpx', import.meta.url), 'utf8'));
+  for (const assurda of [-10, 'tanta', NaN, 99999]) {
+    const t = tappaDaTraccia(punti, { mezzo: 'bici', nome: 'Giro', salita_dichiarata_m: assurda });
+    assert.equal(t.salita_fonte, 'misurata', String(assurda));
+  }
+});
+
+// Il filtro tarato: il rumore di un metro su e uno giu' resta zero, ma una
+// strada che rotola davvero non viene appiattita a un terzo.
+test('il filtro non appiattisce una strada che rotola', () => {
+  const vere = JSON.parse(readFileSync(new URL('fixtures/komoot-coordinate.json', import.meta.url), 'utf8'));
+  const punti = (vere.items || vere).map(x => ({ lat: x.lat, lon: x.lng, alt: x.alt }));
+  const t = tappaDaTraccia(punti, { mezzo: 'bici', nome: 'E4' });
+  // Komoot ne dichiara 553 sulla traccia intera; qui i punti sono uno su venti,
+  // quindi il numero e' piu' basso, ma deve restare dello stesso ordine e non
+  // crollare a un terzo come faceva con la soglia di tre metri.
+  assert.ok(t.salita_m >= 150, 'misurati solo ' + t.salita_m + ' m: il filtro mangia salita vera');
+});
+
+test('la provenienza arriva fino al database e alla pagina', () => {
+  const db = readFileSync(new URL('../src/lib/db.js', import.meta.url), 'utf8');
+  assert.match(db, /ADD COLUMN IF NOT EXISTS salita_fonte TEXT/, 'la colonna non esiste');
+  const rotta = readFileSync(new URL('../src/routes/pianifica.js', import.meta.url), 'utf8');
+  // Due inserimenti - komoot e GPX - e tutti e due devono scriverla, se no
+  // la pagina direbbe «misurato» di un numero che non abbiamo misurato.
+  assert.equal((rotta.match(/t\.salita_fonte/g) || []).length, 2,
+    'uno dei due inserimenti non scrive la provenienza');
+  assert.match(rotta, /salita_dichiarata_m: tour\.salita_dichiarata_m/,
+    'la salita dichiarata da komoot non arriva alla tappa');
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /DA_CHI\[l\.salita_fonte\]/, 'la pagina non dice da dove viene il dislivello');
+});

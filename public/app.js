@@ -378,6 +378,13 @@ const tragittoDisegnato = l => {
 // con quale compagnia si e' passata la notte in mare.
 const DURATA_MEZZO = { traghetto: 'di traversata', aereo: 'di volo', treno: 'di treno', bus: 'di bus', camper: 'di guida',
   bici: 'di pedalata', piedi: 'di cammino' };
+// Come si dice la durata di una tappa, accanto all'orologio. `DURATA_MEZZO`
+// la dice per esteso dove ha senso - «di pedalata», «di traversata» - e per
+// gli altri si ripiega sul nome del mezzo. **Il prefisso «in» va solo a chi
+// non ce l'ha gia' nel nome:** «In bici» prefissato diventava «in in bici», e
+// «A piedi» diventava «in a piedi».
+const duraDi = l => DURATA_MEZZO[mezzoDi(l)]
+  || (/^(in|a|su) /i.test(MEZZI[mezzoDi(l)][1]) ? '' : 'in ') + MEZZI[mezzoDi(l)][1].toLowerCase();
 const biglietto = l => !(+l.tariffa > 0) ? null
   : l.tariffa_currency && l.tariffa_currency !== 'EUR' ? `${num(l.tariffa, 2)} ${esc(l.tariffa_currency)}` : eur(l.tariffa);
 // Quando si e' partiti, quando si e' arrivati, e a che media: di una tappa
@@ -442,6 +449,21 @@ const finaleAMuscoli = (quale, totals) => {
     categorie: [],
     totale: null,
   };
+};
+
+// I due capi di una tappa come vanno scritti in una riga sola.
+//
+// Un giro importato prende il nome dal tour, e i suoi capi si chiamano «X
+// (partenza)» e «X (arrivo)»: scritti tutti e due di fila, con i nomi lunghi
+// di komoot, la riga diventa illeggibile e ripete la stessa cosa. Quando i due
+// capi sono lo stesso posto con due etichette, il nome si dice una volta.
+const capiTratta = l => {
+  const da = String(l.from_name || '').split(',')[0].trim();
+  const a = String(l.to_name || '').split(',')[0].trim();
+  const nudo = t => t.replace(/\s*\((?:partenza|arrivo)\)\s*$/i, '').trim();
+  if (da === a) return da;
+  if (nudo(da) && nudo(da) === nudo(a)) return nudo(da);
+  return `${da} → ${a}`;
 };
 
 const titoloTratta = l => {
@@ -1868,8 +1890,13 @@ async function viewPianifica(id) {
 // Un dislivello mai misurato si dice «non misurato», non «0 m»: uno zero
 // misurato esiste davvero - Howmore ha dieci metri - e scriverlo al posto di
 // un buco sarebbe dire di sapere una cosa che non si sa.
+// Il dislivello si dice con la sua provenienza: komoot lo calcola sui suoi dati
+// interi, noi lo contiamo sulla traccia, e sono due cose diverse. Chi legge
+// «553 m» deve poter sapere chi li ha contati.
+const DA_CHI = { dichiarata: ' dichiarati', misurata: ' misurati' };
 const salitaERipido = l => {
-  const s = l.salita_m == null ? '<i>dislivello non misurato</i>' : `\u26f0\ufe0f ${num(l.salita_m, 0)} m`;
+  const s = l.salita_m == null ? '<i>dislivello non misurato</i>'
+    : `\u26f0\ufe0f ${num(l.salita_m, 0)} m${DA_CHI[l.salita_fonte] || ''}`;
   const p = l.pendenza_max == null ? '' : ` \u00b7 max ${num(l.pendenza_max, 1)}%`;
   return `<br>${s}${p}`;
 };
@@ -3764,8 +3791,10 @@ async function viewTrip(id) {
       <div class="n">${i + 1}</div>
       <button class="freccia" data-giu="${l.id}" title="Sposta dopo" ${i === legs.length - 1 ? 'disabled' : ''}>\u25bc</button>
     </div><div class="grow">
-      <div class="row between"><div>${inCamper(l) ? '' : `<span title="${esc(MEZZI[mezzoDi(l)][1])}">${MEZZI[mezzoDi(l)][0]}</span> `}<b>${esc(l.from_name.split(',')[0])}</b> → <b>${esc(l.to_name.split(',')[0])}</b></div><div class="nowrap"><b>${num(l.distance_km)} km</b> <span class="muted small">\u00b7 ${dur(l.duration_min * 60)} ${!inCamper(l) ? 'in ' + MEZZI[mezzoDi(l)][1].toLowerCase().replace('in camper', 'camper') : conSoste(l) ? 'in strada' : 'di guida'}${!conSoste(l) && inStrada(l) > (l.duration_min || 0) + 5 ? ` \u00b7 ${dur(inStrada(l) * 60)} in strada` : ''}</span></div></div>
-      <div class="small muted">${l.compagnia || l.codice ? `<b>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}</b> · ` : ''}${fdate(l.date)}${l.start_time ? ' ' + l.start_time + '–' + l.end_time : ''}${l.source === 'carlock' ? ` <span class="badge ok" title="${l.tracciato_vero ? 'Chilometri, orari e strada veri dal tracker: la traccia registrata e\u2019 stata caricata.' : 'Chilometri e orari veri dal tracker. La strada sulla mappa e\u2019 ricostruita: CarLock non registra il percorso.'}">CarLock</span>` : ''}${stradaSospetta(l) ? ` <span class="badge warn" title="La riga sulla mappa e\u2019 lunga ${num(lungaQuanto(l.geometry), 0)} km, i chilometri veri sono ${num(l.distance_km, 0)}: la strada ricostruita non e\u2019 quella percorsa. Prova \u00ab\ud83e\udded Ridisegna\u00bb.">strada da ridisegnare</span>` : ''}${l.fuel_price ? ' · gasolio ' + l.fuel_price + ' €/l' : ''}${l.senza_gasolio ? ' · <span class="badge" title="La spesa del gasolio l\u2019hai tolta: si riaccende da Modifica">gasolio non calcolato</span>' : ''}${l.notes ? ' \u00b7 \ud83d\udcac ' + esc(l.notes) : ''}${l.pois ? ` · 🅿️ ${l.pois.stops?.length || 0} soste` : ' · <i>cerco aree sosta…</i>'}</div>
+      <div class="row between"><div>${inCamper(l) ? '' : `<span title="${esc(MEZZI[mezzoDi(l)][1])}">${MEZZI[mezzoDi(l)][0]}</span> `}<b>${esc(capiTratta(l))}</b></div><div class="nowrap"><b>${num(l.distance_km)} km</b> <span class="muted small">\u00b7 ${dur(l.duration_min * 60)} ${!inCamper(l) ? duraDi(l) : conSoste(l) ? 'in strada' : 'di guida'}${!conSoste(l) && inStrada(l) > (l.duration_min || 0) + 5 ? ` \u00b7 ${dur(inStrada(l) * 60)} in strada` : ''}</span></div></div>
+      <div class="small muted">${l.compagnia || l.codice ? `<b>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}</b> · ` : ''}${fdate(l.date)}${l.start_time ? ' ' + l.start_time + '–' + l.end_time : ''}${l.source === 'carlock' ? ` <span class="badge ok" title="${l.tracciato_vero ? 'Chilometri, orari e strada veri dal tracker: la traccia registrata e\u2019 stata caricata.' : 'Chilometri e orari veri dal tracker. La strada sulla mappa e\u2019 ricostruita: CarLock non registra il percorso.'}">CarLock</span>` : ''}${stradaSospetta(l) ? ` <span class="badge warn" title="La riga sulla mappa e\u2019 lunga ${num(lungaQuanto(l.geometry), 0)} km, i chilometri veri sono ${num(l.distance_km, 0)}: la strada ricostruita non e\u2019 quella percorsa. Prova \u00ab\ud83e\udded Ridisegna\u00bb.">strada da ridisegnare</span>` : ''}${l.fuel_price ? ' · gasolio ' + l.fuel_price + ' €/l' : ''}${l.senza_gasolio ? ' · <span class="badge" title="La spesa del gasolio l\u2019hai tolta: si riaccende da Modifica">gasolio non calcolato</span>' : ''}${l.notes ? ' \u00b7 \ud83d\udcac ' + esc(l.notes) : ''}${aMuscoli(l) ? (l.salita_m == null ? ' · <i>dislivello non misurato</i>'
+        : ` · \u26f0\ufe0f ${num(l.salita_m, 0)} m${DA_CHI[l.salita_fonte] || ''}${l.pendenza_max != null ? ` · max ${num(l.pendenza_max, 1)}%` : ''}`)
+        : l.pois ? ` · 🅿️ ${l.pois.stops?.length || 0} soste` : ' · <i>cerco aree sosta…</i>'}</div>
       ${daCarlock(l) ? (() => {
         const sulla = puntiSullaRiga(l), fuori = puntiFuoriDallaRiga(l);
         const vero = !!l.tracciato_vero;
@@ -3830,7 +3859,7 @@ async function viewTrip(id) {
         }</div>`;
       })() : ''}
       ${rigaCosti(l)}
-      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon })}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a><a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>${eCasa(l.to_name) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
+      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon })}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a><a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>${eCasa(l.to_name) || aMuscoli(l) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
   // Ogni materiale si presenta per quello che e': l'appunto si legge, il link
   // si apre, l'immagine si guarda, il file si scarica
   const pesoFile = n => !n ? '' : n > 1048576 ? `${num(n / 1048576, 1)} MB` : `${num(n / 1024, 0)} kB`;
@@ -3872,7 +3901,7 @@ async function viewTrip(id) {
         return `<div class="tile"><div class="label">Giorni</div><div class="value">${g}</div>
           <div class="sub" title="Tutte le spese del viaggio divise per i giorni che e\u2019 durato">${eur(totals.total / g)} al giorno${trip.status === 'open' && !trip.end_date ? '<br><span class="muted">finora</span>' : ''}</div></div>`;
       })()}
-      <div class="tile"><div class="label">Distanza in camper</div><div class="value">${num(totals.km)} km</div><div class="sub">${totals.legs} tappe \u00b7 ${totals.km && totals.minutes ? num(totals.km / (totals.minutes / 60), 0) + ' km/h di media' : ''}</div></div>
+      <div class="tile"><div class="label">Distanza in camper</div><div class="value">${num(totals.km)} km</div><div class="sub">${totals.legs_guidate ?? totals.legs} tappe \u00b7 ${totals.km && totals.minutes ? num(totals.km / (totals.minutes / 60), 0) + ' km/h di media' : ''}</div></div>
       <div class="tile"><div class="label">Ore di guida</div><div class="value">${dur(totals.minutes * 60)}</div><div class="sub">${totals.minuti_strada > totals.minutes + 5 ? `${dur(totals.minuti_strada * 60)} in strada, soste comprese` : ''}${totals.tappe_con_soste ? `${totals.minuti_strada > totals.minutes + 5 ? '<br>' : ''}su ${totals.tappe_con_soste} tapp${totals.tappe_con_soste === 1 ? 'a' : 'e'} comprende le soste` : ''}</div></div>
       <div class="tile"><div class="label">Gasolio</div><div class="value">${num(totals.liters)} l</div><div class="sub">${eur(totals.by_category.find(c => c.category === 'gasolio')?.total || 0)}</div></div>
       ${totals.altri_mezzi ? `<div class="tile"><div class="label">Altri mezzi</div><div class="value">${num(totals.altri_mezzi.km)} km</div><div class="sub">${Object.entries(totals.altri_mezzi.per_mezzo).map(([k, v]) => `${MEZZI[k] ? MEZZI[k][0] : ''} ${num(v.km)} km`).join(' · ')}</div></div>` : ''}

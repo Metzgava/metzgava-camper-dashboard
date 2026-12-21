@@ -611,14 +611,16 @@ async function giroDaKomoot(tripId, id) {
     return { errore: `Di quel tour komoot non capisco se e\u2019 in bici o a piedi (${tour.sport || 'sport non detto'}): mettilo tu` };
   }
   const punti = await tracciaPubblica(id);
-  const t = tappaDaTraccia(punti, { mezzo, nome: tour.nome, durata_s: tour.durata_s });
+  const t = tappaDaTraccia(punti, { mezzo, nome: tour.nome, durata_s: tour.durata_s,
+    salita_dichiarata_m: tour.salita_dichiarata_m });
   if (!t) return { errore: 'Quel tour komoot non ha una traccia da mettere in mappa' };
   const base = +(await q('SELECT coalesce(max(position),-1)+1 AS p FROM legs WHERE trip_id=$1', [tripId])).rows[0].p;
   const riga = (await q(`INSERT INTO legs (trip_id, position, mezzo, from_name, from_lat, from_lon,
-      to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, da_confermare)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true) RETURNING *`,
+      to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, salita_fonte, da_confermare)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true) RETURNING *`,
     [tripId, base, t.mezzo, t.from_name, t.from_lat, t.from_lon, t.to_name, t.to_lat, t.to_lon,
-      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max])).rows[0];
+      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max,
+      t.salita_fonte])).rows[0];
   return { riga, tour, misura: t };
 }
 
@@ -661,10 +663,11 @@ router.post('/trips/:id/giro-gpx', gpxInMemoria.single('gpx'), wrap(async (req, 
   const t = tappaDaTraccia(punti, { mezzo, nome });
   const base = +(await q('SELECT coalesce(max(position),-1)+1 AS p FROM legs WHERE trip_id=$1', [tripId])).rows[0].p;
   const riga = (await q(`INSERT INTO legs (trip_id, position, mezzo, from_name, from_lat, from_lon,
-      to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, da_confermare)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,true) RETURNING *`,
+      to_name, to_lat, to_lon, distance_km, duration_min, geometry, salita_m, pendenza_max, salita_fonte, da_confermare)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,true) RETURNING *`,
     [tripId, base, t.mezzo, t.from_name, t.from_lat, t.from_lon, t.to_name, t.to_lat, t.to_lon,
-      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max])).rows[0];
+      t.distance_km, t.duration_min, JSON.stringify(t.geometry), t.salita_m, t.pendenza_max,
+      t.salita_fonte])).rows[0];
   const salita = t.salita_m == null ? 'dislivello non misurato' : `\u26f0\ufe0f ${t.salita_m} m`;
   res.json({ cosa: 'tappa', riga, detto: `In mappa: ${t.from_name} \u2014 ${t.distance_km} km \u00b7 ${salita}` });
 }));
@@ -748,11 +751,12 @@ router.post('/trips/:id/cassetta', wrap(async (req, res) => {
     catch (e) { return res.status(400).json({ error: e.message }); }
     if (fatto.errore) return res.status(400).json({ error: fatto.errore });
     const { riga, tour, misura } = fatto;
-    // Il dislivello che diciamo e' quello **misurato** sulla traccia, non quello
-    // che komoot dichiara: komoot dichiara piu' del misurato, e i due numeri
-    // vanno detti per quel che sono.
+    // Il dislivello si dice con la sua provenienza. Komoot lo calcola sui suoi
+    // dati interi, e la sua somma e' quella giusta: rimisurarla sulle quote che
+    // ci serve dava un numero piu' basso di tre volte, che su Harris non sta in
+    // piedi. Il nostro numero resta per i file che non dichiarano niente.
     const salita = misura.salita_m == null ? 'dislivello non misurato'
-      : `\u26f0\ufe0f ${misura.salita_m} m${tour.salita_dichiarata_m != null && Math.abs(tour.salita_dichiarata_m - misura.salita_m) > 20 ? ` (komoot ne dichiara ${tour.salita_dichiarata_m})` : ''}`;
+      : `\u26f0\ufe0f ${misura.salita_m} m${misura.salita_fonte === 'dichiarata' ? ' (komoot)' : ' misurati'}`;
     return res.json({ cosa: 'tappa', riga,
       detto: `In mappa: ${tour.nome} \u2014 ${misura.distance_km} km \u00b7 ${salita}` });
   }

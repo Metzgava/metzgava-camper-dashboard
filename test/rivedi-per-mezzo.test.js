@@ -157,3 +157,52 @@ test('un dislivello incompleto lo dice', () => {
   assert.match(JSON.stringify(finaleAMuscoli('bici', totals)), /non misurat/,
     'la scheda somma un dislivello parziale senza dire che e parziale');
 });
+
+// La riga di una tappa dice quanto e' durata. Il prefisso «in» veniva messo a
+// tutti i mezzi tranne il camper, ma «In bici» e «A piedi» ce l'hanno gia' nel
+// nome: uscivano «in in bici» e «in a piedi».
+test('la durata di un giro si dice senza raddoppiare la preposizione', () => {
+  const src = sorgente('public/app.js');
+  const { duraDi } = esegui(src, ['duraDi'], {
+    DURATA_MEZZO: { traghetto: 'di traversata', camper: 'di guida', bici: 'di pedalata', piedi: 'di cammino' },
+    MEZZI: { bici: ['x', 'In bici'], piedi: ['x', 'A piedi'], traghetto: ['x', 'Traghetto'], nave: ['x', 'Nave'] },
+    mezzoDi: l => l.mezzo,
+  });
+  assert.equal(duraDi({ mezzo: 'bici' }), 'di pedalata');
+  assert.equal(duraDi({ mezzo: 'piedi' }), 'di cammino');
+  assert.equal(duraDi({ mezzo: 'traghetto' }), 'di traversata');
+  // Un mezzo senza una sua dicitura si ripiega sul nome, col prefisso solo se
+  // serve: mai «in in», mai «in a».
+  assert.equal(duraDi({ mezzo: 'nave' }), 'in nave');
+  for (const m of ['bici', 'piedi', 'traghetto', 'nave'])
+    assert.ok(!/\b(in in|in a)\b/.test(duraDi({ mezzo: m })), m + ': ' + duraDi({ mezzo: m }));
+});
+
+test('la riga di un giro mostra il dislivello e non cerca aree sosta', () => {
+  const src = sorgente('public/app.js');
+  const i = src.indexOf('cerco aree sosta');
+  const riga = src.slice(Math.max(0, i - 500), i + 100);
+  assert.ok(riga.includes('aMuscoli(l)'), 'la riga non distingue un giro da una tappa in camper');
+  assert.ok(riga.includes('salita_m'), 'il dislivello non si legge scorrendo l\u2019itinerario');
+  // Dove arriva una pedalata il camper c'e' gia': le aree sosta non c'entrano.
+  assert.match(src, /eCasa\(l\.to_name\) \|\| aMuscoli\(l\) \? ''/,
+    'un giro in bici offre ancora di cercare le aree sosta all\u2019arrivo');
+});
+
+// Un giro importato prende il nome dal tour, e i due capi si chiamano «X
+// (partenza)» e «X (arrivo)». Nella riga dell'itinerario quel nome finiva
+// scritto due volte di fila - con i nomi komoot, lunghi, la riga diventava
+// illeggibile - quando una volta sola dice la stessa cosa.
+test('un giro importato non scrive due volte il suo nome', () => {
+  const src = sorgente('public/app.js');
+  const { capiTratta } = esegui(src, ['capiTratta']);
+  const l = {
+    from_name: 'Hebridean Hopscotch \u2013 E4: Von Berneray nach Harris (partenza)',
+    to_name: 'Hebridean Hopscotch \u2013 E4: Von Berneray nach Harris (arrivo)',
+  };
+  assert.equal(capiTratta(l), 'Hebridean Hopscotch \u2013 E4: Von Berneray nach Harris');
+  // Due posti diversi restano due posti diversi, con la freccia in mezzo.
+  assert.equal(capiTratta({ from_name: 'Susegana, TV', to_name: 'Bologna, BO' }), 'Susegana \u2192 Bologna');
+  // Un anello ha gia' un nome solo su tutti e due i capi.
+  assert.equal(capiTratta({ from_name: 'Giro di Vatersay', to_name: 'Giro di Vatersay' }), 'Giro di Vatersay');
+});

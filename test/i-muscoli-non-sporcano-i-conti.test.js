@@ -1,4 +1,5 @@
 // L'anti-obiettivo di tutto questo lavoro: **un giro in bici che sporca i conti
+import { readFileSync } from 'node:fs';
 // del camper**. Non e' un guasto che si vede. Il totale resta plausibile - 4222
 // invece di 4182 chilometri - e semplicemente non e' piu' vero. Nessuno se ne
 // accorge, e fra due anni quel numero e' il ricordo del viaggio.
@@ -156,4 +157,29 @@ test('uno zero misurato non diventa «non lo so» nemmeno per mezzo', () => {
   const c = contiDelleTappe([tappa(41, 'bici', { salita_m: 0 })]);
   assert.equal(c.a_muscoli.per_mezzo.bici.salita_m, 0);
   assert.equal(c.a_muscoli.per_mezzo.bici.salita_ignota, 0);
+});
+
+// La scheda «Distanza in camper» mostra i km del camper e, sotto, il numero di
+// tappe. Se quel numero conta anche i giri in bici, dice «449 km · 3 tappe»
+// quando in camper le tappe sono due: il numero grande e' giusto e quello
+// piccolo lo smentisce.
+test('il conteggio sotto i km del camper conta solo le tappe in camper', () => {
+  const conti = contiDelleTappe([
+    { mezzo: 'camper', distance_km: 200, duration_min: 180 },
+    { mezzo: 'camper', distance_km: 249, duration_min: 192 },
+    { mezzo: 'bici', distance_km: 73, duration_min: 300 },
+    { mezzo: 'traghetto', distance_km: 50, duration_min: 60 },
+  ]);
+  assert.equal(conti.km, 449, 'i km del camper non devono muoversi');
+  assert.equal(conti.legs_guidate, 2, 'il conteggio accanto ai km del camper conta altro');
+  // `legs` resta il totale di tutte le tappe: lo legge chi mostra l'elenco.
+  assert.equal(conti.legs, 4);
+});
+
+test('la scheda dei km in camper usa il conteggio delle sole guidate', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const i = app.indexOf('Distanza in camper');
+  const scheda = app.slice(i, i + 300);
+  assert.ok(scheda.includes('totals.legs_guidate'),
+    'sotto i km del camper c\u2019e\u2019 ancora il conteggio di tutte le tappe');
 });
