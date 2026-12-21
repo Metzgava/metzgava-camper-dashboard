@@ -84,3 +84,30 @@ test('un’animazione senza dati lascia una riga che dice perché, non un buco',
       `${nome} sparisce in silenzio quando non ha dati`);
   }
 });
+
+test('le fonti che producono senza caricare non si scrivono sotto «In carica»', () => {
+  // Visto dal proprietario il 21/12/2026: i pannelli davano 14 W e la fascia
+  // li elencava come carica, mentre l'animazione -- che ha ragione -- non
+  // mostrava niente.
+  //
+  // `sole_w` e' quanto **producono** i pannelli; `valore` e' quanto **entra
+  // nel pacco**. Quando il pacco e' pieno, o si sta scaricando, quella
+  // corrente va ai consumi del camper: scriverla sotto «In carica» dice che
+  // le batterie si stanno riempiendo mentre si svuotano, ed e' l'errore nel
+  // verso che tranquillizza.
+  const fuori = fascia()({ fonti_ective: { valore: 0, detto: 'niente entra',
+    sole_w: 14, motore_w: 0, rete_w: null } }, null, {});
+  assert.doesNotMatch(fuori, /dal sole/i,
+    'i pannelli sono elencati come carica mentre nel pacco non entra niente');
+  assert.match(fuori, /non sta caricando|niente entra/i);
+});
+
+test('ma i watt che producono si dicono lo stesso, e si dice dove vanno', () => {
+  // Il numero e' vero: sparirlo del tutto lascerebbe chi guarda a chiedersi
+  // se i pannelli siano rotti. Va detto che non sta caricando **e** che quei
+  // watt stanno andando da un'altra parte.
+  const fuori = fascia()({ fonti_ective: { valore: 0, sole_w: 14, motore_w: 0, rete_w: null } },
+    null, {});
+  assert.match(fuori, /14/, 'i watt dei pannelli sono spariti del tutto');
+  assert.match(fuori, /consumi/i, 'non si dice dove stanno andando');
+});

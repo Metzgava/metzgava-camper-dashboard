@@ -525,16 +525,30 @@ function fasciaInCarica(conti, b, fonte, soloCharger = false) {
       ? muta('\u{1F50B}', 'Bluetti', 'senza letture non si sa che cosa le entri')
       : muta('\u{1F50B}', 'Bluetti', 'ne\u2019 dalla colonnina ne\u2019 in continua'));
 
-  const ective = [
+  // **Una fonte che produce non e' una batteria che carica.** `sole_w` e'
+  // quanto danno i pannelli; `valore` e' quanto entra davvero nel pacco.
+  // Quando il pacco e' pieno, o si sta scaricando, quella corrente va ai
+  // consumi del camper: elencarla qui sotto direbbe che le batterie si
+  // riempiono mentre si svuotano. Visto dal proprietario il 21/12/2026, coi
+  // pannelli a 14 W e l'animazione -- che aveva ragione -- ferma.
+  const entraNelPacco = fe.valore > 0;
+  const ective = !entraNelPacco ? '' : [
     fe.sole_w > 0 ? riga('\u2600\uFE0F', 'Ective \u00b7 dal sole', fe.sole_w, 'misurato dal SmartSolar') : '',
     fe.motore_w > 0 ? riga('\u2699\uFE0F', 'Ective \u00b7 dall\u2019Orion', fe.motore_w, 'misurato dall\u2019Orion XS') : '',
     // `null` non si scrive: non e' uno zero, e' una differenza che non si fa.
     fe.rete_w > 0 ? riga('\u{1F50C}', 'Ective \u00b7 dalla 220', fe.rete_w,
       'quel che entra meno sole e alternatore <span class="bollo stima">per differenza</span>') : '',
   ].filter(Boolean).join('');
+  // Il numero resta scritto anche quando non carica: farlo sparire
+  // lascerebbe a chiedersi se i pannelli siano rotti. Si dice che non sta
+  // caricando **e** dove stanno andando quei watt.
+  const produzione = [fe.sole_w, fe.motore_w].reduce((t, v) => t + (v > 0 ? v : 0), 0);
   const ectiveRighe = ective || (fe.valore == null
     ? muta('\u{1F50B}', 'Ective', 'le batterie parlano solo via Bluetooth: serve la scatoletta')
-    : muta('\u{1F50B}', 'Ective', 'niente entra nel pacco'));
+    : produzione > 0
+      ? muta('\u{1F50B}', 'Ective', `le fonti danno ${Math.round(produzione)} W, `
+          + 'ma nel pacco non entra niente: vanno ai consumi del camper')
+      : muta('\u{1F50B}', 'Ective', 'niente entra nel pacco'));
 
   return `<div class="scheda">
     <div class="titolo" style="margin:0 0 6px">In carica</div>
