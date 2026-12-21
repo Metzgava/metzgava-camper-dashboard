@@ -648,6 +648,13 @@ export async function migrate() {
   ALTER TABLE legs ADD COLUMN IF NOT EXISTS senza_pedaggio BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE legs ADD COLUMN IF NOT EXISTS start_time TEXT;
   ALTER TABLE legs ADD COLUMN IF NOT EXISTS end_time TEXT;
+  -- Di un giro in bici o a piedi contano quanto si sale e quanto e' ripida
+  -- la peggiore salita. Tutt'e due ammettono il vuoto, e il vuoto non e'
+  -- zero: Howmore ha davvero 10 metri di dislivello, e uno zero misurato
+  -- vale quanto un numero grande. NOT NULL o DEFAULT 0 qui confonderebbero
+  -- «non lo so» con «piatto», dentro al database, dove non si vede piu'.
+  ALTER TABLE legs ADD COLUMN IF NOT EXISTS salita_m INT;
+  ALTER TABLE legs ADD COLUMN IF NOT EXISTS pendenza_max NUMERIC(4,1);
   CREATE UNIQUE INDEX IF NOT EXISTS idx_legs_external ON legs(trip_id, external_id) WHERE external_id IS NOT NULL;
 
   -- vero quando la disciplina e' stata scelta a mano: ne' il prossimo invio dal

@@ -68,6 +68,34 @@ const datiMezzo = b => ({
 });
 const inCamper = l => mezzoValido(l?.mezzo) === 'camper';
 
+// Un numero che puo' mancare: `undefined` vuol dire che la casella non e'
+// arrivata affatto e il valore di prima resta; una casella vuota vuol dire
+// «non lo so», cioe' `null`, e cancella quello che c'era.
+//
+// Il vuoto va riconosciuto **prima** di convertirlo: `Number('')` fa `0` ed e'
+// finito, quindi una casella lasciata in bianco, passata diritta a `num`,
+// diventerebbe uno zero che sembra misurato. E uno zero misurato esiste
+// davvero - Howmore ha 10 metri di dislivello - percio' i due casi non si
+// possono confondere: dopo non si distinguono piu'.
+//
+// `num(v, NaN)` invece di `num(v)` perche' `num` torna zero su quello che non
+// e' un numero: «tanta» diventerebbe un dislivello di zero metri.
+const numeroAmmesso = (v, corrente, intero) => {
+  if (v === undefined) return corrente ?? null;
+  if (v === null || String(v).trim() === '') return null;
+  const n = num(v, NaN);
+  // Un dislivello o una pendenza negativi sono una misura sbagliata, non un
+  // numero: meglio dire «non lo so» che scrivere qualcosa che non esiste.
+  if (!Number.isFinite(n) || n < 0) return null;
+  return intero ? Math.round(n) : n;
+};
+// Quanto si sale e quanto e' ripida la peggiore salita: i due numeri con cui
+// un giro in bici o a piedi si giudica, al posto di litri e pedaggi.
+const numeriAltimetrici = (b, cur) => ({
+  salita_m: numeroAmmesso(b?.salita_m, cur?.salita_m, true),
+  pendenza_max: numeroAmmesso(b?.pendenza_max, cur?.pendenza_max, false),
+});
+
 // Il biglietto di una tappa fatta con un mezzo altrui: compagnia, numero e
 // tariffa diventano una spesa del viaggio, come il gasolio per il camper.
 // Condizioni e sconti restano sulla tappa: servono a chi parte, non ai conti.
@@ -894,9 +922,10 @@ router.put('/legs/:id', wrap(async (req, res) => {
   const pedKm = b.pedaggio_km !== undefined
     ? (String(b.pedaggio_km).trim() === '' ? null : num(b.pedaggio_km))
     : (scelto ? (scelto.pedaggio_km != null ? num(scelto.pedaggio_km) : null) : (changedPts ? null : cur.pedaggio_km));
+  const alt = numeriAltimetrici(b, cur);
   const leg = (await q(`UPDATE legs SET date=$2, from_name=$3, from_lat=$4, from_lon=$5, to_name=$6, to_lat=$7, to_lon=$8, distance_km=$9, duration_min=$10, fuel_price=$11, geometry=$12, notes=$13, position=coalesce($14,position), senza_gasolio=$15, pedaggio_km=$16, senza_pedaggio=$17,
       mezzo=$18, compagnia=$19, codice=$20, tariffa=$21, tariffa_currency=$22, condizioni=$23, sconto=$24, start_time=$25, end_time=$26, senza_tariffa=$27,
-      tracciato_vero=$28, scarto_ricostruzione_km=$29 WHERE id=$1 RETURNING *`,
+      tracciato_vero=$28, scarto_ricostruzione_km=$29, salita_m=$30, pendenza_max=$31 WHERE id=$1 RETURNING *`,
     [cur.id, b.date ?? cur.date, b.from?.name ?? cur.from_name, b.from?.lat ?? cur.from_lat, b.from?.lon ?? cur.from_lon, b.to?.name ?? cur.to_name, b.to?.lat ?? cur.to_lat, b.to?.lon ?? cur.to_lon,
       geo.distance_km, geo.duration_min, b.fuel_price != null && b.fuel_price !== '' ? num(b.fuel_price) : null, JSON.stringify(geo.geometry), b.notes ?? cur.notes, b.position,
       b.senza_gasolio != null ? !!b.senza_gasolio : cur.senza_gasolio, pedKm,
@@ -906,7 +935,7 @@ router.put('/legs/:id', wrap(async (req, res) => {
       // Il bollino della traccia vera e il suo scarto escono da
       // `numeriDellaTappa`, che sa se la riga e' stata sostituita o
       // rimessa com'era. Qui non si decide niente: si scrive.
-      geo.tracciato_vero, geo.scarto_ricostruzione_km])).rows[0];
+      geo.tracciato_vero, geo.scarto_ricostruzione_km, alt.salita_m, alt.pendenza_max])).rows[0];
   await costiTappa(leg.id);
   // I costi scritti a mano vengono dopo il ricalcolo: sono loro a dover restare
   await costoAMano(leg.id, 'gasolio', b.costo_gasolio);

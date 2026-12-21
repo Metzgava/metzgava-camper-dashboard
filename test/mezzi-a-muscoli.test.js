@@ -12,37 +12,10 @@
 // ricerca di parole.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { sorgente, dichiarazione, esegui } from './sorgente.js';
 
-const leggi = f => readFileSync(new URL(f, import.meta.url), 'utf8');
-const server = leggi('../src/routes/trips.js');
-const browser = leggi('../public/app.js');
-
-// Prende una dichiarazione `const NOME = ...;` dal sorgente, dall'inizio fino
-// al punto e virgola che la chiude davvero: contando parentesi e graffe, e
-// saltando quello che sta dentro una stringa.
-function dichiarazione(src, nome) {
-  const re = new RegExp('^(?:export )?const ' + nome + ' = ', 'm');
-  const m = re.exec(src);
-  assert.ok(m, 'manca la dichiarazione di ' + nome);
-  let i = m.index, prof = 0, virg = null;
-  for (; i < src.length; i++) {
-    const c = src[i];
-    if (virg) { if (c === '\\') i++; else if (c === virg) virg = null; continue; }
-    if (c === '"' || c === "'" || c === '`') { virg = c; continue; }
-    if ('({['.includes(c)) prof++;
-    else if (')}]'.includes(c)) prof--;
-    else if (c === ';' && prof === 0) return src.slice(m.index, i + 1).replace(/^export /, '');
-  }
-  assert.fail('non trovo la fine di ' + nome);
-}
-
-// Le dichiarazioni estratte, eseguite insieme: quello che torna e' il valore
-// vero, non una copia scritta a mano nella prova.
-function esegui(src, nomi) {
-  const corpo = nomi.map(n => dichiarazione(src, n)).join('\n');
-  return new Function(corpo + '\nreturn {' + nomi.join(', ') + '};')();
-}
+const server = sorgente('src/routes/trips.js');
+const browser = sorgente('public/app.js');
 
 const SRV = esegui(server, ['MEZZI', 'mezzoValido', 'A_MUSCOLI']);
 const WEB = esegui(browser, ['MEZZI', 'MEZZO_ICONA', 'DURATA_MEZZO', 'A_MUSCOLI']);
