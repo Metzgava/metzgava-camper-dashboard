@@ -97,9 +97,16 @@ const STATI = { bozza: 'in costruzione', open: 'in corso', closed: 'concluso' };
 const nomeStato = t => STATI[t?.status] || t?.status || '';
 
 const MEZZI = { camper: ['\ud83d\ude90', 'In camper'], traghetto: ['\u26f4\ufe0f', 'Traghetto'],
-  aereo: ['\u2708\ufe0f', 'Aereo'], treno: ['\ud83d\ude86', 'Treno'], bus: ['\ud83d\ude8c', 'Bus'] };
+  aereo: ['\u2708\ufe0f', 'Aereo'], treno: ['\ud83d\ude86', 'Treno'], bus: ['\ud83d\ude8c', 'Bus'],
+  bici: ['\ud83d\udeb2', 'In bici'], piedi: ['\ud83e\udd7e', 'A piedi'] };
 const mezzoDi = l => MEZZI[l?.mezzo] ? l.mezzo : 'camper';
 const inCamper = l => mezzoDi(l) === 'camper';
+// Chi si muove a muscoli: stesso elenco che sta sul server, perche' i conti
+// si fanno li' e il disegno si fa qui. Serve a dargli un colore e uno strato
+// propri, separati dal traghetto: un giro in bici e una traversata non si
+// accendono insieme.
+const A_MUSCOLI = new Set(['bici', 'piedi']);
+const aMuscoli = l => A_MUSCOLI.has(mezzoDi(l));
 
 const CAT = { gasolio: ['⛽', 'Gasolio'], traghetto: ['⛴️', 'Traghetti'], area_sosta: ['🅿️', 'Aree sosta'], campeggio: ['⛺', 'Campeggi'], pedaggi: ['🛣️', 'Pedaggi'], vitto: ['🍝', 'Vitto'], spesa: ['🛒', 'Spesa'], visite: ['🏛️', 'Visite'], manutenzione: ['🔧', 'Manutenzione'], altro: ['💶', 'Altro'],
   // In coda, cosi' le categorie di prima tengono il colore che avevano
@@ -252,7 +259,8 @@ function makeMap(el, opts = {}) {
 // la scia resta dietro, e quando passa accanto a una foto scattata li' la foto
 // compare per un momento e poi si riparte. Non e' un filmato da scaricare: e'
 // la mappa che si muove, e si puo' registrare lo schermo del telefono.
-const MEZZO_ICONA = { camper: '\ud83d\ude90', traghetto: '\u26f4\ufe0f', aereo: '\u2708\ufe0f', treno: '\ud83d\ude86', bus: '\ud83d\ude8c' };
+const MEZZO_ICONA = { camper: '\ud83d\ude90', traghetto: '\u26f4\ufe0f', aereo: '\u2708\ufe0f', treno: '\ud83d\ude86', bus: '\ud83d\ude8c',
+  bici: '\ud83d\udeb2', piedi: '\ud83e\udd7e' };
 const iconaCorsa = faccia => L.divIcon({ className: '', html: `<div class="corsa-mezzo">${faccia}</div>`, iconSize: [40, 40], iconAnchor: [20, 20] });
 
 // Quanti metri fra due punti: serve a distribuire il passo e a capire quando
@@ -362,7 +370,8 @@ const tragittoDisegnato = l => {
 // cerca: quanto e' durata, quanti chilometri, a che ora, quanto e' costato il
 // biglietto. E con chi: fra due anni il nome dei due porti, da solo, non dice
 // con quale compagnia si e' passata la notte in mare.
-const DURATA_MEZZO = { traghetto: 'di traversata', aereo: 'di volo', treno: 'di treno', bus: 'di bus', camper: 'di guida' };
+const DURATA_MEZZO = { traghetto: 'di traversata', aereo: 'di volo', treno: 'di treno', bus: 'di bus', camper: 'di guida',
+  bici: 'di pedalata', piedi: 'di cammino' };
 const biglietto = l => !(+l.tariffa > 0) ? null
   : l.tariffa_currency && l.tariffa_currency !== 'EUR' ? `${num(l.tariffa, 2)} ${esc(l.tariffa_currency)}` : eur(l.tariffa);
 // Quando si e' partiti, quando si e' arrivati, e a che media: di una tappa

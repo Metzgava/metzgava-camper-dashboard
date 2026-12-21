@@ -39,8 +39,19 @@ export const MEZZI = {
   aereo: { nome: 'Aereo', icona: '\u2708\ufe0f', categoria: 'aereo' },
   treno: { nome: 'Treno', icona: '\ud83d\ude86', categoria: 'treno' },
   bus: { nome: 'Bus', icona: '\ud83d\ude8c', categoria: 'bus' },
+  // Bici e piedi non hanno un biglietto, quindi non hanno una categoria di
+  // spesa: un giro non si paga, e un giro che generasse una spesa
+  // automatica da zero euro sarebbe una riga che non vuol dire niente.
+  bici: { nome: 'In bici', icona: '\ud83d\udeb2' },
+  piedi: { nome: 'A piedi', icona: '\ud83e\udd7e' },
 };
 const mezzoValido = m => Object.prototype.hasOwnProperty.call(MEZZI, String(m || '')) ? String(m) : 'camper';
+// I mezzi che si muovono a muscoli: non consumano gasolio, non pagano
+// pedaggi e non hanno un biglietto, quindi i loro chilometri non vanno
+// ne' nei totali del camper ne' nel secchio degli altri mezzi, che e'
+// quello dei biglietti. Il browser ha il suo elenco uguale a questo: fra
+// le due parti non c'e' un modulo in comune, e una prova li confronta.
+export const A_MUSCOLI = new Set(['bici', 'piedi']);
 const testoCorto = (v, n) => { const t = String(v ?? '').trim(); return t ? t.slice(0, n) : null; };
 // Quello che si sa del viaggio altrui: chi lo fa, con che numero, a che ora,
 // quanto costa, a quali condizioni e con quale sconto

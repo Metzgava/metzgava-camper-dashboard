@@ -46,7 +46,7 @@ esercita da sola:
 
 ---
 
-### Attività 1: i due mezzi, in tutt'e quattro i posti
+### Task 1: i due mezzi, in tutt'e quattro i posti
 
 **File:**
 - Modifica: `public/app.js` (`MEZZI` ~99, `MEZZO_ICONA` ~255, `DURATA_MEZZO` ~365)
@@ -90,7 +90,7 @@ contengono tutti e tre `bici` e `piedi`.
 
 ---
 
-### Attività 2: `legs` impara dislivello e pendenza
+### Task 2: `legs` impara dislivello e pendenza
 
 **File:**
 - Modifica: `src/lib/db.js` (dopo gli altri `ALTER TABLE legs`)
@@ -126,7 +126,7 @@ test('quello che non arriva non si tocca', () => {
 
 ---
 
-### Attività 3: i totali, e il terzo secchio
+### Task 3: i totali, e il terzo secchio
 
 **File:**
 - Modifica: `src/routes/trips.js` (`riepilogo()` ~195-220, `contaVarianti` dupl. ~333)
@@ -166,7 +166,7 @@ test('un viaggio di soli giri a piedi non divide per zero', () => {
 
 ---
 
-### Attività 4: la mappa — strato, colore, legenda
+### Task 4: la mappa — strato, colore, legenda
 
 **File:**
 - Modifica: `public/app.js` (`strato()` ~3186/3199, legenda ~3143, colori ~5183)
@@ -199,7 +199,7 @@ gli altri mezzi.
 
 ---
 
-### Attività 5: «Rivedi il tracciato» per mezzo
+### Task 5: «Rivedi il tracciato» per mezzo
 
 **File:**
 - Modifica: `public/app.js` (markup ~3125-3137, gestore ~3367-3400)
@@ -234,7 +234,7 @@ test('un anello non si intitola «A → A»', () => { /* titolo del giro */ });
 
 ---
 
-### Attività 6: komoot sa leggere un tour pubblico
+### Task 6: komoot sa leggere un tour pubblico
 
 **File:**
 - Modifica: `src/lib/komoot.js`
@@ -280,7 +280,7 @@ test('un punto senza quota non diventa zero', async () => { /* alt: null -> null
 
 ---
 
-### Attività 7: la cassetta riconosce komoot
+### Task 7: la cassetta riconosce komoot
 
 **File:**
 - Modifica: `src/lib/cassetta.js`
@@ -314,7 +314,7 @@ test('uno smarttour lo dice, invece di fallire zitto', () => {
 
 ---
 
-### Attività 8: dalla traccia alla tratta
+### Task 8: dalla traccia alla tratta
 
 **File:**
 - Modifica: `src/routes/pianifica.js` (la rotta della cassetta, ~599)
