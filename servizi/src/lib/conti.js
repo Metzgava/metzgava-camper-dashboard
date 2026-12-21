@@ -14,6 +14,7 @@ import { q } from './db.js';
 import { FERMA_DOPO_MINUTI } from './flusso.js';
 import { consumoRecente, consumoRecenteDiUno, riposoDallArchivio, FINESTRA_MINUTI } from './consumo.js';
 import { limiteDellaPresa } from './colonnina.js';
+import { nettoCamper } from './netto.js';
 
 export async function impianto() {
   const righe = (await q('SELECT chiave, valore, unita, nota, misurato FROM impianto ORDER BY chiave')).rows;
@@ -563,6 +564,29 @@ export async function tuttiIConti(bluetti) {
   // mezzo pacco, o due letture lontane, falsano questo numero come falsano
   // quello. L'avviso stava solo sull'uscita.
   out.fonti_ective.avviso = avviso;
+
+  // ---- il camper intero si riempie o si svuota? ----
+  //
+  // La domanda per cui si apre l'app in piazzola. Non e' il netto della sola
+  // Bluetti: quella puo' caricare mentre le Ective si svuotano. La regola e
+  // le prove stanno in lib/netto.js -- qui si passano i numeri e basta.
+  const nettoDelCamper = nettoCamper({
+    soleW: dalSole, motoreW: dalMotore,
+    bluettiReteW: b?.rete_w ?? null, bluettiContinuaW: b?.fotovoltaico_w ?? null,
+    bluettiUscitaAcW: b?.uscita_ac_w ?? null, bluettiUscitaDcW: b?.uscita_dc_w ?? null,
+    ectiveDalla220W: dalla220,
+    consumiCamperW: out.consumi_camper?.watt ?? null,
+  });
+  out.netto_camper = nettoDelCamper == null
+    ? manca('W', ['letture delle Ective o della Bluetti'],
+        'Serve sapere tutto quel che entra e tutto quel che esce: su un pezzo che manca non si somma.')
+    : conto(nettoDelCamper.watt, 'W', {
+        base: nettoDelCamper.base,
+        perche: nettoDelCamper.perche,
+        detto: nettoDelCamper.watt > 0 ? `${Math.round(nettoDelCamper.watt)} W: si sta riempiendo`
+          : nettoDelCamper.watt < 0 ? `${Math.round(-nettoDelCamper.watt)} W: si sta svuotando`
+          : 'ne\u2019 entra ne\u2019 esce',
+      });
 
   const esceAc = b?.uscita_ac_w ?? null;
   const nonConfrontabile = bluettiNonConfrontabile(bluetti);
