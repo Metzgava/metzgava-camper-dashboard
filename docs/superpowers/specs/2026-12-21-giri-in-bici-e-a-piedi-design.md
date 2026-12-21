@@ -173,6 +173,21 @@ Provato contro l'API vera, senza credenziali.
    ricalcolare col metodo del viaggio (ricampiona, liscia, somma solo gli
    scalini veri) invece di fidarsi di `elevation_up`. Da fare: komoot
    dichiara dislivelli più alti dei misurati.
+
+   > **Corretto il 21/12/2026, provando sulla pagina vera.** Questa
+   > decisione era sbagliata e è stata ribaltata. Su Berneray→Harris il
+   > ricalcolo dava 195 m contro i 553 dichiarati da komoot — e la somma
+   > grezza delle quote che komoot serve fa **esattamente 553**. Komoot
+   > non gonfia: era la nostra soglia di tre metri a mangiare salita vera
+   > (195 m su 73 km fanno 2,7 m/km, che su Harris non sta in piedi).
+   >
+   > Adesso: **quando la fonte dichiara una salita si riporta la sua**,
+   > perché komoot la calcola sui suoi dati interi e rimisurarla sulle
+   > quote servite è una stima peggiore della stessa cosa. Il nostro
+   > calcolo resta per i GPX, che non dichiarano niente, con la soglia
+   > portata a un metro. E la colonna `salita_fonte` dice da dove viene
+   > quel numero, perché «dichiarati» e «misurati» sono due cose diverse
+   > e chi legge deve poterle distinguere.
 4. **Importabile è solo un indirizzo `komoot.com/tour/<numero>`.** I link
    `smarttour` e `guide` che stanno nel diario del viaggio restano da
    leggere: vanno presentati come tali, e la cassetta deve **dirlo**
