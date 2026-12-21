@@ -17,6 +17,15 @@ import { frazioneFlusso, FONDO_SCALA_W } from '../public/quadrante.js';
 
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 
+// Il corpo di `vistaAdesso`, dalla sua intestazione alla graffa a colonna
+// zero che la chiude. Prima questa fetta finiva su `function barraCarica`:
+// la barra e' sparita il 21/12/2026 e la fetta si allargava a mezzo file.
+const vistaAdesso = () => {
+  const i = app.indexOf('function vistaAdesso() {');
+  assert.ok(i > -1, 'vistaAdesso non si trova piu’');
+  return app.slice(i, app.indexOf('\n}', i));
+};
+
 // Una funzione di livello superiore estratta dal sorgente della pagina ed
 // eseguita qui, con le sue dipendenze iniettate. La pagina non si puo'
 // importare -- tocca il `document` appena caricata -- ma le sue funzioni
@@ -67,14 +76,14 @@ test('senza netto il quadrante dice che non si sa, e non disegna uno zero', () =
 });
 
 test('i tre quadranti vengono prima di tutto il resto, nella vista Adesso', () => {
-  const v = app.slice(app.indexOf('function vistaAdesso'), app.indexOf('function barraCarica'));
+  const v = vistaAdesso();
   const q = v.indexOf('quadranteFlusso(');
   assert.ok(q > -1, 'il quadrante del flusso non e in vistaAdesso');
   assert.ok(q < v.indexOf('vistaFlusso()'), 'il flusso non sta sul primo schermo');
 });
 
 test('le ore di tutte e due le riserve stanno sul primo schermo', () => {
-  const v = app.slice(app.indexOf('function vistaAdesso'), app.indexOf('function barraCarica'));
+  const v = vistaAdesso();
   assert.match(v, /tempo_residuo_bluetti_misurato/);
   assert.match(v, /tempo_residuo_ective/);
   assert.doesNotMatch(v, /tempo_residuo_bluetti[^_]/,
@@ -93,7 +102,7 @@ test('la carica delle Ective non si mostra nuda quando mezzo pacco tace', () => 
   // percentuale di quella. Il numero si mostra -- e' l'unico che c'e' -- ma
   // l'avviso che lo qualifica deve salire accanto al quadrante, adesso che
   // e' la seconda cosa piu' grande dello schermo.
-  const v = app.slice(app.indexOf('function vistaAdesso'), app.indexOf('function barraCarica'));
+  const v = vistaAdesso();
   const i = v.indexOf('carica_pacco');
   assert.ok(i > -1, 'il quadrante delle Ective non usa carica_pacco');
   assert.match(v.slice(i, i + 900), /avviso/, 'la carica del pacco si mostra senza il suo avviso');

@@ -10,7 +10,10 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const figura = (() => {
-  const i = app.indexOf('Dentro e fuori dalle batterie');
+  // **Si parte dalla funzione, non dal titolo.** Dal 21/12/2026 quel titolo
+  // compare due volte: una nel cartello che prende il posto della figura
+  // quando le batterie non hanno parlato, e una nella figura vera.
+  const i = app.lastIndexOf('Dentro e fuori dalle batterie');
   assert.ok(i > 0, 'la figura non si trova piu’');
   return app.slice(i, i + 4000);
 })();

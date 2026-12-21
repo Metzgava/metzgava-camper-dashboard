@@ -453,6 +453,78 @@ function quadranteFlusso({ watt = null, eta = null } = {}) {
   </div>`;
 }
 
+// ---------- la fascia «In carica» ----------
+//
+// Una riga per ramo vivo, e sotto una riga piccola che dice **come si sa**.
+// Le due riserve non sanno le stesse cose, e la fascia non deve far finta di
+// si': sulla Bluetti la 220 e la continua le misura lei; sulle Ective il sole
+// e l'alternatore li misura chi li fa, ma la 220 e' un **residuo**, ricavato
+// per differenza da quel che entra.
+//
+// Per questo `rete_w` a `null` **non si scrive**. Uno zero direbbe «la 220
+// l'abbiamo esclusa», e non l'abbiamo esclusa: la differenza non si puo'
+// fare, e un caricatore da 50 W mentre i consumi ne prendono 100 da li' non
+// si vede.
+//
+// Una riserva che non carica tiene la sua riga e lo dice. Una riga che va e
+// viene costringe a ricordarsi che cosa c'era.
+//
+// `soloCharger` viene dal cablaggio dichiarato nei dati fissi: il nome del
+// ramo in continua lo decide quello, non questa funzione.
+function fasciaInCarica(conti, b, fonte, soloCharger = false) {
+  const c = conti || {};
+  const ing = c.ingresso || {}, fe = c.fonti_ective || {};
+  const W = v => `${Math.round(v)} W`;
+  const riga = (icona, nome, watt, come) => `<div class="riga">
+      <div class="cresci"><div class="eti">${icona} ${esc(nome)}</div>
+        <div class="perche">${come}</div></div>
+      <div class="valore">${esc(W(watt))}</div>
+    </div>`;
+  const muta = (icona, nome, perche) => `<div class="riga">
+      <div class="cresci"><div class="eti">${icona} ${esc(nome)}</div>
+        <div class="perche">${esc(perche)}</div></div>
+      <div class="valore"><span class="vuoto">non sta caricando</span></div>
+    </div>`;
+
+  const reteB = ing.rete_w != null ? ing.rete_w : (b?.rete_w ?? null);
+  const contB = ing.continua_w != null ? ing.continua_w : (b?.fotovoltaico_w ?? null);
+  const piena = c.alla_piena?.detto
+    ? ` \u00b7 piena fra ${esc(c.alla_piena.detto)} ${bollo(c.alla_piena.base || 'incompleto')}`
+    : '';
+  const bluetti = [
+    reteB > 0 ? riga('\u{1F50C}', 'Bluetti \u00b7 dalla colonnina', reteB, 'misurato dalla Bluetti' + piena) : '',
+    contB > 0 ? riga('\u2699\uFE0F', soloCharger ? 'Bluetti \u00b7 dal Charger' : 'Bluetti \u00b7 in continua', contB,
+      soloCharger ? 'misurato dalla Bluetti \u00b7 alla Bluetti i pannelli non arrivano'
+        : 'misurato dalla Bluetti \u00b7 sole o Charger: non li distingue') : '',
+  ].filter(Boolean).join('');
+  const bluettiRighe = bluetti || (reteB == null && contB == null
+    ? muta('\u{1F50B}', 'Bluetti', 'senza letture non si sa che cosa le entri')
+    : muta('\u{1F50B}', 'Bluetti', 'ne\u2019 dalla colonnina ne\u2019 in continua'));
+
+  const ective = [
+    fe.sole_w > 0 ? riga('\u2600\uFE0F', 'Ective \u00b7 dal sole', fe.sole_w, 'misurato dal SmartSolar') : '',
+    fe.motore_w > 0 ? riga('\u2699\uFE0F', 'Ective \u00b7 dall\u2019Orion', fe.motore_w, 'misurato dall\u2019Orion XS') : '',
+    // `null` non si scrive: non e' uno zero, e' una differenza che non si fa.
+    fe.rete_w > 0 ? riga('\u{1F50C}', 'Ective \u00b7 dalla 220', fe.rete_w,
+      'quel che entra meno sole e alternatore <span class="bollo stima">per differenza</span>') : '',
+  ].filter(Boolean).join('');
+  const ectiveRighe = ective || (fe.valore == null
+    ? muta('\u{1F50B}', 'Ective', 'le batterie parlano solo via Bluetooth: serve la scatoletta')
+    : muta('\u{1F50B}', 'Ective', 'niente entra nel pacco'));
+
+  return `<div class="scheda">
+    <div class="titolo" style="margin:0 0 6px">In carica</div>
+    ${bluettiRighe}${ectiveRighe}
+    ${fe.avviso ? `<div class="perche" style="color:var(--ambra);margin-top:6px">${esc(fe.avviso)}</div>` : ''}
+    <div class="nota" style="margin-top:8px">${soloCharger
+      ? `Sulla Bluetti il Charger del motore entra dalla porta della continua, e <b>i pannelli li’ non arrivano</b>:
+         quel che entra in continua è il Charger, e qui si chiama col suo nome.`
+      : `Sulla Bluetti il Charger del motore entra dalla <b>stessa porta</b> dei pannelli:
+         «in continua» sono i due insieme e il numero non li distingue. Dirlo è meglio che indovinare.
+         Se alla Bluetti i pannelli non arrivano, dillo nei <b>dati fissi dell’Impianto</b> e qui comparirà il Charger.`}</div>
+  </div>`;
+}
+
 function vistaAdesso() {
   const b = (dati.bluetti?.apparecchi || [])[0];
   const err = dati.bluetti?.errore;
@@ -686,14 +758,14 @@ function vistaAdesso() {
   return `${dati.bluetti?.vecchia ? fasciaVecchia() : ''}
     ${dati.bluetti?.travaso ? fasciaTravaso() : ''}
     ${trittico}
+    ${vistaFlusso()}
+    ${vistaFlussoBluetti()}
+    ${fasciaInCarica(c, b, f, dati.impianto?.pannelli_su_bluetti?.valore === 0)}
     <div class="titolo">Stazione di accumulo</div>
     ${capo}
-    ${barraCarica()}
     <div class="titolo">Batterie di servizio</div>
     ${ective}
 ${catena()}
-    ${vistaFlusso()}
-    ${vistaFlussoBluetti()}
     ${vistaTemperature()}
     ${vistaTelecamere()}
     ${vistaSegnale()}
@@ -708,62 +780,6 @@ ${catena()}
     </details>`}`;
 }
 
-// ---------- la barra della carica ----------
-//
-// Mostra tre cose in una: a che punto sta la carica, **da dove** sta arrivando
-// quella che entra, e quando sara' piena. Il colore del riempimento dice la
-// provenienza, cosi' lo si capisce senza leggere.
-//
-// Quando non entra niente la barra resta, ma grigia e muta: dire «non sta
-// caricando» e' un'informazione, far sparire il riquadro no.
-const FONTI = {
-  rete: { nome: 'dalla 220', colore: 'var(--rete, #5aa9e6)' },
-  continua: { nome: 'in continua', colore: 'var(--sole, #e8b64c)' },
-};
-
-function barraCarica() {
-  const c = dati.conti || {};
-  const i = c.ingresso || {};
-  const pct = Math.max(0, Math.min(100, Number(c.carica_residua?.valore != null && dati.bluetti?.apparecchi?.[0]?.carica) || dati.bluetti?.apparecchi?.[0]?.carica || 0));
-  const rete = Number(i.rete_w) || 0;
-  const continua = Number(i.continua_w) || 0;
-  const entra = rete + continua;
-
-  // Le due fette dentro la parte piena, in proporzione a chi sta spingendo.
-  const fette = entra > 0
-    ? [['rete', rete], ['continua', continua]].filter(([, w]) => w > 0)
-      .map(([k, w]) => `<span style="flex:${w};background:${FONTI[k].colore}"></span>`).join('')
-    : '<span style="flex:1;background:var(--filo,#3a4150)"></span>';
-
-  const legenda = entra > 0
-    ? [['rete', rete], ['continua', continua]].filter(([, w]) => w > 0)
-      .map(([k, w]) => `<span class="perche" style="margin-right:12px">
-          <span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${FONTI[k].colore};margin-right:4px"></span>
-          ${FONTI[k].nome} <b>${num(w, 0)} W</b></span>`).join('')
-    : '<span class="perche">Non sta caricando</span>';
-
-  return `<div class="scheda">
-    <div class="eti">Carica e provenienza</div>
-    <div style="display:flex;height:16px;border-radius:8px;overflow:hidden;background:rgba(255,255,255,.08);margin:8px 0 6px">
-      <div style="display:flex;width:${pct}%;min-width:2px">${fette}</div>
-    </div>
-    <div class="riga" style="border:0;padding:0;align-items:baseline">
-      <div class="cresci">${legenda}</div>
-      <div class="valore" style="font-size:15px">${pct ? num(pct, 0) + ' %' : '<span class="vuoto">—</span>'}</div>
-    </div>
-    ${entra > 0 ? `<div class="riga" style="margin-top:8px">
-      <div class="cresci"><div class="eti">Piena</div>
-        <div class="perche">${esc(c.alla_piena?.perche || '')}</div></div>
-      <div class="valore">${esc(c.alla_piena?.detto || '—')} ${bollo(c.alla_piena?.base || 'incompleto')}</div>
-    </div>` : ''}
-    <div class="nota" style="margin-top:8px">${dati.impianto?.pannelli_su_bluetti?.valore === 0
-      ? `Sulla Bluetti il Charger del motore entra dalla porta della continua, e <b>i pannelli li’ non arrivano</b>:
-         quel che entra in continua è il Charger, e qui si chiama col suo nome.`
-      : `Sulla Bluetti il Charger del motore entra dalla <b>stessa porta</b> dei pannelli:
-         «in continua» sono i due insieme e il numero non li distingue. Dirlo è meglio che indovinare.
-         Se alla Bluetti i pannelli non arrivano, dillo nei <b>dati fissi dell’Impianto</b> e qui comparirà il Charger.`}</div>
-  </div>`;
-}
 
 // ---------- dalla Bluetti alle Ective ----------
 //
@@ -919,11 +935,23 @@ function dataCorta(quando) {
 //    il ramo attivo resta verde e pieno, con una freccia ferma al centro. Si
 //    perde il movimento, non l'informazione. Lo fanno gia' l'alone e la
 //    lancetta, in stile.css.
+// Il cartello che prende il posto di una figura senza dati.
+//
+// **Non si lascia un buco.** Da quando le due figure stanno sul primo
+// schermo, uno spazio vuoto li' e' una domanda senza risposta: chi guarda
+// non sa se non entra niente o se non si sa niente, e sono due cose opposte.
+function figuraMuta(titolo, perche) {
+  return `<div class="titolo">${esc(titolo)}</div>
+    <div class="scheda"><div class="perche">${esc(perche)}</div></div>`;
+}
+
 function vistaFlusso() {
   const f = dati.flusso;
-  // Niente letture delle Ective: la figura non si disegna affatto, e la
-  // spiegazione di cosa manca la da' gia' la sezione dei conti.
-  if (!f || !Array.isArray(f.rami)) return '';
+  // Niente letture delle Ective. **La figura non sparisce**: adesso sta sul
+  // primo schermo, e un buco li' e' una domanda senza risposta. Al suo posto
+  // una riga che dice che cosa manca.
+  if (!f || !Array.isArray(f.rami)) return figuraMuta('Dentro e fuori dalle batterie',
+    'Le batterie parlano solo via Bluetooth: serve la scatoletta accesa in camper.');
 
   // La geometria, in coordinate del disegno (viewBox 304 x 148): a sinistra la
   // colonna delle fonti, poi i rami che convergono, al centro le batterie, e a
@@ -1119,7 +1147,8 @@ function vistaFlusso() {
 //    fermo.
 function vistaFlussoBluetti() {
   const f = dati.flusso_bluetti;
-  if (!f) return '';
+  if (!f) return figuraMuta('Dentro e fuori dalla Bluetti',
+    'Senza letture della Bluetti non c\u2019\u00e8 niente da disegnare.');
   const vecchia = dati.bluetti?.vecchia;
   // Il centro va tenuto largo: con il nodo stretto la percentuale finiva
   // addosso ai capi dei rami, e si leggevano l'una sopra gli altri.

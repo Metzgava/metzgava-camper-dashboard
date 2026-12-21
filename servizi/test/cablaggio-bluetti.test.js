@@ -77,7 +77,13 @@ test('la pagina non scrive più quella frase incondizionatamente', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   const i = app.indexOf('stessa porta');
   assert.ok(i > -1, 'la frase e sparita del tutto: cosi non e piu vera quando i pannelli ci sono');
-  const intorno = app.slice(Math.max(0, i - 700), i);
-  assert.match(intorno, /pannelli_su_bluetti/,
-    'la frase non e legata al cablaggio dichiarato: la pagina la dice comunque');
+  // La frase vive nella fascia «In carica», ed e' appesa a `soloCharger` --
+  // il parametro che la fascia riceve. Che quel parametro venga dal dato
+  // dichiarato lo controlla l'asserzione dopo: sono due anelli della stessa
+  // catena, e se si rompe uno dei due la pagina torna a dire sempre la
+  // stessa cosa.
+  assert.match(app.slice(Math.max(0, i - 700), i), /soloCharger/,
+    'la frase non e legata al cablaggio: la pagina la dice comunque');
+  assert.match(app, /fasciaInCarica\([^)]*pannelli_su_bluetti/,
+    'alla fascia non arriva il cablaggio dichiarato');
 });
