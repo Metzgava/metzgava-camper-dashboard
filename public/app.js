@@ -5741,8 +5741,13 @@ const MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set
 // viaggi contano**; `perNumeri` ce l'ha dentro e riempie le colonne delle
 // attivita'. Gli altri filtri restano in tutti e due: restringere a uno sport
 // cambia i viaggi, ma li cambia uguale per tutti e due.
-const viaggiDelCruscotto = (perElenco, perNumeri) => {
+const viaggiDelCruscotto = (perElenco, perNumeri, inElenco = []) => {
   const r = {};
+  // I viaggi entrano perche' sono viaggi, anche quando non ci si e' allenati:
+  // il riquadro dice «dei viaggi in elenco», e deve restare vero.
+  for (const v of inElenco) {
+    r[v.id] ||= { titolo: v.titolo || 'Senza viaggio', n: 0, km: 0, kcal: 0, s: 0 };
+  }
   for (const w of perElenco) {
     const k = w.trip_id || 0;
     r[k] ||= { titolo: w.trip_title || 'Senza viaggio', n: 0, km: 0, kcal: 0, s: 0 };
@@ -5756,6 +5761,73 @@ const viaggiDelCruscotto = (perElenco, perNumeri) => {
     v.s += w.duration_s || 0;
   }
   return r;
+};
+
+// Quali viaggi contano, nel Cruscotto, per i km del camper e le ore al volante.
+//
+// **Chiesto dal proprietario il 21/12/2026**, guardando i totali veri: «siamo
+// sempre insieme in camper indipendentemente dagli allenamenti». Gli mancava
+// il viaggio della cresima di Paolo, dove non si era allenato nessuno dei due:
+// prima i viaggi venivano dagli allenamenti, e uno senza uscite non esisteva.
+// Adesso i viaggi vengono dai viaggi, e gli allenamenti non li decidono piu'.
+//
+// Restano in piedi i filtri che parlano del **viaggio** -- quale, stato,
+// periodo, ricerca -- e non quelli che parlano delle **attivita'**: atleta,
+// sport, fonte. Un chilometro del camper non e' di nessuno e non e' di nessuno
+// sport.
+//
+// `viaggi`: `[{ id, stato, titolo, da, a }]`, con `da` e `a` gia' risolte in
+// date ISO dalla pagina -- `a` e' la fine vera, cioe' oggi per un viaggio
+// aperto che non e' ancora rientrato.
+const viaggiCheContano = (viaggi, f = {}) => {
+  const ids = f.ids || [], stati = f.stati || [], anni = f.anni || [], mesi = f.mesi || [];
+  const cerca = (f.cerca || '').trim().toLowerCase();
+  const periodoScelto = !!(anni.length || mesi.length || f.dal || f.al);
+  return viaggi.filter(v => {
+    // Un viaggio ancora da fare ha tappe **teoriche**: sommarle qui direbbe di
+    // aver guidato dove non si e' ancora andati, ed e' l'errore che rassicura.
+    if (v.stato === 'bozza') return false;
+    if (stati.length && !stati.includes(v.stato)) return false;
+    if (cerca && !(v.titolo || '').toLowerCase().includes(cerca)) return false;
+    // Scegliere un viaggio per nome e' gia' scegliere il periodo: cercarlo e
+    // non trovarlo sembrerebbe che non sia mai esistito.
+    if (ids.length) return ids.includes(String(v.id));
+    // Senza date non si sa dove collocarlo: tenerlo dentro un periodo scelto
+    // sarebbe dire che c'era, e non lo sappiamo.
+    if (!v.da) return !periodoScelto;
+    const a = v.a || v.da;
+    if (f.dal && a < f.dal) return false;
+    if (f.al && v.da > f.al) return false;
+    if (!anni.length && !mesi.length) return true;
+    // Anni e mesi guardano tutto l'arco del viaggio: uno che parte il 28
+    // dicembre e torna il 4 gennaio e' anche dell'anno dopo.
+    let toccaAnno = false, toccaMese = false;
+    const fine = new Date(a);
+    for (let d = new Date(v.da.slice(0, 7) + '-01'); d <= fine; d.setMonth(d.getMonth() + 1)) {
+      if (anni.includes(String(d.getFullYear()))) toccaAnno = true;
+      if (mesi.includes(String(d.getMonth()))) toccaMese = true;
+    }
+    return (!anni.length || toccaAnno) && (!mesi.length || toccaMese);
+  });
+};
+
+// Km guidati e minuti al volante dei viaggi in elenco. `datiViaggio` da' il
+// viaggio a partire dalla sua chiave nell'elenco; una chiave che non e' un
+// viaggio (le uscite senza viaggio) non porta chilometri.
+//
+// **Qui non si scarta niente**: chi decide cosa entra e' `viaggiCheContano`,
+// e la tabella qui sotto mostra riga per riga gli stessi viaggi. Scartarne uno
+// solo nel totale farebbe un riquadro che non torna con le sue righe, e quel
+// disaccordo non si spiega a chi guarda.
+const totaliDeiViaggi = (chiavi, datiViaggio) => {
+  let km = 0, minuti = 0;
+  for (const k of chiavi) {
+    const v = datiViaggio(k);
+    if (!v) continue;
+    km += v.km || 0;
+    minuti += v.minuti_guida || 0;
+  }
+  return { km, minuti };
 };
 
 // Menu a tendina con scelta multipla, riusato da tutti i filtri del Cruscotto
@@ -5853,22 +5925,20 @@ async function viewDashboard() {
     const sportOrd = Object.entries(perSport).sort((a, b) => b[1] - a[1]);
     const maxKm = Math.max(1, ...sportOrd.map(x => x[1]));
 
-    const perTrip = viaggiDelCruscotto(filtra({ senzaAtleta: true }), f);
-    // Un viaggio chiesto per nome nei filtri compare comunque, anche se in quel
-    // periodo non ci si e' allenati: le ore al volante ci sono lo stesso, e
-    // cercarlo e non trovarlo sembrerebbe che non sia mai esistito
-    dash.trips.filter(x => x !== 'none').forEach(id => {
-      const v = trips.find(x => String(x.id) === String(id));
-      if (v && !perTrip[id]) perTrip[id] = { titolo: v.title, n: 0, km: 0, kcal: 0, s: 0 };
-    });
+    // La fine vera di un viaggio, come la intende `giorniViaggio`: uno aperto
+    // che non e' ancora rientrato dura fino a oggi.
+    const fineVera = t => (t.end_date ? iso(t.end_date)
+      : t.status === 'open' && t.start_date && iso(t.start_date) <= iso(new Date()) ? iso(new Date())
+        : t.start_date ? iso(t.start_date) : null);
+    const inElenco = viaggiCheContano(
+      trips.map(t => ({ id: t.id, stato: t.status, titolo: nomeViaggio(t), da: t.start_date ? iso(t.start_date) : null, a: fineVera(t) })),
+      { ids: dash.trips.filter(x => x !== 'none'), stati: dash.stati, anni: dash.anni, mesi: dash.mesi, dal: dash.from, al: dash.to, cerca: dash.q });
+    const perTrip = viaggiDelCruscotto(filtra({ senzaAtleta: true }), f, inElenco);
     const tripOrd = Object.entries(perTrip).sort((a, b) => b[1].km - a[1].km);
     const datiViaggio = id => trips.find(x => x.id === +id);
     // I km del camper vengono dalle tappe del viaggio, non dagli allenamenti:
     // sono due grandezze diverse e vanno tenute separate.
-    const kmCamper = tripOrd.reduce((a, [id]) => a + (datiViaggio(id)?.km || 0), 0);
-    // Le ore al volante dei viaggi in elenco: quanto e' costato, in tempo,
-    // arrivare dove si e' andati
-    const guidaTot = tripOrd.reduce((a, [id]) => a + (datiViaggio(id)?.minuti_guida || 0), 0);
+    const { km: kmCamper, minuti: guidaTot } = totaliDeiViaggi(tripOrd.map(([id]) => id), datiViaggio);
 
     const MAX = 60;
     $('#out').innerHTML = `

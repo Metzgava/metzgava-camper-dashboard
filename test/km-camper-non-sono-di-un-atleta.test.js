@@ -62,12 +62,6 @@ test('i numeri delle attivita’ restano quelli dell’atleta scelto', () => {
   assert.equal(diCaterina[2].km, 0);
 });
 
-test('un viaggio senza attivita’ di nessuno dei due non entra', () => {
-  // Il totale resta «dei viaggi in elenco», e l'elenco e' quello delle
-  // attivita' della coppia: uguale per tutti e due, che e' il punto.
-  assert.equal(viaggiDelCruscotto(tutte, sue('Metz'))[3], undefined);
-});
-
 test('le uscite senza viaggio stanno insieme, e non diventano un viaggio', () => {
   const senza = [{ athlete: 'Metz', trip_id: null, distance_m: 5000, duration_s: 600, calories: 100 }];
   const r = viaggiDelCruscotto(senza, senza);
@@ -86,4 +80,111 @@ test('il cruscotto sceglie i viaggi senza guardare l’atleta', () => {
   const chiamata = app.slice(j, app.indexOf(';', j));
   assert.match(chiamata, /^viaggiDelCruscotto\(filtra\(\{\s*senzaAtleta:\s*true\s*\}\)/,
     'l’elenco dei viaggi nasce ancora dal filtro con l’atleta dentro');
+});
+
+// ---------------------------------------------------------------------------
+// I viaggi contano anche se non si e' allenato nessuno.
+//
+// **Chiesto dal proprietario il 21/12/2026**, guardando i totali veri (6558
+// contro 6120): «siamo sempre insieme in camper indipendentemente dagli
+// allenamenti» -- e gli mancava il viaggio della cresima di Paolo, dove non
+// si era allenato ne' lui ne' Cate. Con la riparazione di prima quel viaggio
+// restava fuori dal conto di tutti e due: uguali, ma sbagliati uguali.
+//
+// Quindi i km del camper non si decidono piu' dagli allenamenti per niente:
+// si decidono dai viaggi. Il filtro dell'atleta, lo sport e la fonte
+// riguardano le attivita' e non li toccano; viaggio, stato, periodo e ricerca
+// sono del viaggio e restano.
+const viaggiCheContano = presaDalSorgente('viaggiCheContano');
+
+const v = (id, da, a, extra = {}) => ({ id, stato: 'closed', titolo: `Viaggio ${id}`, da, a, ...extra });
+const idsDi = r => r.map(x => x.id);
+
+test('un viaggio senza uscite di nessuno conta lo stesso', () => {
+  // E' il caso della cresima: in camper ci sono andati, allenarsi no.
+  const viaggi = [v(1, '2026-06-01', '2026-06-10'), v(2, '2026-09-01', '2026-09-05')];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {})), [1, 2]);
+});
+
+test('un viaggio ancora da fare non conta: quei km non sono stati guidati', () => {
+  // I pianificati hanno tappe teoriche. Sommarle qui direbbe di aver guidato
+  // dove non si e' ancora andati, ed e' l'errore che rassicura.
+  const viaggi = [v(1, '2026-06-01', '2026-06-10'), v(9, '2027-07-01', '2027-07-20', { stato: 'bozza' })];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {})), [1]);
+});
+
+test('fuori dalle date scelte un viaggio non conta', () => {
+  const viaggi = [v(1, '2026-06-01', '2026-06-10'), v(2, '2026-09-01', '2026-09-05')];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { dal: '2026-08-01', al: '2026-12-31' })), [2]);
+});
+
+test('un viaggio a cavallo del periodo conta', () => {
+  // Mezzo viaggio dentro e' comunque viaggio: scartarlo toglierebbe km veri.
+  const viaggi = [v(1, '2026-07-28', '2026-08-04')];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { dal: '2026-08-01', al: '2026-08-31' })), [1]);
+});
+
+test('anni e mesi guardano tutto l’arco del viaggio, non solo il giorno di partenza', () => {
+  const capodanno = [v(1, '2026-12-28', '2027-01-04')];
+  assert.deepEqual(idsDi(viaggiCheContano(capodanno, { anni: ['2027'] })), [1]);
+  assert.deepEqual(idsDi(viaggiCheContano(capodanno, { mesi: ['0'] })), [1]);
+  assert.deepEqual(idsDi(viaggiCheContano(capodanno, { mesi: ['5'] })), []);
+});
+
+test('scegliere un viaggio per nome vince sul periodo', () => {
+  // Cercarlo e non trovarlo sembrerebbe che non sia mai esistito.
+  const viaggi = [v(1, '2026-06-01', '2026-06-10'), v(2, '2026-09-01', '2026-09-05')];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { ids: ['1'], dal: '2026-08-01', al: '2026-12-31' })), [1]);
+});
+
+test('un viaggio senza date entra solo finche’ non si sceglie un periodo', () => {
+  // Senza date non si sa dove collocarlo: tenerlo dentro un periodo scelto
+  // sarebbe dire che c'era, e non lo sappiamo.
+  const viaggi = [v(1, null, null)];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, {})), [1]);
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { anni: ['2026'] })), []);
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { dal: '2026-01-01' })), []);
+});
+
+test('lo stato e la ricerca restano, perche’ sono del viaggio', () => {
+  const viaggi = [v(1, '2026-06-01', '2026-06-10', { stato: 'open', titolo: 'Cresima Paolo' }),
+                  v(2, '2026-09-01', '2026-09-05', { titolo: 'Lofoten' })];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { stati: ['open'] })), [1]);
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { cerca: 'cresima' })), [1]);
+});
+
+test('un viaggio aperto senza rientro arriva fino a oggi', () => {
+  // `a` lo risolve la pagina come fa `giorniViaggio`; qui si prova che un
+  // viaggio aperto che e' cominciato prima del periodo ci rientra.
+  const oggi = new Date().toISOString().slice(0, 10);
+  const viaggi = [v(1, '2020-01-01', oggi, { stato: 'open' })];
+  assert.deepEqual(idsDi(viaggiCheContano(viaggi, { dal: oggi, al: oggi })), [1]);
+});
+
+// ---------------------------------------------------------------------------
+// I totali: km guidati e ore al volante dei viaggi in elenco.
+const totaliDeiViaggi = presaDalSorgente('totaliDeiViaggi');
+
+test('i totali sommano esattamente i viaggi in elenco', () => {
+  // Il riquadro e le righe della tabella devono dire la stessa cosa: chi entra
+  // lo decide `viaggiCheContano`, qui non si scarta piu' niente. Un viaggio
+  // tolto solo dal totale farebbe un riquadro che non torna con le sue righe.
+  const dati = { 1: { km: 476, minuti_guida: 600 }, 2: { km: 449, minuti_guida: 320 } };
+  const r = totaliDeiViaggi(['1', '2', '0'], id => dati[id]);
+  assert.equal(r.km, 925);
+  assert.equal(r.minuti, 920);
+});
+
+test('una chiave che non e’ un viaggio non porta chilometri', () => {
+  // «Senza viaggio» sta in elenco con le sue uscite, ma non ha tappe.
+  assert.deepEqual(totaliDeiViaggi(['0'], () => undefined), { km: 0, minuti: 0 });
+});
+
+test('il cruscotto passa i viaggi ai totali, non gli allenamenti', () => {
+  const i = app.indexOf('const disegna = () => {');
+  const j = app.indexOf('viaggiCheContano(', i);
+  assert.ok(i > 0 && j > i, 'il cruscotto non chiede piu’ quali viaggi contano');
+  const k = app.indexOf('viaggiDelCruscotto(', i);
+  assert.ok(k > 0 && app.slice(k, app.indexOf(';', k)).split(',').length >= 3,
+    'i viaggi non arrivano all’elenco del cruscotto');
 });
