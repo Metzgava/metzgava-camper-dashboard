@@ -26,6 +26,13 @@ export function dichiarazione(src, nome) {
   for (let i = m.index; i < src.length; i++) {
     const c = src[i];
     if (virg) { if (c === '\\') i++; else if (c === virg) virg = null; continue; }
+    // I commenti vanno saltati, non letti. Questo progetto scrive in italiano:
+    // «e'», «piu'», «perche'» sono pieni di apostrofi, e un apostrofo preso per
+    // l'inizio di una stringa si mangia il codice fino al successivo, sballando
+    // il conto delle graffe. La dichiarazione finirebbe nel punto sbagliato e la
+    // prova direbbe «SyntaxError» invece di dire cosa non va.
+    if (c === '/' && src[i + 1] === '/') { i = src.indexOf('\n', i); if (i < 0) break; continue; }
+    if (c === '/' && src[i + 1] === '*') { i = src.indexOf('*/', i) + 1; continue; }
     if (c === '"' || c === "'" || c === '`') { virg = c; continue; }
     if ('({['.includes(c)) { prof++; if (c === '{') aperta = true; }
     else if (')}]'.includes(c)) {

@@ -15,9 +15,11 @@ import assert from 'node:assert/strict';
 import { sorgente, dichiarazione, esegui } from './sorgente.js';
 
 const server = sorgente('src/routes/trips.js');
+const mezzi = sorgente('src/lib/mezzi.js');
 const browser = sorgente('public/app.js');
 
-const SRV = esegui(server, ['MEZZI', 'mezzoValido', 'A_MUSCOLI']);
+const SRV = { ...esegui(server, ['MEZZI', 'mezzoValido']),
+              ...esegui(mezzi, ['A_MUSCOLI']) };
 const WEB = esegui(browser, ['MEZZI', 'MEZZO_ICONA', 'DURATA_MEZZO', 'A_MUSCOLI']);
 
 test('bici e piedi sono mezzi veri, anche per il server', () => {

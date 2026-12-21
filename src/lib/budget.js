@@ -1,3 +1,4 @@
+import { A_MUSCOLI } from './mezzi.js';
 // I conti di un budget che non è ancora stato speso.
 //
 // La regola di questo file: ogni numero porta con sé **come** è stato contato.
@@ -54,5 +55,22 @@ export function pedaggiPrevisti({ kmPedaggio, tariffa }) {
   return {
     importo: dueDecimali(km * t),
     conto: `${comeSiScrive(km)} km di strada a pagamento × ${comeSiScrive(t, 2)} €/km (stima)`,
+  };
+}
+
+// Quanto costa percorrere una variante di strada: litri, gasolio e pedaggio.
+//
+// **Non per tutti i mezzi.** Una bici non beve gasolio e non paga l'autostrada,
+// e una scheda che le mettesse sotto «4,0 l - 9,00 EUR» non sporcherebbe nessun
+// totale, ma racconterebbe una cosa falsa a chi la legge: e' la stessa bugia
+// tranquilla dei chilometri sommati, detta in piccolo. Per chi va a muscoli i
+// tre numeri non esistono, e `null` dice «non esiste», non «zero».
+export function costiVariante(v, { kmL, prezzo, tariffa, mezzo }) {
+  if (A_MUSCOLI.has(String(mezzo || 'camper'))) return { litri: null, gasolio: null, pedaggio: null };
+  return {
+    litri: +(v.distance_km / kmL).toFixed(1),
+    gasolio: +(v.distance_km / kmL * prezzo).toFixed(2),
+    // Dei pedaggi si conoscono i chilometri, non la tariffa: il costo e' una stima
+    pedaggio: v.pedaggio_km != null ? +(v.pedaggio_km * tariffa).toFixed(2) : null,
   };
 }

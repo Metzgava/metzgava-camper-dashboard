@@ -2,6 +2,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import { q } from '../lib/db.js';
 import { wrap, num, haversineKm } from '../lib/util.js';
+import { A_MUSCOLI } from '../lib/mezzi.js';
+import { costiVariante } from '../lib/budget.js';
 import { proposteDi } from './proposte.js';
 import { percorsiConTappe, sannoEvitareIPedaggi, route, geocode, poisAlongRoute, linkPark4night, numeroPark4night, linkPark4nightPosto, percorsoVicinoAiKm, percorsoPerIPunti, puntiDichiarati } from '../lib/geo.js';
 import { readCarlockFile, mergeTrips, addressCandidates, shortName, nomeTappa } from '../lib/carlock.js';
@@ -46,12 +48,6 @@ export const MEZZI = {
   piedi: { nome: 'A piedi', icona: '\ud83e\udd7e' },
 };
 const mezzoValido = m => Object.prototype.hasOwnProperty.call(MEZZI, String(m || '')) ? String(m) : 'camper';
-// I mezzi che si muovono a muscoli: non consumano gasolio, non pagano
-// pedaggi e non hanno un biglietto, quindi i loro chilometri non vanno
-// ne' nei totali del camper ne' nel secchio degli altri mezzi, che e'
-// quello dei biglietti. Il browser ha il suo elenco uguale a questo: fra
-// le due parti non c'e' un modulo in comune, e una prova li confronta.
-export const A_MUSCOLI = new Set(['bici', 'piedi']);
 const testoCorto = (v, n) => { const t = String(v ?? '').trim(); return t ? t.slice(0, n) : null; };
 // Quello che si sa del viaggio altrui: chi lo fa, con che numero, a che ora,
 // quanto costa, a quali condizioni e con quale sconto
@@ -67,6 +63,7 @@ const datiMezzo = b => ({
   end_time: oraValida(b?.end_time),
 });
 const inCamper = l => mezzoValido(l?.mezzo) === 'camper';
+const aMuscoli = l => A_MUSCOLI.has(mezzoValido(l?.mezzo));
 
 // Un numero che puo' mancare: `undefined` vuol dire che la casella non e'
 // arrivata affatto e il valore di prima resta; una casella vuota vuol dire
@@ -213,35 +210,72 @@ const minutiInStrada = l => {
   return b >= a ? b - a : b + 1440 - a;
 };
 
+// I conti che si ricavano dalle sole tappe, senza toccare il database: quanto
+// si e' guidato, quanto si e' viaggiato col biglietto di qualcun altro, e
+// quanto si e' andati a muscoli. Sta fuori da `tripTotals` perche' le somme si
+// possono provare una per una, le quattro interrogazioni no.
+//
+// Tre secchi, non due. Gli altri mezzi sono quelli col **biglietto**: hanno una
+// compagnia, un codice, una tariffa. Bici e piedi non hanno niente di tutto
+// questo, e messi li' direbbero che una traversata per Oban e quaranta
+// chilometri a Vatersay sono la stessa cosa. Fuori dai km totali, fuori dai
+// pedaggi, fuori dalle ore di guida: un giro in bici non sposta il camper.
+const contiDelleTappe = (tappe) => {
+  const guidate = tappe.filter(inCamper);
+  const muscoli = tappe.filter(aMuscoli);
+  const altre = tappe.filter(l => !inCamper(l) && !aMuscoli(l));
+  const somma = (xs, c) => xs.reduce((a, l) => a + (+l[c] || 0), 0);
+  const minuti = xs => xs.reduce((a, l) => a + (l.duration_min || 0), 0);
+  const perMezzo = xs => {
+    const o = {};
+    for (const l of xs) {
+      const k = mezzoValido(l.mezzo);
+      o[k] = { n: (o[k]?.n || 0) + 1, km: (o[k]?.km || 0) + (+l.distance_km || 0), minuti: (o[k]?.minuti || 0) + (l.duration_min || 0) };
+    }
+    for (const k of Object.keys(o)) o[k].km = +o[k].km.toFixed(1);
+    return o;
+  };
+  const km = somma(guidate, 'distance_km');
+  const kmAltri = somma(altre, 'distance_km');
+  // Un dislivello che non e' stato misurato e' `null`, e sommato come zero
+  // direbbe che il viaggio sale meno di quanto sale. Si sommano solo i
+  // misurati, e si dice quanti mancano: uno zero misurato - Howmore ha 10
+  // metri - e' una misura, non un buco.
+  const misurate = muscoli.filter(l => l.salita_m != null);
+  return {
+    km: +km.toFixed(1),
+    minutes: minuti(guidate),
+    legs: tappe.length,
+    minuti_strada: guidate.reduce((a, l) => a + (minutiInStrada(l) ?? l.duration_min ?? 0), 0),
+    tappe_con_soste: tappe.filter(l => String(l.external_id || '').includes('+') && (minutiInStrada(l) ?? 0) <= (l.duration_min || 0)).length,
+    // I chilometri di autostrada escono dal camper e dagli altri mezzi: un
+    // pedaggio scritto su un giro in bici e' un dato sbagliato, non un costo.
+    pedaggio_km: +somma([...guidate, ...altre], 'pedaggio_km').toFixed(1),
+    km_totali: +(km + kmAltri).toFixed(1),
+    altri_mezzi: altre.length ? { n: altre.length, km: +kmAltri.toFixed(1), per_mezzo: perMezzo(altre) } : null,
+    a_muscoli: muscoli.length ? {
+      n: muscoli.length,
+      km: +somma(muscoli, 'distance_km').toFixed(1),
+      minuti: minuti(muscoli),
+      salita_m: misurate.length ? somma(misurate, 'salita_m') : null,
+      salita_ignota: muscoli.length - misurate.length,
+      per_mezzo: perMezzo(muscoli),
+    } : null,
+  };
+};
+
 async function tripTotals(tripId) {
   const byCat = (await q('SELECT category, sum(amount * rate)::float AS total, count(*)::int AS n FROM expenses WHERE trip_id=$1 GROUP BY category ORDER BY total DESC', [tripId])).rows;
   // Le ore di guida sono la somma delle durate delle tappe. Il tempo in strada
   // e' un'altra cosa: fra la partenza e l'arrivo di una tappa che unisce piu'
   // tragitti ci sono anche le soste, e quelle non si guidano.
-  const tappe = (await q('SELECT distance_km, duration_min, start_time, end_time, external_id, pedaggio_km, mezzo FROM legs WHERE trip_id=$1', [tripId])).rows;
+  const tappe = (await q('SELECT distance_km, duration_min, start_time, end_time, external_id, pedaggio_km, mezzo, salita_m FROM legs WHERE trip_id=$1', [tripId])).rows;
   // I chilometri di un traghetto o di un aereo non sono chilometri di camper, e
   // le sue ore non sono ore di guida: si contano a parte, altrimenti un volo
   // farebbe credere di aver guidato per tutta Europa
-  const guidate = tappe.filter(inCamper), altre = tappe.filter(l => !inCamper(l));
-  const legs = {
-    km: guidate.reduce((a, l) => a + (+l.distance_km || 0), 0),
-    minutes: guidate.reduce((a, l) => a + (l.duration_min || 0), 0),
-    n: tappe.length,
-  };
-  const kmAltri = altre.reduce((a, l) => a + (+l.distance_km || 0), 0);
-  const perMezzo = {};
-  for (const l of altre) {
-    const k = mezzoValido(l.mezzo);
-    perMezzo[k] = { n: (perMezzo[k]?.n || 0) + 1, km: +((perMezzo[k]?.km || 0) + (+l.distance_km || 0)).toFixed(1), minuti: (perMezzo[k]?.minuti || 0) + (l.duration_min || 0) };
-  }
-  const strada = guidate.reduce((a, l) => a + (minutiInStrada(l) ?? l.duration_min ?? 0), 0);
-  // Una tappa che unisce piu' tragitti e la cui durata copre tutto l'intervallo
-  // fra partenza e arrivo non sta dicendo il tempo di guida: dentro ci sono le
-  // soste fra un tragitto e l'altro. Si conta a parte, e si dice.
-  const soloStrada = tappe.filter(l => String(l.external_id || '').includes('+') && (minutiInStrada(l) ?? 0) <= (l.duration_min || 0)).length;
+  const conti = contiDelleTappe(tappe);
   const fuel = (await q(`SELECT coalesce(sum((meta->>'liters')::float),0) AS liters FROM expenses WHERE trip_id=$1 AND category='gasolio' AND auto=true`, [tripId])).rows[0];
   const total = byCat.reduce((a, b) => a + b.total, 0);
-  const kmTotali = legs.km + kmAltri;
   // Il costo al km e' quello di muovere il camper: gasolio e pedaggi, sui
   // chilometri guidati. Dentro al totale del viaggio ci sono anche i campeggi,
   // i ristoranti e i biglietti dei traghetti: sono spese della vacanza, non
@@ -249,12 +283,12 @@ async function tripTotals(tripId) {
   // niente - cambierebbe a seconda di quanto si e' mangiato.
   const spesaStrada = byCat.filter(c => c.category === 'gasolio' || c.category === 'pedaggi')
     .reduce((a, b) => a + b.total, 0);
-  return { total: +total.toFixed(2), by_category: byCat, km: +legs.km.toFixed(1), minutes: legs.minutes, minuti_strada: strada, tappe_con_soste: soloStrada,
-    pedaggio_km: +tappe.reduce((a, l) => a + (+l.pedaggio_km || 0), 0).toFixed(1),
-    altri_mezzi: altre.length ? { n: altre.length, km: +kmAltri.toFixed(1), per_mezzo: perMezzo } : null,
-    legs: legs.n, liters: +(+fuel.liters).toFixed(1), km_totali: +kmTotali.toFixed(1),
+  return { total: +total.toFixed(2), by_category: byCat, ...conti,
+    liters: +(+fuel.liters).toFixed(1),
     costo_strada: +spesaStrada.toFixed(2),
-    cost_per_km: legs.km ? +(spesaStrada / legs.km).toFixed(3) : null };
+    // Un viaggio di soli giri a piedi non ha chilometri guidati: il costo al
+    // chilometro non esiste, e non e' zero.
+    cost_per_km: conti.km ? +(spesaStrada / conti.km).toFixed(3) : null };
 }
 
 // ---- impostazioni veicolo ----
@@ -366,12 +400,10 @@ router.post('/route/opzioni', wrap(async (req, res) => {
   const kmL = num(req.body?.km_per_liter, s.vehicle?.km_per_liter || 10) || 10;
   const prezzo = num(req.body?.fuel_price, s.vehicle?.fuel_price || 1.75);
   const tariffa = num(req.body?.toll_per_km, s.vehicle?.toll_per_km ?? 0.09);
+  const mezzo = mezzoValido(req.body?.mezzo);
   const varianti = (await percorsiConTappe(punti)).map(v => ({
     ...v,
-    litri: +(v.distance_km / kmL).toFixed(1),
-    gasolio: +(v.distance_km / kmL * prezzo).toFixed(2),
-    // Dei pedaggi si conoscono i chilometri, non la tariffa: il costo e' una stima
-    pedaggio: v.pedaggio_km != null ? +(v.pedaggio_km * tariffa).toFixed(2) : null,
+    ...costiVariante(v, { kmL, prezzo, tariffa, mezzo }),
   }));
   res.json({ varianti, km_per_liter: kmL, fuel_price: prezzo, toll_per_km: tariffa, pedaggi_evitabili: sannoEvitareIPedaggi() });
 }));

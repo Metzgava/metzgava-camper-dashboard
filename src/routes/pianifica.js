@@ -10,7 +10,7 @@ import { q } from '../lib/db.js';
 import { wrap, num } from '../lib/util.js';
 import { requireAuth } from './auth.js';
 import { proposteDi, fanneUnaSosta } from './proposte.js';
-import { gasolioPrevisto, campeggiPrevisti, pedaggiPrevisti } from '../lib/budget.js';
+import { gasolioPrevisto, campeggiPrevisti, pedaggiPrevisti, costiVariante } from '../lib/budget.js';
 import { contoIpotesi } from '../lib/ipotesi.js';
 import { capisciIncollato } from '../lib/cassetta.js';
 import { tappeDaPercorso } from '../lib/tappe.js';
@@ -308,17 +308,14 @@ const puntiBuoni = punti => (punti || [])
   .map(p => ({ name: String(p.name || p.nome || '').slice(0, 200), lat: +p.lat, lon: +p.lon }))
   .slice(0, 12);
 
-export async function contaVarianti(punti) {
+export async function contaVarianti(punti, mezzo = 'camper') {
   const s = (await q(`SELECT value FROM settings WHERE key='vehicle'`)).rows[0]?.value || {};
   const kmL = num(s.km_per_liter, 10) || 10;
   const prezzo = num(s.fuel_price, 1.75);
   const tariffa = num(s.toll_per_km, 0.09);
   return (await percorsiConTappe(punti)).map(v => ({
     ...v,
-    litri: +(v.distance_km / kmL).toFixed(1),
-    gasolio: +(v.distance_km / kmL * prezzo).toFixed(2),
-    // Dei pedaggi si conoscono i chilometri, non la tariffa: il costo e' una stima
-    pedaggio: v.pedaggio_km != null ? +(v.pedaggio_km * tariffa).toFixed(2) : null,
+    ...costiVariante(v, { kmL, prezzo, tariffa, mezzo }),
   }));
 }
 
