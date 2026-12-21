@@ -75,6 +75,12 @@ const etichetta = c => ETICHETTE[c]
     : c);
 
 const BOLLI = { misurato: 'misurato', stima: 'stima', incompleto: 'incompleto' };
+
+// L'unita' delle righe a due stati dell'Impianto. **E' una copia** di
+// `UNITA_SI_NO` in `src/lib/impianto-fissi.js`: la pagina e' servita al
+// browser e non puo' importare da `src/`. Le due copie le tiene insieme una
+// prova, in test/impianto-si-no.test.js.
+const UNITA_SI_NO = 'sì/no';
 const bollo = base => `<span class="bollo ${base}">${BOLLI[base] || base}</span>`;
 
 // Da che parte sta andando la Bluetti: entra piu' di quanto esce, o il
@@ -1680,8 +1686,13 @@ async function vistaImpianto() {
         <div class="perche">${esc(r.nota || '')}</div>
       </div>
       <div style="width:132px;flex:none">
-        <input type="number" step="any" data-chiave="${esc(r.chiave)}" value="${r.valore ?? ''}" placeholder="—">
-        <div class="perche" style="text-align:right">${esc(r.unita || '')}</div>
+        ${r.unita === UNITA_SI_NO
+          ? `<select data-chiave="${esc(r.chiave)}">
+               <option value="0"${Number(r.valore) ? '' : ' selected'}>no</option>
+               <option value="1"${Number(r.valore) ? ' selected' : ''}>sì</option>
+             </select>`
+          : `<input type="number" step="any" data-chiave="${esc(r.chiave)}" value="${r.valore ?? ''}" placeholder="—">`}
+        <div class="perche" style="text-align:right">${r.unita === UNITA_SI_NO ? '' : esc(r.unita || '')}</div>
       </div>
     </div>`).join('');
   const taratura = await bloccoTaratura();
