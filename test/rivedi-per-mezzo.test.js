@@ -279,3 +279,41 @@ test('i punti del viaggio sono quelli dove il camper ci arriva', () => {
   assert.deepEqual(conIlCamper(tappe).map(l => l.mezzo), ['camper', 'traghetto'],
     'il camper sale sul traghetto, in bici no');
 });
+
+// ---- Il tasto che porta al punto sulla mappa ----
+//
+// Da una riga - una tratta, un allenamento, una sosta notturna - si vuole
+// vedere **dov'e'**. Il tasto Maps apre Google e porta via dalla pagina; qui
+// serve il contrario: restare, e farsi inquadrare il punto sulla mappa del
+// viaggio che si ha gia' sotto gli occhi.
+test('ogni cosa sulla mappa ha una chiave sua', () => {
+  const src = sorgente('public/app.js');
+  const { chiaveMappa } = esegui(src, ['chiaveMappa']);
+  assert.equal(chiaveMappa('tappa', 12), 'tappa:12');
+  assert.equal(chiaveMappa('sosta', 'a7'), 'sosta:a7');
+  // Senza id non si fabbrica una chiave che poi non trova niente.
+  assert.equal(chiaveMappa('tappa', null), null);
+  assert.equal(chiaveMappa('tappa', undefined), null);
+  assert.equal(chiaveMappa('', 3), null);
+});
+
+test('le tre righe hanno il tasto, e punta alla cosa giusta', () => {
+  const src = sorgente('public/app.js');
+  for (const [tipo, dove] of [['tappa', 'data-del-leg'], ['allenamento', 'href="#/allenamento/'], ['sosta', 'data-sosta-riga']]) {
+    assert.ok(src.includes(`chiaveMappa('${tipo}'`), `nessun tasto per ${tipo} (riga con ${dove})`);
+  }
+  assert.match(src, /data-vaia="\$\{/, 'il tasto non porta nessuna chiave');
+  assert.match(src, /\[data-vaia\]/, 'nessuno ascolta il tasto');
+});
+
+// Le soste notturne non erano disegnate affatto: sulla mappa c'erano le aree
+// sosta cercate e i posti della lavagna, ma non quelli dove si dorme davvero.
+// Un tasto che porta a un punto che non c'e' non porta da nessuna parte.
+test('le soste notturne stanno sulla mappa', () => {
+  const src = sorgente('public/app.js');
+  const i = src.indexOf('function mappaDelViaggio');
+  const corpo = src.slice(i, i + 14000);
+  assert.ok(/strato\('soste'\)/.test(corpo), 'le soste non hanno uno strato sulla mappa');
+  assert.ok(/segnala\(chiaveMappa\('sosta'/.test(corpo), 'le soste non sono registrate fra i punti raggiungibili');
+  assert.match(src, /data-strato="soste"/, 'le soste non compaiono nella legenda');
+});

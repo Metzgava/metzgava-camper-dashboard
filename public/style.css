@@ -924,3 +924,11 @@ input[type=checkbox], input[type=radio] { width: auto; }
   background: #1f2937; color: #f9fafb; box-shadow: 0 8px 24px rgba(0,0,0,.35);
   font-size: 14px;
 }
+
+/* Il tasto «Dov'è» che da una riga porta al suo punto sulla mappa. Sta
+   defilato finche' non lo si cerca: la riga si legge per quello che dice,
+   non per i tasti che ha in fondo. */
+.btn.sm.ghost[data-vaia] { opacity: .65; padding-inline: 8px; white-space: nowrap; }
+.btn.sm.ghost[data-vaia]:hover, .btn.sm.ghost[data-vaia]:focus-visible { opacity: 1; }
+.item .dove-sosta { order: 9; margin-left: auto; align-self: flex-start; }
+.item > .btn.sm.ghost[data-vaia] { align-self: center; margin-left: 6px; }

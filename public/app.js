@@ -117,6 +117,23 @@ const aMuscoli = l => A_MUSCOLI.has(mezzoDi(l));
 // o a piedi finisce dove il camper non c'e': proporre di parcheggiarlo li', o
 // passare da li' per calcolare la strada, vuol dire mandarlo dove non puo'
 // andare.
+// Come si chiama una cosa sulla mappa, perche' un tasto la ritrovi. Senza id
+// non si fabbrica una chiave: porterebbe a cercare qualcosa che non c'e'.
+const chiaveMappa = (tipo, id) => tipo && id != null && id !== '' ? `${tipo}:${id}` : null;
+
+// Il tasto che da una riga porta al suo punto sulla mappa del viaggio. Maps
+// porta via dalla pagina; questo fa il contrario: resta, e inquadra la cosa
+// sulla mappa che si ha gia' sotto gli occhi.
+const tastoVaiA = (tipo, id, cosa = 'questo punto') => {
+  const k = chiaveMappa(tipo, id);
+  return k ? `<button type="button" class="btn sm ghost" data-vaia="${k}" title="Fammi vedere ${esc(cosa)} sulla mappa">\ud83d\udccd Dov\u2019\u00e8</button>` : '';
+};
+
+// La mappa del viaggio aperta adesso, e come farle inquadrare una cosa. La
+// riempie `mappaDelViaggio`; finche' non c'e' nessuna mappa il tasto non fa
+// niente invece di rompersi.
+let portamiSullaMappa = null;
+
 const conIlCamper = tappe => (tappe || []).filter(l => !A_MUSCOLI.has(mezzoDi(l)));
 
 const stratoDi = l => inCamper(l) ? 'camper' : aMuscoli(l) ? mezzoDi(l) : 'altri';
@@ -3334,6 +3351,7 @@ function legendaViaggio(d, opz = {}) {
           ${['bici', 'piedi'].filter(m => legs.some(l => mezzoDi(l) === m)).map(m => `<span class="voce" data-strato="${m}"><i class="tratteggio" style="border-top-color:${COLORE_MEZZO[m]}"></i>${MEZZI[m][0]} ${MEZZI[m][1]}</span>`).join('')}
           ${discipline.map(d => `<span class="voce" data-strato="sport:${esc(d)}"><i class="tratteggio" style="border-top-color:${coloreSport(d)}"></i>${sportIco(d)} ${esc(d)}</span>`).join('')}
           ${atletiDelViaggio.length > 1 ? '<span class="stacco"></span>' + atletiDelViaggio.map(nome => `<span class="voce" data-strato="atleta:${esc(nome)}"><i class="tratteggio" style="border-top-color:var(--muted);border-top-style:${trattoDi(nome)[1]}"></i>${esc(nome)}</span>`).join('') : ''}
+          ${(d.soste || []).some(x => x.lat != null) ? `<span class="voce" data-strato="soste"><i style="background:${COLORE_SOSTA}"></i>Dove dormiamo</span>` : ''}
           ${conPosto ? `<span class="voce" data-strato="foto">\ud83d\udcf7 ${conPosto} fot${conPosto === 1 ? 'o' : 'o'} nel punto dello scatto</span>` : ''}
           ${daLavagna ? `<span class="voce" data-strato="proposte">\ud83d\uddd2\ufe0f ${daLavagna} dalla lavagna</span>` : ''}
         </div>`;
@@ -3360,6 +3378,9 @@ function mappaDelViaggio(el, d, opz = {}) {
   // I punti di ogni strato si tengono da parte: sono quelli su cui la mappa si
   // stringe quando si chiede di vedere solo quello
   const segna = (chiave, punti) => { (estensioni[chiave] ||= []).push(...punti); };
+  // Dove sta ogni cosa, per chiave: serve al tasto «Dov'è» delle righe.
+  const segnalibri = new Map();
+  const segnala = (chiave, punti, apri) => { if (chiave && punti?.length) segnalibri.set(chiave, { punti, apri }); };
   // Un allenamento sta nello strato della sua disciplina e del suo atleta
   // insieme: cosi' «Escursione» chiama quelle di tutti e due, e «Metz» chiama
   // tutto quello che ha fatto lui, senza doverli disegnare due volte
@@ -3375,7 +3396,7 @@ function mappaDelViaggio(el, d, opz = {}) {
     // perche' quella non e' una strada che si puo' percorrere
     const suGomma = inCamper(l);
     const suoStrato = strato(stratoDi(l));
-    L.polyline(g, { ...stileTratta(l), opacity: .85 })
+    const riga = L.polyline(g, { ...stileTratta(l), opacity: .85 })
       .addTo(suoStrato).bindPopup(`<b>${suGomma ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(capiTratta(l))}<br>${num(l.distance_km)} km${l.duration_min > 0 ? ` · ${dur(l.duration_min * 60)}` : ''}${l.compagnia || l.codice ? `<br>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}` : ''}${l.start_time ? `<br>${esc(l.start_time)}–${esc(l.end_time || '')}` : ''}`);
     L.marker([l.from_lat, l.from_lon], { icon: pin(stileTratta(l).color, i + 1) }).addTo(suoStrato).bindPopup(esc(l.from_name));
     if (i === legs.length - 1) L.marker([l.to_lat, l.to_lon], { icon: pin('#dc2626', '🏁') }).addTo(suoStrato).bindPopup(esc(l.to_name));
@@ -3387,6 +3408,7 @@ function mappaDelViaggio(el, d, opz = {}) {
       L.marker([+v.lat, +v.lon], { icon: dotIcon(COLORE_CAMPER, '\u2022') }).addTo(suoStrato)
         .bindPopup(`<b>${esc(v.nome)}</b><br>ci siete passati: la riga passa di qui`));
     segna(stratoDi(l), g);
+    segnala(chiaveMappa('tappa', l.id), g, () => riga.openPopup());
     (l.pois?.stops || []).forEach(s => L.marker([s.lat, s.lon], { icon: dotIcon('#f59e0b', s.kind === 'area_sosta' ? '🅿️' : s.kind === 'campeggio' ? '⛺' : '🚰') }).addTo(suoStrato).bindPopup(`<b>${esc(s.name)}</b><br>${s.kind.replace('_', ' ')}${s.fee ? '<br>Tariffa: ' + esc(s.fee) : ''}${s.website ? `<br><a href="${esc(s.website)}" target="_blank">sito</a>` : ''}`));
   });
   // Un allenamento senza traccia \u2014 il nuoto in piscina, la camminata sul tapis
@@ -3423,12 +3445,13 @@ function mappaDelViaggio(el, d, opz = {}) {
       if (!l) return;
       punto = [l.lat, l.lon]; circa = true; dove = l.dove; dedotti++;
     }
-    L.marker(punto, { icon: pinSport(w.sport, circa), zIndexOffset: 300, riseOnHover: true })
+    const segno = L.marker(punto, { icon: pinSport(w.sport, circa), zIndexOffset: 300, riseOnHover: true })
       .addTo(strato(chiaveSport(w)))
       .bindTooltip(`<b>${esc(w.name || w.sport || 'Allenamento')}</b><br>${fdt(w.started_at)} \u00b7 ${esc(w.athlete)}${w.distance_m ? ' \u00b7 ' + km + ' km' : ''} \u00b7 ${dur(w.duration_s)}${circa ? `<br><i>senza traccia \u00b7 ${esc(dove)}</i>` : ''}`, { direction: 'top', offset: [0, -14] })
       .on('click', () => { if (!ospite) location.hash = '#/allenamento/' + w.id; });
     if (circa) bounds.push(punto);
     segna(chiaveSport(w), [punto]);
+    segnala(chiaveMappa('allenamento', w.id), traccia || [punto], () => segno.openTooltip());
   });
   // La legenda si scrive prima di sapere quanti allenamenti finiranno in un posto
   // dedotto: il conto vero si sa solo dopo averli messi, e si aggiunge qui
@@ -3448,6 +3471,23 @@ function mappaDelViaggio(el, d, opz = {}) {
     bounds.push([p.lat, p.lon]);
     segna('foto', [[p.lat, p.lon]]);
   });
+  // **Dove si dorme.** Fino al 21/12/2026 sulla mappa c'erano le aree sosta
+  // cercate intorno alle destinazioni e i posti della lavagna, ma non quelli
+  // dove si dorme davvero: la cosa piu' concreta del viaggio era l'unica che
+  // non si vedeva. Hanno il loro strato, cosi' si possono guardare da soli.
+  soste.filter(x => x.lat != null && x.lon != null).forEach(x => {
+    const n = notti(x.from_date, x.to_date);
+    const segno = L.marker([+x.lat, +x.lon], { icon: dotIcon(COLORE_SOSTA, tipoIco(x.kind)), zIndexOffset: 200 })
+      .addTo(strato('soste'))
+      .bindPopup(`<b>${tipoIco(x.kind)} ${esc(x.name)}</b>`
+        + (x.from_date ? `<br>${fdate(x.from_date)}${n ? ` \u00b7 ${n} ${n === 1 ? 'notte' : 'notti'}` : ''}` : '<br><i>giorni da decidere</i>')
+        + (x.stars ? `<br>${stelline(x.stars)}` : '')
+        + `<br>${tastiPortami(+x.lat, +x.lon, x.name, 'btn sm')}`);
+    bounds.push([+x.lat, +x.lon]);
+    segna('soste', [[+x.lat, +x.lon]]);
+    segnala(chiaveMappa('sosta', x.id), [[+x.lat, +x.lon]], () => segno.openPopup());
+  });
+
   // I posti ancora da decidere: si vedono insieme a tutto il resto, che e' il
   // momento in cui si capisce se il giro sta in piedi o se si zigzaga. Scelto
   // col verde di casa, da decidere in giallo, scartato spento.
@@ -3545,6 +3585,17 @@ function mappaDelViaggio(el, d, opz = {}) {
   }).filter(Boolean);
 
   // Un allenamento solo, dal suo rigo nell'elenco del viaggio
+  // Il tasto \u00abDov'\u00e8\u00bb di una riga qualsiasi. Delegato, perche' le liste si
+  // ridisegnano: le soste quando se ne aggiunge una, le tappe quando si
+  // riordinano. Un ascoltatore per riga morirebbe al primo ridisegno.
+  // preventDefault perche' la riga dell'allenamento e' tutta un collegamento.
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest && e.target.closest('[data-vaia]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if (portamiSullaMappa) portamiSullaMappa(b.dataset.vaia);
+  });
+
   $$('[data-rivedi-uno]').forEach(b => b.onclick = e => {
     e.preventDefault(); e.stopPropagation();
     const w = workouts.find(x => x.id === +b.dataset.rivediUno);
@@ -3685,6 +3736,23 @@ function mappaDelViaggio(el, d, opz = {}) {
     const punti = scelti.flatMap(k => estensioni[k] || []);
     if (punti.length) map.fitBounds(punti, { padding: [40, 40], maxZoom: 15 });
   });
+
+  // Il tasto «Dov'è» di una riga finisce qui. Riaccende tutto - se si stava
+  // guardando un solo strato, la cosa cercata potrebbe stare in un altro e
+  // non comparire affatto - poi inquadra e apre il suo cartellino. Un punto
+  // solo non si puo' «inquadrare»: li' si sceglie uno zoom da cui si capisce
+  // ancora dove si è.
+  portamiSullaMappa = chiave => {
+    const b = segnalibri.get(chiave);
+    if (!b) return false;
+    tutto();
+    if (b.punti.length === 1) map.setView(b.punti[0], Math.max(map.getZoom(), 14));
+    else map.fitBounds(b.punti, { padding: [50, 50], maxZoom: 15 });
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => b.apri?.(), 350);
+    return true;
+  };
+
   return map;
 }
 
@@ -3866,7 +3934,7 @@ async function viewTrip(id) {
         }</div>`;
       })() : ''}
       ${rigaCosti(l)}
-      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon }, [], '', MODO_MAPS[mezzoDi(l)] || 'driving')}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a>${aMuscoli(l) ? '' : `<a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>`}${eCasa(l.to_name) || aMuscoli(l) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
+      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon }, [], '', MODO_MAPS[mezzoDi(l)] || 'driving')}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a>${aMuscoli(l) ? '' : `<a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>`}${eCasa(l.to_name) || aMuscoli(l) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}${tastoVaiA('tappa', l.id, capiTratta(l))}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
   // Ogni materiale si presenta per quello che e': l'appunto si legge, il link
   // si apre, l'immagine si guarda, il file si scarica
   const pesoFile = n => !n ? '' : n > 1048576 ? `${num(n / 1048576, 1)} MB` : `${num(n / 1024, 0)} kB`;
@@ -4006,7 +4074,7 @@ async function viewTrip(id) {
         const km = suoi.reduce((a, w) => a + (w.distance_m || 0), 0) / 1000;
         return `<div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>\ud83d\udc5f ${esc(nome)}</h2>
           <div class="small muted"><i class="segno-atleta" style="border-top-style:${trattoDi(nome)[1]}"></i> ${suoi.length} ${suoi.length === 1 ? 'uscita' : 'uscite'}${km >= 0.1 ? ` \u00b7 ${num(km)} km` : ''}</div></div>
-          <div class="list">${suoi.map(w => `<a class="item" href="#/allenamento/${w.id}"><div class="sport-ico">${sportIco(w.sport)}</div><div class="grow"><div class="title">${esc(w.name || w.sport || 'Allenamento')}</div><div class="meta">${fdt(w.started_at)} \u00b7 ${num((w.distance_m || 0) / 1000)} km \u00b7 ${dur(w.duration_s)}${w.elevation_up_m ? ' \u00b7 \u26f0\ufe0f ' + w.elevation_up_m + ' m' : ''}${w.hr_avg ? ' \u00b7 \u2764\ufe0f ' + w.hr_avg : ''}${w.calories ? ' \u00b7 \ud83d\udd25 ' + w.calories : ''}</div></div>${w.track?.length > 1 ? `<button class="btn ghost icon rivedi-uno" data-rivedi-uno="${w.id}" title="Rivedi questo percorso sulla mappa">\u25b6</button>` : ''}</a>`).join('')}</div></div>`;
+          <div class="list">${suoi.map(w => `<a class="item" href="#/allenamento/${w.id}"><div class="sport-ico">${sportIco(w.sport)}</div><div class="grow"><div class="title">${esc(w.name || w.sport || 'Allenamento')}</div><div class="meta">${fdt(w.started_at)} \u00b7 ${num((w.distance_m || 0) / 1000)} km \u00b7 ${dur(w.duration_s)}${w.elevation_up_m ? ' \u00b7 \u26f0\ufe0f ' + w.elevation_up_m + ' m' : ''}${w.hr_avg ? ' \u00b7 \u2764\ufe0f ' + w.hr_avg : ''}${w.calories ? ' \u00b7 \ud83d\udd25 ' + w.calories : ''}</div></div>${w.track?.length > 1 ? `<button class="btn ghost icon rivedi-uno" data-rivedi-uno="${w.id}" title="Rivedi questo percorso sulla mappa">\u25b6</button>` : ''}${tastoVaiA('allenamento', w.id, w.name || w.sport || 'questa uscita')}</a>`).join('')}</div></div>`;
       }).join('') : '<div class="card pad-0"><div style="padding:14px 16px 6px"><h2>Allenamenti del viaggio</h2></div><div class="empty">Gli allenamenti nelle date del viaggio compaiono qui automaticamente.</div></div>'}
     </div>`, trip.title);
 
@@ -4473,6 +4541,7 @@ const sostaRiga = (s, foto = [], copertina = null) => {
       + (n ? ` \u00b7 ${n} ${n === 1 ? 'notte' : 'notti'}` : '');
   return `<div class="item sosta" data-sosta-riga="${s.id}"><div class="item-main" style="cursor:default">
     <div class="sport-ico">${tipoIco(s.kind)}</div>
+    <div class="dove-sosta">${s.lat != null ? tastoVaiA('sosta', s.id, s.name) : ''}</div>
     <div class="grow"><div class="title">${esc(s.name)}${s.stars ? ` <span class="stelle" title="${s.stars} su 5">${stelline(s.stars)}</span>` : ''}</div>
       <div class="meta"><span class="badge ${s.kind === 'sosta' ? '' : 'ok'}">${esc(tipoNome(s))}</span> \u00b7 ${quando}${s.cost != null ? ` \u00b7 <b>${importoConValuta(s.cost, s.currency, s.rate)}</b>` : ''}${s.cost > 0 ? (s.in_spese ? ' \u00b7 <span class="badge ok" title="Il costo \u00e8 fra le spese del viaggio">nelle spese</span>' : ' \u00b7 <span class="badge warn" title="La spesa l\u2019hai tolta: il tasto \ud83d\udcb6 la rimette">fuori dalle spese</span>') : ''}</div>
       ${s.motivo ? `<div class="meta"><b>\ud83d\udcac ${esc(s.motivo)}</b></div>` : ''}
@@ -5405,6 +5474,9 @@ const COLORE_PIEDI = '#ca8a04';
 // misurata: quello che cambia e' chi l'ha percorsa, e con cosa.
 const TRATTO_A_MUSCOLI = '6 4';
 const COLORE_MEZZO = { bici: COLORE_BICI, piedi: COLORE_PIEDI };
+// Dove si dorme: un blu che non si confonde ne' col teal del camper, ne' col
+// giallo delle aree sosta cercate, ne' coi colori dei giri.
+const COLORE_SOSTA = '#2563eb';
 // Come si disegna la riga di una tratta: colore, spessore e tratto.
 //
 // In un posto solo perche' le mappe che disegnano le tappe sono due, e prima
