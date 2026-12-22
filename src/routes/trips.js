@@ -11,7 +11,7 @@ import { creaRubinetto, comeIlFile, comePunti } from '../lib/carlock-api.js';
 import { finestraDaChiedere, oltreLoStorico, mesiDiStorico, segnoDopo } from '../lib/carlock-finestra.js';
 import { leggiTracciati, assegna, cuci, quantoSbagliava, copreLaTappa, lunghezzaKm,
          periodoDelViaggio, dentroIlPeriodo, resoconto } from '../lib/tracciati.js';
-import { numeriDellaTappa, puntiDaUsare, pedaggiDaUsare, pedaggiDichiarati, pedaggiNonTornano, laTappaHaDetto, daRidisegnare, ordineDelleTappe } from '../lib/tappe.js';
+import { numeriDellaTappa, puntiDaUsare, pedaggiDaUsare, pedaggiDichiarati, pedaggiNonTornano, laTappaHaDetto, daRidisegnare, ordineDelleTappe, kmVeri } from '../lib/tappe.js';
 import { puntiDaLinkMaps, seguiLinkBreve } from '../lib/maps.js';
 import { categoriaNuova } from '../lib/categorie.js';
 import { VALUTE, valutaValida, cambioPerSpesa } from '../lib/cambi.js';
@@ -146,6 +146,19 @@ async function syncFuelExpense(legId) {
   // Un traghetto non consuma il gasolio del camper: se la tappa cambia mezzo,
   // la stima che c'era se ne va con lui
   if (!inCamper(leg)) {
+    await q(`DELETE FROM expenses WHERE leg_id=$1 AND category='gasolio' AND auto=true AND NOT edited`, [legId]);
+    return;
+  }
+  // Finche' i chilometri sono quelli previsti dal navigatore, il gasolio non e'
+  // una spesa: sta nel preventivo, dove il conto si rifa' da se' se cambiano i
+  // chilometri. Qui dentro ci finisce quando CarLock ha registrato il tragitto,
+  // o quando il tracciato vero e' stato caricato a mano.
+  //
+  // E la spesa che c'era se ne va: il 22 dicembre 2026 un viaggio di maggio
+  // 2027 diceva 974 euro di gasolio gia' speso, e smettere di crearle non
+  // toglie le ventisei gia' scritte. Non si tocca quella corretta a mano,
+  // perche' li' dentro c'e' un importo vero che nessuno ha chiesto di buttare.
+  if (!kmVeri(leg)) {
     await q(`DELETE FROM expenses WHERE leg_id=$1 AND category='gasolio' AND auto=true AND NOT edited`, [legId]);
     return;
   }

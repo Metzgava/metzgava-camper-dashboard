@@ -262,3 +262,17 @@ export function ordineDelleTappe(tappe) {
   }).map(t => t.id);
 }
 
+
+// I chilometri di questa tappa sono misurati o previsti?
+//
+// Misurati: li ha registrati il tracker a bordo (`source === 'carlock'`),
+// oppure e' stato caricato il tracciato vero del tragitto. Previsti: li ha
+// calcolati il navigatore su una strada che non si e' ancora percorsa.
+//
+// Serve a tenere il gasolio fuori dalle spese finche' non c'e' niente da
+// contare. Il 22 dicembre 2026 un viaggio di maggio 2027 diceva 974 euro di
+// gasolio gia' speso: ventisei spese automatiche nate insieme alle tappe. Un
+// gasolio che non si e' ancora comprato sta nel preventivo, non fra le spese.
+export function kmVeri(tappa) {
+  return tappa?.source === 'carlock' || tappa?.tracciato_vero === true;
+}
