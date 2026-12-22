@@ -87,3 +87,26 @@ test('su uno schermo basso la mappa non si prende tutta l\u2019altezza', () => {
   assert.match(blocco, /max-height:\s*560px/);
   assert.match(fettaDi(css, '.map { height: min(', 90), /dvh/);
 });
+
+// ---- Compito 2: nessun campo fa saltare la pagina ----
+
+test('dove si tocca, i campi sono di 16 px: sotto, Safari ingrandisce la pagina', () => {
+  // Il corpo del documento e' 15 px e i campi lo ereditano. Sotto i 16, iOS
+  // ingrandisce la pagina appena tocchi un campo -- e non torna indietro da
+  // solo. Non e' una questione di larghezza: e' una questione di dito.
+  const blocco = mediaDi(css, 'input, select, textarea { font-size: 16px');
+  assert.match(blocco, /pointer:\s*coarse/);
+  assert.ok(!/max-width/.test(blocco),
+    'anche una finestra larga, se si tocca col dito, ingrandisce la pagina');
+});
+
+test('ingrandire la pagina resta permesso', () => {
+  // La via corta sarebbe «maximum-scale=1»: toglie l'ingrandimento invece di
+  // toglierne il motivo, e con quello toglie a chi non ci vede bene l'unico
+  // modo di leggere la pagina.
+  for (const f of ['public/index.html', 'public/ospite.html']) {
+    const h = sorgente(f);
+    assert.ok(!/maximum-scale/.test(h), f + ': maximum-scale');
+    assert.ok(!/user-scalable/.test(h), f + ': user-scalable');
+  }
+});

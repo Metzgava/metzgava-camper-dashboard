@@ -142,6 +142,18 @@ main { flex: 1; min-width: 0; padding: 24px clamp(16px, 4vw, 40px) 90px; max-wid
 .btn:disabled { opacity: .5; cursor: default; }
 input, select, textarea { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid transparent; border-radius: 11px; padding: 10px 12px; width: 100%; outline: none; }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); background: var(--surface); }
+/* **Sedici, non quindici.** Il corpo del documento e' 15 px e i campi lo
+   ereditano. Safari su iOS, quando tocchi un campo con un corpo minore di 16,
+   ingrandisce la pagina per renderlo leggibile -- e non la rimpicciolisce piu'.
+   Si finisce a scrivere dentro una pagina ingrandita e a trascinarla di lato
+   per vedere il tasto «salva».
+
+   La via corta sarebbe «maximum-scale=1» nel viewport: toglie l'ingrandimento
+   invece di toglierne il motivo, e con quello toglie a chi non ci vede bene
+   l'unico modo di leggere la pagina. Qui si toglie il motivo.
+
+   Solo dove si tocca: col mouse il corpo resta 15 e niente si muove. */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
 input[type=file] { padding: 8px; } input[type=date] { min-height: 42px; }
 label.f { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .field { min-width: 0; } .field.w-sm { flex: 0 0 120px; } .field.w-md { flex: 0 0 180px; }
