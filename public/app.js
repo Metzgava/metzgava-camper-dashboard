@@ -2568,15 +2568,32 @@ function ganciPianifica(id, d) {
   }));
 
   // I giorni teorici: un numero, non una data
-  $$('[data-giorno]').forEach(b => b.onclick = safe(async () => {
+  // Una tendina, non piu' una finestrella in cui battere un numero: ogni voce
+  // porta la sua data, cosi' «giorno 13» si sceglie senza contare dalla
+  // partenza. Trenta voci come minimo, perche' un viaggio in costruzione non
+  // ha ancora ne' date ne' tappe e la tendina sarebbe vuota.
+  $$('[data-giorno]').forEach(b => b.onclick = () => {
     const [dove, quale] = b.dataset.giorno.split(':');
-    const t = await promptDlg('📅 Che giorno del viaggio è?', b.dataset.ora || '', 'Es. 3 — vuoto per togliere il numero');
-    if (t === null) return;
-    const v = t.trim();
-    if (v && !/^\d{1,3}$/.test(v)) return toast('Il giorno è un numero: 1, 2, 3…', true);
-    await api(`/${dove}/${quale}/giorno`, { method: 'PUT', body: { giorno: v === '' ? null : +v } });
-    rifai();
-  }));
+    const voci = giorniPerTendina(d.trip, Math.max(d.numeri?.giorni_teorici || 0, giorniViaggio(d.trip), 30));
+    const ora = b.dataset.ora || '';
+    modal(`<h2>\ud83d\udcc5 Che giorno del viaggio è?</h2>
+      <form id="f" class="stack" style="margin-top:12px">
+        <select name="g">
+          <option value=""${ora === '' ? ' selected' : ''}>nessun giorno</option>
+          ${voci.map(v => `<option value="${v.giorno}"${String(v.giorno) === ora ? ' selected' : ''}>${esc(v.etichetta)}</option>`).join('')}
+        </select>
+        <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Annulla</button><button class="btn primary">Va bene</button></div></form>`,
+      (el, close) => {
+        $('[data-x]', el).onclick = close;
+        $('#f', el).onsubmit = safe(async e => {
+          e.preventDefault();
+          const v = $('[name=g]', el).value;
+          close();
+          await api(`/${dove}/${quale}/giorno`, { method: 'PUT', body: { giorno: v === '' ? null : +v } });
+          rifai();
+        });
+      });
+  });
 
   const fissa = $('#fissa-partenza');
   if (fissa) fissa.onclick = () => partenzaForm(id, d, rifai);
@@ -2818,6 +2835,24 @@ function dateForm(trip, dopo) {
 const pianificatoMaturo = (stato, da, oggi) => {
   if (stato !== 'bozza') return true;
   return !!da && da <= oggi;
+};
+
+// I giorni di un viaggio, da mettere in una tendina. Il numero da solo non
+// dice niente - per sapere che giorno fosse il 13 bisognava contare a mano
+// dalla partenza - e la data da sola non si lega alle soste, che vanno a
+// numero. Vanno insieme.
+//
+// La data si fa sommando giorni a **mezzogiorno UTC** della partenza, come in
+// src/lib/giorni.js: sommando a mezzanotte locale, la notte in cui scatta
+// l'ora legale sparisce un giorno e tutti quelli dopo scalano di uno.
+const giorniPerTendina = (trip, quanti) => {
+  const n = Math.max(+quanti || 0, 1);
+  const parte = trip && trip.start_date ? new Date(iso(trip.start_date) + 'T12:00:00Z') : null;
+  return Array.from({ length: n }, (_, k) => {
+    const giorno = k + 1;
+    if (!parte) return { giorno, etichetta: `giorno ${giorno}` };
+    return { giorno, etichetta: `giorno ${giorno} \u00b7 ${fdate(iso(new Date(parte.getTime() + k * 86400000)))}` };
+  });
 };
 
 const giorniViaggio = t => {
