@@ -12,6 +12,8 @@ import { wrap, num } from '../lib/util.js';
 import { requireAuth } from './auth.js';
 import { proposteDi, fanneUnaSosta } from './proposte.js';
 import { costiTappa } from './trips.js';
+import { tappaScelta } from '../lib/tappe.js';
+import { SOLO_TAPPE_SCELTE } from '../lib/viaggi-maturi.js';
 import { gasolioPrevisto, campeggiPrevisti, pedaggiPrevisti, costiVariante } from '../lib/budget.js';
 import { contoIpotesi } from '../lib/ipotesi.js';
 import { A_MUSCOLI } from '../lib/mezzi.js';
@@ -76,7 +78,7 @@ async function ipotesiDi(trip, percorsi, proposte) {
 async function budgetDi(trip, proposte) {
   const aMano = (await q('SELECT * FROM budget WHERE trip_id=$1 ORDER BY posizione, id', [trip.id])).rows;
   const km = +(await q(`SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'),0)::float AS km
-    FROM legs WHERE trip_id=$1`, [trip.id])).rows[0].km;
+    FROM legs WHERE trip_id=$1 AND ${SOLO_TAPPE_SCELTE}`, [trip.id])).rows[0].km;
   // Il prezzo del gasolio: quello del viaggio, se c'e', se no quello generale
   const impostazioni = (await q(`SELECT value FROM settings WHERE key='vehicle'`)).rows[0];
   const prezzoLitro = num(trip.fuel_price) || num(impostazioni?.value?.fuel_price) || null;
@@ -127,8 +129,11 @@ router.get('/pianificati', wrap(async (req, res) => {
   const fuori = [];
   for (const trip of trips) {
     const proposte = await proposteDi(trip.id);
-    const legs = (await q(`SELECT distance_km, mezzo FROM legs WHERE trip_id=$1`, [trip.id])).rows;
-    const km = legs.filter(l => (l.mezzo || 'camper') === 'camper').reduce((a, l) => a + (+l.distance_km || 0), 0);
+    const legs = (await q(`SELECT distance_km, mezzo, scelta FROM legs WHERE trip_id=$1`, [trip.id])).rows;
+    // I chilometri sono quelli delle tappe scelte: le altre restano nel conteggio
+    // delle tappe, perche' ci sono, ma non nel numero che dice quanto si guida.
+    const km = legs.filter(l => (l.mezzo || 'camper') === 'camper' && tappaScelta(l))
+      .reduce((a, l) => a + (+l.distance_km || 0), 0);
     const daConfermare = +(await q(`SELECT (SELECT count(*) FROM legs WHERE trip_id=$1 AND da_confermare)
       + (SELECT count(*) FROM stops WHERE trip_id=$1 AND da_confermare)
       + (SELECT count(*) FROM percorsi WHERE trip_id=$1 AND da_confermare) AS n`, [trip.id])).rows[0].n;
@@ -151,11 +156,14 @@ router.get('/trips/:id/pianifica', wrap(async (req, res) => {
   const percorsi = await percorsiDi(trip.id);
   const legs = (await q('SELECT * FROM legs WHERE trip_id=$1 ORDER BY position, id', [trip.id])).rows;
   const soste = (await q('SELECT * FROM stops WHERE trip_id=$1 ORDER BY from_date NULLS LAST, id', [trip.id])).rows;
-  const camper = legs.filter(l => (l.mezzo || 'camper') === 'camper');
+  const camper = legs.filter(l => (l.mezzo || 'camper') === 'camper' && tappaScelta(l));
   const numeri = {
     km: Math.round(camper.reduce((a, l) => a + (+l.distance_km || 0), 0)),
     minuti: camper.reduce((a, l) => a + (+l.duration_min || 0), 0),
     tappe: legs.length,
+    // Quante sono state messe da parte: il numero accanto ai chilometri spiega
+    // perche' le tappe sono piu' di quelle che fanno il totale.
+    messe_da_parte: legs.filter(l => !tappaScelta(l)).length,
     notti: trip.notti_previste,
     scelti: proposte.filter(p => p.stato === 'scelto').length,
     proposti: proposte.length,

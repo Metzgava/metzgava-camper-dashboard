@@ -574,6 +574,15 @@ const orariTappa = l => {
   ].filter(Boolean).join(' \u00b7 ');
 };
 const compagniaDi = l => [MEZZI[mezzoDi(l)][1], [l.compagnia, l.codice].filter(Boolean).join(' ')].filter(Boolean).join(' \u00b7 ');
+// La tappa e' quella scelta per quel giorno, o e' messa da parte: resta
+// scritta, con i suoi chilometri e le sue note, ma esce dai totali, dalla mappa
+// in chiaro e dal filmato.
+//
+// Si guarda solo il `false` esplicito: la colonna e' preimpostata a vero, e una
+// tappa che non ne sa niente e' scelta. **La stessa regola vive in
+// `src/lib/tappe.js`** (`tappaScelta`) e in SQL (`SOLO_TAPPE_SCELTE`).
+const tappaScelta = l => l?.scelta !== false;
+
 // Quali tratte entrano in un filmato.
 //
 // La riga di divisione non e' «camper o no», e' **«il camper si e' spostato o
@@ -581,10 +590,13 @@ const compagniaDi = l => [MEZZI[mezzoDi(l)][1], [l.compagnia, l.codice].filter(B
 // sale sopra e togliere la traversata per Newcastle spezzerebbe il racconto a
 // meta'. Un anello in bici no: durante quel giro il camper sta fermo, e
 // infilarlo nel viaggio racconterebbe un pezzo di strada che non ha percorso.
-const tratteDelFilmato = (quale, legs) =>
-  quale.startsWith('atleta:') ? []
-  : A_MUSCOLI.has(quale) ? legs.filter(l => mezzoDi(l) === quale)
-  : legs.filter(l => !aMuscoli(l));
+// Una tappa messa da parte non fa parte del viaggio, e il filmato non ci passa.
+const tratteDelFilmato = (quale, legs) => {
+  const scelte = (legs || []).filter(tappaScelta);
+  return quale.startsWith('atleta:') ? []
+    : A_MUSCOLI.has(quale) ? scelte.filter(l => mezzoDi(l) === quale)
+    : scelte.filter(l => !aMuscoli(l));
+};
 
 // Gli allenamenti sono quello che si e' **pedalato davvero**. Un giro proposto e
 // un giro fatto restano due cose: mescolarli nello stesso filmato direbbe di
@@ -2187,7 +2199,7 @@ function disegnaGiro(d) {
   });
   // Le alternative: la linea c'e' ma e' spezzata, come la decisione
   (d.percorsi || []).filter(p => !p.in_mappa).forEach(p => lineaDiPercorso(p).forEach(g => {
-    L.polyline(g, { color: '#64748b', weight: 3, opacity: .75, dashArray: '8 7' }).addTo(map)
+    L.polyline(g, { color: COLORE_MESSA_DA_PARTE, weight: 3, opacity: .75, dashArray: TRATTO_MESSA_DA_PARTE }).addTo(map)
       .bindPopup(`<b>${esc(p.nome || 'una strada possibile')}</b><br>non in mappa: non fa il totale`);
     g.forEach(q => bordi.push(q));
   }));
@@ -5980,7 +5992,14 @@ const COLORE_SOSTA = '#2563eb';
 // pezzo di strada percorsa in camper: la direzione rassicurante dell'errore,
 // disegnata. Due posti che decidono la stessa cosa sono due posti dove
 // dimenticarsene.
-const stileTratta = l => inCamper(l)
+// Una strada che si sta ancora confrontando: grigia e tratteggiata. E' lo stesso
+// segno delle strade possibili fuori mappa, perche' vuol dire la stessa cosa --
+// non un settimo significato del tratteggio, lo stesso.
+const COLORE_MESSA_DA_PARTE = '#64748b';
+const TRATTO_MESSA_DA_PARTE = '8 7';
+const stileTratta = l => !tappaScelta(l)
+  ? { color: COLORE_MESSA_DA_PARTE, weight: 3, opacity: .75, dashArray: TRATTO_MESSA_DA_PARTE }
+  : inCamper(l)
   ? { color: COLORE_CAMPER, weight: 5, opacity: .9, ...(stradaDedotta(l) ? { dashArray: TRATTO_RICOSTRUITO } : {}) }
   : aMuscoli(l)
   ? { color: COLORE_MEZZO[mezzoDi(l)], weight: 4, opacity: .9, dashArray: TRATTO_A_MUSCOLI }

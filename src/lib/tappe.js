@@ -298,3 +298,14 @@ export function gasolioAncoraPreventivo(tappa, statoViaggio, oggi) {
   const quando = (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10);
   return quando > String(oggi).slice(0, 10);
 }
+
+// La tappa e' quella scelta per quel giorno, o e' messa da parte.
+//
+// Preimpostata a vero nel database: una tappa che della colonna non sa niente
+// -- una di CarLock, una letta prima della migrazione -- e' scelta. Si guarda
+// solo il `false` esplicito, cosi' un `undefined` non mette da parte una tappa
+// che nessuno aveva tolto.
+//
+// La stessa regola vive in SQL (SOLO_TAPPE_SCELTE, in src/lib/viaggi-maturi.js)
+// e nella pagina: test/km-non-scelti.test.js tiene insieme le forme.
+export const tappaScelta = tappa => tappa?.scelta !== false;

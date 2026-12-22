@@ -46,3 +46,20 @@ export const SOLO_SPESE_MATURE = `(
     expenses.date <= CURRENT_DATE
     OR ${inUnViaggioConcluso('expenses')}
   )`;
+
+// La tappa scelta: quella che si e' deciso di fare, fra le strade che si stanno
+// ancora confrontando per quel giorno.
+//
+// E' una domanda diversa dalla maturita', e per questo non ha nessuna uscita di
+// sicurezza. La maturita' chiede «questo e' gia' successo?», ed e' una domanda
+// sul tempo: dentro al viaggio non si applica, perche' l'itinerario e'
+// l'itinerario e dire quanto sara' lungo e' il mestiere di quella pagina. La
+// scelta chiede «questo fa parte del viaggio?», e vale dappertutto -- anche
+// dentro un viaggio concluso, dove una tappa messa da parte resta messa da
+// parte.
+//
+// Preimpostata a vero nel database, quindi la tappa che non ne sa niente e'
+// scelta. **La stessa regola vive in `src/lib/tappe.js`** (`tappaScelta`), per
+// le somme che il programma fa sulle righe che ha gia' in mano, e in
+// `public/app.js` per la mappa e il filmato.
+export const SOLO_TAPPE_SCELTE = 'legs.scelta';

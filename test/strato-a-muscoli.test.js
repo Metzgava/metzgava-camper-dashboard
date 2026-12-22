@@ -96,7 +96,8 @@ test('lo stile di un giro e il suo, non quello del camper', () => {
   const { stileTratta, COLORE_BICI, COLORE_PIEDI, COLORE_CAMPER, TRATTO_A_MUSCOLI } = esegui(app,
     ['MEZZI', 'mezzoDi', 'inCamper', 'A_MUSCOLI', 'aMuscoli', 'daCarlock', 'stradaDedotta',
      'COLORE_CAMPER', 'COLORE_ALTRI_MEZZI', 'COLORE_BICI', 'COLORE_PIEDI', 'COLORE_MEZZO',
-     'TRATTO_RICOSTRUITO', 'TRATTO_A_MUSCOLI', 'stileTratta']);
+     'TRATTO_RICOSTRUITO', 'TRATTO_A_MUSCOLI', 'tappaScelta',
+     'COLORE_MESSA_DA_PARTE', 'TRATTO_MESSA_DA_PARTE', 'stileTratta']);
   assert.equal(stileTratta({ mezzo: 'bici' }).color, COLORE_BICI);
   assert.equal(stileTratta({ mezzo: 'piedi' }).color, COLORE_PIEDI);
   assert.equal(stileTratta({ mezzo: 'bici' }).dashArray, TRATTO_A_MUSCOLI);

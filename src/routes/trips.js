@@ -12,14 +12,14 @@ import { finestraDaChiedere, oltreLoStorico, mesiDiStorico, segnoDopo } from '..
 import { leggiTracciati, assegna, cuci, quantoSbagliava, copreLaTappa, lunghezzaKm,
          periodoDelViaggio, dentroIlPeriodo, resoconto } from '../lib/tracciati.js';
 import { campiDaSalvare } from '../lib/viaggio-salva.js';
-import { numeriDellaTappa, puntiDaUsare, pedaggiDaUsare, pedaggiDichiarati, pedaggiNonTornano, laTappaHaDetto, daRidisegnare, ordineDelleTappe, kmVeri, gasolioAncoraPreventivo } from '../lib/tappe.js';
+import { tappaScelta, numeriDellaTappa, puntiDaUsare, pedaggiDaUsare, pedaggiDichiarati, pedaggiNonTornano, laTappaHaDetto, daRidisegnare, ordineDelleTappe, kmVeri, gasolioAncoraPreventivo } from '../lib/tappe.js';
 import { puntiDaLinkMaps, seguiLinkBreve } from '../lib/maps.js';
 import { categoriaNuova } from '../lib/categorie.js';
 import { VALUTE, valutaValida, cambioPerSpesa } from '../lib/cambi.js';
 import { requireAuth } from './auth.js';
 import { materialiDi } from './materiali.js';
 import { meteoDelGiorno } from '../lib/meteo.js';
-import { SOLO_TAPPE_MATURE, SOLO_SPESE_MATURE } from '../lib/viaggi-maturi.js';
+import { SOLO_TAPPE_MATURE, SOLO_SPESE_MATURE, SOLO_TAPPE_SCELTE } from '../lib/viaggi-maturi.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -144,6 +144,13 @@ const cambioDelViaggio = async tripId => {
 async function syncFuelExpense(legId) {
   const leg = (await q('SELECT l.*, t.fuel_price AS trip_fuel_price, t.km_per_liter, t.status AS trip_status FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
   if (!leg) return;
+  // Una tappa messa da parte non ha chilometri che contano, e quindi non ha
+  // gasolio: la stima se ne va con loro. Quella corretta a mano resta, perche'
+  // li' dentro c'e' un importo speso davvero che nessuno ha chiesto di buttare.
+  if (!tappaScelta(leg)) {
+    await q(`DELETE FROM expenses WHERE leg_id=$1 AND category='gasolio' AND auto=true AND NOT edited`, [legId]);
+    return;
+  }
   // Un traghetto non consuma il gasolio del camper: se la tappa cambia mezzo,
   // la stima che c'era se ne va con lui
   if (!inCamper(leg)) {
@@ -189,7 +196,7 @@ export async function syncTollExpense(legId) {
   const km = num(leg.pedaggio_km);
   // Senza autostrada non c'e' pedaggio da stimare: la stima di prima se ne va,
   // tranne quando dentro c'e' un importo scritto a mano
-  if (!inCamper(leg) || leg.senza_pedaggio || !(km > 0)) {
+  if (!inCamper(leg) || !tappaScelta(leg) || leg.senza_pedaggio || !(km > 0)) {
     if (ex && !ex.edited) await q('DELETE FROM expenses WHERE id=$1', [ex.id]);
     return;
   }
@@ -314,7 +321,10 @@ async function tripTotals(tripId) {
   // Le ore di guida sono la somma delle durate delle tappe. Il tempo in strada
   // e' un'altra cosa: fra la partenza e l'arrivo di una tappa che unisce piu'
   // tragitti ci sono anche le soste, e quelle non si guidano.
-  const tappe = (await q('SELECT distance_km, duration_min, start_time, end_time, external_id, pedaggio_km, mezzo, salita_m FROM legs WHERE trip_id=$1', [tripId])).rows;
+  // Una tappa messa da parte non fa i conti: resta scritta e visibile, ma i
+  // suoi chilometri non sono chilometri del viaggio.
+  const tappe = (await q(`SELECT distance_km, duration_min, start_time, end_time, external_id, pedaggio_km, mezzo, salita_m
+    FROM legs WHERE trip_id=$1 AND ${SOLO_TAPPE_SCELTE}`, [tripId])).rows;
   // I chilometri di un traghetto o di un aereo non sono chilometri di camper, e
   // le sue ore non sono ore di guida: si contano a parte, altrimenti un volo
   // farebbe credere di aver guidato per tutta Europa
@@ -521,8 +531,10 @@ export async function agganciaAllenamenti() {
 router.get('/trips', wrap(async (req, res) => { res.json(await elencoViaggi()); }));
 export async function elencoViaggi() {
   const trips = (await q(`SELECT t.*, u.name AS owner,
-      (SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'),0)::float FROM legs WHERE trip_id=t.id) AS km,
-      (SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo<>'camper'),0)::float FROM legs WHERE trip_id=t.id) AS km_altri,
+      (SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'),0)::float FROM legs
+        WHERE trip_id=t.id AND ${SOLO_TAPPE_SCELTE}) AS km,
+      (SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo<>'camper'),0)::float FROM legs
+        WHERE trip_id=t.id AND ${SOLO_TAPPE_SCELTE}) AS km_altri,
       -- Quanto e' costato muoversi: il resto e' spesa della vacanza, non della strada
       (SELECT coalesce(sum(amount * rate),0)::float FROM expenses WHERE trip_id=t.id AND category IN ('gasolio','pedaggi')) AS strada,
       (SELECT coalesce(sum(amount * rate),0)::float FROM expenses WHERE trip_id=t.id) AS total,
@@ -531,7 +543,7 @@ export async function elencoViaggi() {
       -- le schede dei viaggi quelli interi -- dentro un viaggio l'itinerario e'
       -- l'itinerario, e dire quanto sara' lungo e' il suo mestiere.
       (SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'),0)::float FROM legs
-        WHERE trip_id=t.id AND ${SOLO_TAPPE_MATURE}) AS km_maturi,
+        WHERE trip_id=t.id AND ${SOLO_TAPPE_SCELTE} AND ${SOLO_TAPPE_MATURE}) AS km_maturi,
       (SELECT coalesce(sum(amount * rate),0)::float FROM expenses
         WHERE trip_id=t.id AND ${SOLO_SPESE_MATURE}) AS total_maturo,
       (SELECT coalesce(sum(amount * rate),0)::float FROM expenses

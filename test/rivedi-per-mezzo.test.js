@@ -17,7 +17,7 @@ import { sorgente, esegui } from './sorgente.js';
 
 const app = sorgente('public/app.js');
 const { tratteDelFilmato, allenamentiDelFilmato, titoloTratta } = esegui(app,
-  ['MEZZI', 'mezzoDi', 'inCamper', 'A_MUSCOLI', 'aMuscoli', 'compagniaDi',
+  ['MEZZI', 'mezzoDi', 'inCamper', 'A_MUSCOLI', 'aMuscoli', 'compagniaDi', 'tappaScelta',
    'tratteDelFilmato', 'allenamentiDelFilmato', 'titoloTratta']);
 
 const tappa = (mezzo, da = 'Oban', a = 'Craignure') =>
