@@ -1,0 +1,89 @@
+// **Il telefono, la tavoletta e il computer.**
+//
+// Il foglio di stile decide quale interfaccia mostrare. Fino al 22/12/2026 lo
+// decideva da una cosa sola -- quanto sei largo -- e sbagliava due volte:
+// l'iPhone girato di lato e' largo 852 px e si riprendeva la colonna laterale
+// del computer su 393 px di altezza; l'iPad mini in verticale e' largo 744 e
+// prendeva la barra del telefono, quando la colonna ci sarebbe stata.
+//
+// Queste prove leggono il foglio di stile. Una regola CSS non si puo' eseguire
+// qui dentro: quello che si puo' fare, e che queste prove fanno, e' pretendere
+// che la condizione sia scritta e che sia la stessa nei punti che governano lo
+// stesso passaggio. Quel che succede davvero sullo schermo lo dice la sonda
+// del compito 6, misurando sulla pagina vera.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sorgente } from './sorgente.js';
+
+const css = sorgente('public/style.css');
+const app = sorgente('public/app.js');
+
+// **In che blocco `@media` sta una regola.**
+//
+// Si cammina in avanti tenendo una pila delle intestazioni: a ogni graffa
+// aperta si impila quel che c'e' scritto prima, a ogni graffa chiusa si toglie.
+// Arrivati all'ancora, l'intestazione che comincia per `@media` e' quella che
+// la governa; se non ce n'e' nessuna la regola sta allo scoperto, e si
+// restituisce la stringa vuota.
+//
+// I commenti si saltano: questo progetto ci scrive dentro in italiano, e una
+// graffa dentro una spiegazione sballerebbe il conto.
+export function mediaDi(testo, ancora) {
+  const meta = testo.indexOf(ancora);
+  assert.ok(meta >= 0, 'nel sorgente non c\u2019e\u2019: ' + ancora);
+  const pila = [];
+  let da = 0;
+  for (let i = 0; i < meta; i++) {
+    if (testo[i] === '/' && testo[i + 1] === '*') {
+      const fine = testo.indexOf('*/', i);
+      if (fine < 0) break;
+      i = fine + 1; da = i + 1; continue;
+    }
+    if (testo[i] === '{') { pila.push(testo.slice(da, i).trim()); da = i + 1; }
+    else if (testo[i] === '}') { pila.pop(); da = i + 1; }
+  }
+  return pila.filter(x => x.startsWith('@media')).pop() || '';
+}
+
+// Il pezzo di sorgente che comincia all'ancora. `dichiarazione` qui non serve:
+// prende solo le dichiarazioni di primo livello, e le sezioni di una pagina
+// stanno dentro la funzione che la disegna.
+export const fettaDi = (src, ancora, quanto = 3000) => {
+  const i = src.indexOf(ancora);
+  assert.ok(i >= 0, 'nel sorgente non c\u2019e\u2019: ' + ancora);
+  return src.slice(i, i + quanto);
+};
+
+// ---- Compito 1: la soglia guarda la forma dello schermo ----
+
+test('il passaggio a interfaccia da telefono guarda anche la forma dello schermo', () => {
+  const blocco = mediaDi(css, '.tabbar { display: flex');
+  assert.match(blocco, /max-width:\s*700px/);
+  assert.match(blocco, /pointer:\s*coarse/);
+  assert.match(blocco, /max-height:\s*560px/);
+  assert.ok(!/max-width:\s*800px/.test(blocco),
+    'la vecchia soglia da 800 px non governa piu\u2019 il passaggio: a 852 px un iPhone girato di lato la superava');
+});
+
+test('la colonna laterale sparisce nella stessa condizione in cui compare la barra in basso', () => {
+  // Se le due condizioni divergono si finisce con tutte e due le barre, o con
+  // nessuna: per questo si pretende che siano la stessa stringa.
+  assert.equal(mediaDi(css, '.sidebar { display: none'), mediaDi(css, '.tabbar { display: flex'));
+});
+
+test('i blocchi che parlano davvero di larghezza restano a larghezza', () => {
+  // La tabella delle spese che diventa righe, le due colonne che diventano
+  // una: quelle non sono questioni di dito, sono questioni di spazio. Se
+  // qualcuno le trascinasse nella soglia nuova, un iPhone girato di lato --
+  // largo 852 -- si ritroverebbe la tabella a cinque colonne.
+  assert.match(mediaDi(css, '.ex-table thead { display: none'), /max-width:\s*800px/);
+  assert.match(mediaDi(css, '.grid.due { grid-template-columns: 1fr'), /max-width:\s*800px/);
+});
+
+test('su uno schermo basso la mappa non si prende tutta l\u2019altezza', () => {
+  // 300 px fissi su un telefono girato di lato, alto 393, sono tre quarti
+  // dello schermo: resta posto per il titolo e niente altro.
+  const blocco = mediaDi(css, '.map { height: min(');
+  assert.match(blocco, /max-height:\s*560px/);
+  assert.match(fettaDi(css, '.map { height: min(', 90), /dvh/);
+});
