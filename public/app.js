@@ -1936,8 +1936,12 @@ async function viewPianifica(id) {
         ${numerati ? `<button class="btn sm primary" id="fissa-partenza">✅ Fissa la partenza</button>` : ''}
         <span class="small muted">${legs.length ? `${legs.length} tapp${legs.length === 1 ? 'a' : 'e'}${
           numeri.messe_da_parte ? `, ${numeri.messe_da_parte} da parte` : ''} · ${num(numeri.km)} km` : 'ancora da disegnare'}</span></div></div>
+    <div class="banco-corpo">
+    <div class="banco-mappa">
     <div id="mappa-giro" class="mappa-giro"></div>
     <div class="small muted" style="padding:8px 16px 0">Quello che è in mappa fa il totale. Le strade che stai ancora confrontando si vedono tratteggiate${numeri.fuori_mappa ? `: ne hai ${numeri.fuori_mappa}` : ''}.</div>
+    </div>
+    <div class="banco-lista">
     <div class="list">${legs.map(l => `<div class="item"><div class="item-main"><div class="grow">
         <div class="title">${esc(capiTratta(l))}${l.percorso_id ? ' <span class="small muted">🛣️ da una strada</span>' : ''}</div>
         <div class="meta">${[quando(l.date, l.giorno), l.distance_km ? `${num(l.distance_km)} km` : null].filter(Boolean).join(' · ')}</div></div></div>
@@ -1947,6 +1951,7 @@ async function viewPianifica(id) {
         <div class="title">${tipoIco(x.kind)} ${esc(x.name)}</div>
         <div class="meta">${[quando(x.from_date, x.giorno), x.motivo].filter(Boolean).join(' · ')}</div></div></div>
       <div class="item-actions">${tastoGiorno('soste', x)}<button class="btn ghost icon${x.da_confermare ? ' acceso' : ''}" data-conferma="soste:${x.id}" title="${x.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`).join('')}</div>` : ''}
+  </div></div>
   </div>`;
 
   const percorsi = d.percorsi || [];
@@ -2235,6 +2240,13 @@ function disegnaGiro(d) {
   if (bordi.length) map.fitBounds(L.latLngBounds(bordi), { padding: [18, 18] });
   // Una mappa appena infilata nella pagina non sa ancora quanto e' larga
   setTimeout(() => map.invalidateSize(), 0);
+  // **E non lo sa piu' appena il riquadro cambia.** Leaflet lo misura alla
+  // nascita e poi se ne dimentica: girando l'iPad, o passando da una colonna a
+  // due, la mappa resta larga com'era e quel che manca lo riempie di riquadri
+  // grigi, con meta' traccia fuori dal bordo. Sembra un guasto della mappa, non
+  // una misura vecchia. Chi guarda il riquadro e' il riquadro stesso: quando
+  // l'elemento esce dalla pagina -- a ogni ridisegno -- se ne va con lui.
+  if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(el);
 }
 
 // Fissare la partenza: i numeri dei giorni diventano date vere, tutte insieme.

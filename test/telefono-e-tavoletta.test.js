@@ -13,46 +13,10 @@
 // del compito 6, misurando sulla pagina vera.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sorgente } from './sorgente.js';
+import { sorgente, mediaDi, fettaDi } from './sorgente.js';
 
 const css = sorgente('public/style.css');
 const app = sorgente('public/app.js');
-
-// **In che blocco `@media` sta una regola.**
-//
-// Si cammina in avanti tenendo una pila delle intestazioni: a ogni graffa
-// aperta si impila quel che c'e' scritto prima, a ogni graffa chiusa si toglie.
-// Arrivati all'ancora, l'intestazione che comincia per `@media` e' quella che
-// la governa; se non ce n'e' nessuna la regola sta allo scoperto, e si
-// restituisce la stringa vuota.
-//
-// I commenti si saltano: questo progetto ci scrive dentro in italiano, e una
-// graffa dentro una spiegazione sballerebbe il conto.
-export function mediaDi(testo, ancora) {
-  const meta = testo.indexOf(ancora);
-  assert.ok(meta >= 0, 'nel sorgente non c\u2019e\u2019: ' + ancora);
-  const pila = [];
-  let da = 0;
-  for (let i = 0; i < meta; i++) {
-    if (testo[i] === '/' && testo[i + 1] === '*') {
-      const fine = testo.indexOf('*/', i);
-      if (fine < 0) break;
-      i = fine + 1; da = i + 1; continue;
-    }
-    if (testo[i] === '{') { pila.push(testo.slice(da, i).trim()); da = i + 1; }
-    else if (testo[i] === '}') { pila.pop(); da = i + 1; }
-  }
-  return pila.filter(x => x.startsWith('@media')).pop() || '';
-}
-
-// Il pezzo di sorgente che comincia all'ancora. `dichiarazione` qui non serve:
-// prende solo le dichiarazioni di primo livello, e le sezioni di una pagina
-// stanno dentro la funzione che la disegna.
-export const fettaDi = (src, ancora, quanto = 3000) => {
-  const i = src.indexOf(ancora);
-  assert.ok(i >= 0, 'nel sorgente non c\u2019e\u2019: ' + ancora);
-  return src.slice(i, i + quanto);
-};
 
 // ---- Compito 1: la soglia guarda la forma dello schermo ----
 

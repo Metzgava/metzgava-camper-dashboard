@@ -991,6 +991,29 @@ input[type=checkbox], input[type=radio] { width: auto; }
 /* La mappa del giro, dentro lo spazio della pianificazione. Alta quanto serve
    a vedere due strade vicine: più bassa e le alternative si confondono. */
 .mappa-giro { height: 320px; width: 100%; background: #e8eef0; }
+/* **Il banco di lavoro.**
+
+   Sull'iPad si scelgono percorsi e soste, e si scelgono guardando la mappa.
+   Mappa ed elenco stavano uno sopra l'altro: alla terza tappa la mappa era
+   gia' scorsa via sopra la testa, e per confrontare bisognava risalire.
+
+   Da mille pixel in su -- iPad di traverso e computer -- stanno affiancati e
+   la mappa **resta ferma** mentre l'elenco scorre. Sotto i mille, iPad in
+   piedi compreso, resta una colonna sola: 834 px meno la colonna laterale non
+   bastano a tenere una mappa e un elenco affiancati senza che nessuno dei due
+   si legga, e due colonne strette sono peggio di una larga.
+
+   `overflow: clip` al posto di `hidden` sulla scheda: `hidden` fa da
+   contenitore di scorrimento e un figlio appiccicato dentro non si appiccica
+   piu' -- scorre via insieme al resto, cioe' il guasto che si voleva togliere.
+   `clip` taglia gli angoli lo stesso senza aprire quel contenitore. */
+.banco-corpo { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1000px) {
+  .card.pad-0:has(> .banco-corpo) { overflow: clip; }
+  .banco-corpo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .banco-mappa { position: sticky; top: 52px; align-self: start; border-right: 1px solid var(--line); }
+  .banco-mappa .mappa-giro { height: calc(100dvh - 150px); min-height: 360px; }
+}
 @media (max-width: 640px) { .mappa-giro { height: 260px; } }
 .item.strada.in-mappa { border-left: 3px solid #0f766e; }
 .item.strada .item-actions { flex-wrap: wrap; justify-content: flex-end; }
