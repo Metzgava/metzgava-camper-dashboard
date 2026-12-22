@@ -84,7 +84,13 @@ const today = () => iso(new Date());
 // L'elenco vero lo tiene il servizio, che e' anche quello che sa dare i cambi:
 // qui dentro resta solo una scorta per i primi istanti, prima che arrivi.
 let VALUTE = { EUR: '\u20ac Euro', CHF: 'CHF Franchi svizzeri', GBP: '\u00a3 Sterline', NOK: 'kr Corone norvegesi', SEK: 'kr Corone svedesi', DKK: 'kr Corone danesi' };
-const scegliValuta = (nome, scelta) => `<select name="${nome}">${Object.entries(VALUTE).map(([c, e]) => `<option value="${c}" ${c === (scelta || 'EUR') ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
+// `senzaEuro` per il cambio del viaggio: li' l'euro non e' una scelta, e'
+// l'assenza di una scelta - «1 euro = 1,16 euro» non vuol dire niente, e
+// salvato non si applicherebbe a niente. Nascendo la tendina su Euro, bastava
+// scrivere il numero e salvare per non accorgersene.
+const scegliValuta = (nome, scelta, { senzaEuro = false } = {}) => `<select name="${nome}">${
+  senzaEuro ? `<option value="" ${scelta ? '' : 'selected'}>\u2014 quale valuta \u2014</option>` : ''
+}${Object.entries(VALUTE).filter(([c]) => !(senzaEuro && c === 'EUR')).map(([c, e]) => `<option value="${c}" ${c === (scelta || (senzaEuro ? '' : 'EUR')) ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
 // Un importo in valuta si legge com'e' stato speso, con accanto quanto fa in
 // euro - e, quando il cambio e' quello del proprietario, con detto che e' suo:
 // un euro calcolato col cambio della BCE e uno calcolato col tuo si
@@ -194,6 +200,16 @@ document.addEventListener('click', e => {
 });
 // La mappa viva, per rimisurarla quando la sua scheda torna visibile.
 let mappaViaggioViva = null;
+// La mappa nasce dentro la scheda nascosta - si apre «Il giro», non la mappa -
+// e li' Leaflet la misura 0x0. `fitBounds` su una misura zero non fallisce in
+// silenzio: sceglie lo zoom massimo. Misurato il 22/12/2026 sul viaggio di
+// Scozia: zoom 19, centro in mezzo al Mare del Nord, tessere caricate, niente
+// che somigli a un guasto. `invalidateSize` rimisura il contenitore ma non
+// rifa' l'inquadratura, percio' serve rifarla - una volta sola, la prima volta
+// che si va a vedere la mappa: chi la sposta e torna dal Giro se la deve
+// ritrovare dove l'aveva lasciata.
+let inquadraIlViaggio = null;
+let mappaDaInquadrare = false;
 
 // Le cinque schede dentro un viaggio. La pagina era un rotolo - trenta giorni
 // di Scozia fanno 28 tappe, 90 soste, 30 giornate di diario - e la mappa, che
@@ -223,7 +239,12 @@ const schedaDallHash = h => {
 // allenamenti ne ha due di meno - e su un telefono occupano piu' righe.
 function adattaAltezzaMappa() {
   const el = $('#map');
-  if (!el || el.closest('[data-scheda]')?.hidden) return;
+  // La guardia va scritta in positivo: sulla pagina dell'ospite `#map` non sta
+  // dentro nessuna scheda, `closest` da' null, `?.hidden` da' undefined, e una
+  // guardia scritta al contrario non scattava - l'ospite che toccava due volte
+  // una voce di legenda si ritrovava la mappa allungata a tutta la finestra.
+  const scheda = el && el.closest('[data-scheda]');
+  if (!el || !scheda || scheda.hidden) return;
   // Quel che le sta sopra e sotto quando e' al suo posto: la fascia col nome
   // della sezione, che resta appiccicata in cima, e sul telefono la barra
   // delle sezioni in basso. Non si misura da dove la mappa sta adesso, che e'
@@ -256,6 +277,7 @@ function apriScheda(tripId, nome) {
   if (quale !== 'mappa') return;
   adattaAltezzaMappa();
   mappaViaggioViva?.invalidateSize();
+  if (mappaDaInquadrare) { mappaDaInquadrare = false; inquadraIlViaggio?.(); }
   // I riquadri coi numeri restano sopra le schede - sono il colpo d'occhio - ma
   // sono alti: 418 px su una finestra di 681, misurati. Senza questo, aprendo
   // la scheda della mappa si guardano i riquadri e la mappa sta tutta sotto il
@@ -2998,7 +3020,7 @@ function tripForm(t = null, opz = {}) {
     <div class="form-grid"><div><label class="f">Prezzo gasolio \u20ac/l</label><input type="number" step="0.001" name="fuel_price" value="${t?.fuel_price ?? v.fuel_price ?? 1.75}"></div><div><label class="f">Consumo km/l</label><input type="number" step="0.1" name="km_per_liter" value="${t?.km_per_liter ?? v.km_per_liter ?? 10}"></div></div>
     <div><label class="f">Il mio cambio</label>
       <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
-        <span class="small muted">1</span>${scegliValuta('cambio_mio_valuta', t?.cambio_mio_valuta)}
+        <span class="small muted">1</span>${scegliValuta('cambio_mio_valuta', t?.cambio_mio_valuta, { senzaEuro: true })}
         <span class="small muted">=</span><input class="w-sm" type="text" inputmode="decimal" name="cambio_mio" value="${t?.cambio_mio ?? ''}" placeholder="Es. 1,16">
         <span class="small muted">\u20ac, del</span><input type="date" name="cambio_mio_data" value="${t?.cambio_mio_data ? iso(t.cambio_mio_data) : ''}"></div>
       <div class="small muted" style="margin-top:4px">Vuoto, i conti usano il cambio della Banca Centrale Europea. Pieno, usano il tuo: quello a cui hai comprato i contanti.</div></div>
@@ -3967,6 +3989,10 @@ function mappaDelViaggio(el, d, opz = {}) {
   // sotto i suoi numeri e, in chiaro, che il resto e' spento. Senza quella
   // riga i numeri della targa si leggerebbero come i numeri del viaggio: e'
   // esattamente la bugia tranquilla che qui non si fa.
+  // Come si inquadra tutto il viaggio, lasciato detto a chi apre la scheda
+  // della mappa: la mappa e' nata dentro una scheda nascosta, dove la misura
+  // era zero e l'inquadratura e' finita allo zoom massimo.
+  inquadraIlViaggio = () => { if (bounds.length) map.fitBounds(bounds, { padding: [30, 30] }); };
   soloQuestoSullaMappa = chiave => {
     const b = segnalibri.get(chiave);
     // Una tappa pianificata puo' non avere ancora nessuna geometria: isolarla
@@ -4006,12 +4032,18 @@ function mappaDelViaggio(el, d, opz = {}) {
         numeri = [
           [esc(tipoNome(x)), 'che posto e\u2019'],
           x.giorno != null ? ['giorno ' + x.giorno, 'del viaggio'] : null,
-          x.cost != null ? [importoConValuta(x.cost, x.currency, x.rate), 'a notte'] : null,
+          // Non «a notte»: `stops.cost` e' il costo di tutta la sosta, e la
+          // spesa che ne nasce si chiama «Portree Campsite (3 notti)». Scritto
+          // «a notte», un campeggio da 54 euro per tre notti si legge 162.
+          x.cost != null ? [importoConValuta(x.cost, x.currency, x.rate), 'costo della sosta'] : null,
           x.motivo ? [esc(x.motivo), 'perche\u2019 qui'] : null,
         ].filter(Boolean);
       }
     }
-    targa.innerHTML = `<div class="targa-avviso">\ud83d\udd0d Stai guardando una tappa sola: il resto del viaggio e\u2019 spento.
+    // La stessa targa serve tappe e soste: «una tappa sola» su un campeggio e'
+    // una parola che non c'entra.
+    const cosaSto = tipo === 'sosta' ? 'una sosta sola' : 'una tappa sola';
+    targa.innerHTML = `<div class="targa-avviso">\ud83d\udd0d Stai guardando ${cosaSto}: il resto del viaggio e\u2019 spento.
         <button type="button" class="btn sm" data-rivedi-tutto>\u21ba Rivedi tutto</button></div>
       ${che ? `<div class="targa-che">${esc(che)}</div>` : ''}
       <div class="targa-numeri">${numeri.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
@@ -4370,7 +4402,11 @@ async function viewTrip(id) {
     </section>`, trip.title);
 
   // La mappa, la legenda e i tasti per rivedere: gli stessi che vede l\u2019ospite
+  // Se la scheda aperta non e' la sua, la mappa nasce dentro una scheda
+  // nascosta, dove Leaflet la misura zero e l'inquadratura finisce allo zoom
+  // massimo: resta segnato che la prima volta che si va a vederla va rifatta.
   mappaViaggioViva = mappaDelViaggio($('#map'), d);
+  mappaDaInquadrare = scheda !== 'mappa';
   $$('[data-scheda-vai]').forEach(b => b.onclick = () => apriScheda(id, b.dataset.schedaVai));
   // L'evento toggle di <details> non risale: va attaccato a ciascuno, e
   // riattaccato a ogni disegno perche' la lista delle soste si rifa'.
@@ -4863,7 +4899,15 @@ const stelline = n => n ? '\u2605'.repeat(n) + '\u2606'.repeat(5 - n) : '';
 // posti a centoventi chilometri l'uno dall'altro. Una riserva che non trova il
 // suo principale fa gruppo da sola e resta in chiaro: nasconderla la farebbe
 // sparire, e il disegno vieta proprio quello.
-const giornoDelGruppo = g => (g.principale ? g.principale.giorno : g.alternative[0]?.giorno);
+// Di che giorno e' questa sosta. Il giorno del viaggio quando c'e'; la data
+// d'arrivo quando manca, perche' `stops.giorno` si riempie a mano una sosta
+// per volta e la riscrittura una tantum ha riempito solo `alternativa`: senza
+// questo ripiego, su un viaggio dove i giorni non sono stati messi le riserve
+// restavano tutte in chiaro e la fisarmonica era inerte, senza dirlo.
+const quandoSta = s => s == null ? null
+  : s.giorno != null ? 'g' + s.giorno
+  : s.from_date ? 'd' + String(s.from_date).slice(0, 10) : null;
+const giornoDelGruppo = g => quandoSta(g.principale) ?? quandoSta(g.alternative[0]);
 const raggruppaSoste = soste => {
   const gruppi = [];
   for (const sosta of soste || []) {
@@ -4875,8 +4919,9 @@ const raggruppaSoste = soste => {
     // in chiaro per sempre. All'indietro e non in avanti perche' con due
     // varianti nello stesso giorno le riserve stanno sotto la loro, non sotto
     // quella che viene dopo.
-    const suo = sosta.giorno == null ? null
-      : [...gruppi].reverse().find(g => giornoDelGruppo(g) === sosta.giorno);
+    const quando = quandoSta(sosta);
+    const suo = quando == null ? null
+      : [...gruppi].reverse().find(g => giornoDelGruppo(g) === quando);
     if (suo) suo.alternative.push(sosta);
     else gruppi.push({ principale: null, alternative: [sosta] });
   }

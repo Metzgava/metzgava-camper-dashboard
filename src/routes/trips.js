@@ -11,7 +11,8 @@ import { creaRubinetto, comeIlFile, comePunti } from '../lib/carlock-api.js';
 import { finestraDaChiedere, oltreLoStorico, mesiDiStorico, segnoDopo } from '../lib/carlock-finestra.js';
 import { leggiTracciati, assegna, cuci, quantoSbagliava, copreLaTappa, lunghezzaKm,
          periodoDelViaggio, dentroIlPeriodo, resoconto } from '../lib/tracciati.js';
-import { numeriDellaTappa, puntiDaUsare, pedaggiDaUsare, pedaggiDichiarati, pedaggiNonTornano, laTappaHaDetto, daRidisegnare, ordineDelleTappe, kmVeri } from '../lib/tappe.js';
+import { campiDaSalvare } from '../lib/viaggio-salva.js';
+import { numeriDellaTappa, puntiDaUsare, pedaggiDaUsare, pedaggiDichiarati, pedaggiNonTornano, laTappaHaDetto, daRidisegnare, ordineDelleTappe, kmVeri, gasolioAncoraPreventivo } from '../lib/tappe.js';
 import { puntiDaLinkMaps, seguiLinkBreve } from '../lib/maps.js';
 import { categoriaNuova } from '../lib/categorie.js';
 import { VALUTE, valutaValida, cambioPerSpesa } from '../lib/cambi.js';
@@ -141,7 +142,7 @@ const cambioDelViaggio = async tripId => {
 
 // Ricalcola la spesa gasolio automatica di una tappa (se non modificata a mano)
 async function syncFuelExpense(legId) {
-  const leg = (await q('SELECT l.*, t.fuel_price AS trip_fuel_price, t.km_per_liter FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
+  const leg = (await q('SELECT l.*, t.fuel_price AS trip_fuel_price, t.km_per_liter, t.status AS trip_status FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
   if (!leg) return;
   // Un traghetto non consuma il gasolio del camper: se la tappa cambia mezzo,
   // la stima che c'era se ne va con lui
@@ -149,16 +150,17 @@ async function syncFuelExpense(legId) {
     await q(`DELETE FROM expenses WHERE leg_id=$1 AND category='gasolio' AND auto=true AND NOT edited`, [legId]);
     return;
   }
-  // Finche' i chilometri sono quelli previsti dal navigatore, il gasolio non e'
-  // una spesa: sta nel preventivo, dove il conto si rifa' da se' se cambiano i
-  // chilometri. Qui dentro ci finisce quando CarLock ha registrato il tragitto,
-  // o quando il tracciato vero e' stato caricato a mano.
+  // Finche' la tappa e' da fare e i chilometri sono quelli previsti dal
+  // navigatore, il gasolio non e' una spesa: sta nel preventivo, dove il conto
+  // si rifa' da se' se cambiano i chilometri. Qui dentro ci finisce quando
+  // CarLock ha registrato il tragitto, quando il tracciato vero e' stato
+  // caricato a mano, o quando il giorno della tappa e' passato.
   //
   // E la spesa che c'era se ne va: il 22 dicembre 2026 un viaggio di maggio
   // 2027 diceva 974 euro di gasolio gia' speso, e smettere di crearle non
   // toglie le ventisei gia' scritte. Non si tocca quella corretta a mano,
   // perche' li' dentro c'e' un importo vero che nessuno ha chiesto di buttare.
-  if (!kmVeri(leg)) {
+  if (gasolioAncoraPreventivo(leg, leg.trip_status, new Date())) {
     await q(`DELETE FROM expenses WHERE leg_id=$1 AND category='gasolio' AND auto=true AND NOT edited`, [legId]);
     return;
   }
@@ -365,7 +367,7 @@ router.get('/meteo', wrap(async (req, res) => {
 router.get('/cambio', wrap(async (req, res) => {
   // Col viaggio, risponde col cambio che verra' davvero salvato: senza, la
   // pagina mostrava l'euro della BCE e poi ne salvava un altro.
-  const tuo = req.query.trip ? await cambioDelViaggio(req.query.trip) : null;
+  const tuo = num(req.query.trip, 0) || null ? await cambioDelViaggio(num(req.query.trip, 0) || null) : null;
   const c = await cambioPerSpesa({ currency: req.query.valuta, date: req.query.data, cambioViaggio: tuo });
   if (c.rate == null) return res.status(502).json({ error: c.avviso });
   res.json({ valuta: c.currency, cambio: c.rate, fonte: c.fonte });
@@ -641,15 +643,17 @@ router.put('/trips/:id/giornate/:data', wrap(async (req, res) => {
 }));
 router.put('/trips/:id', wrap(async (req, res) => {
   const b = req.body || {};
-  // Il cambio tuo vale solo se c'e' sia il numero sia la valuta: meta' di un
-  // cambio non e' un cambio, e lasciarne in giro una meta' vorrebbe dire
-  // applicarne uno che nessuno ha davvero scritto.
-  const mio = num(b.cambio_mio, 0);
-  const miaValuta = mio > 0 && b.cambio_mio_valuta ? valutaValida(b.cambio_mio_valuta) : null;
+  // Si salva un pezzo per volta: il tasto del titolo manda solo il titolo,
+  // quello delle date solo le date. Una chiave che non arriva vuol dire «non
+  // la sto cambiando» - scriverla comunque cancellava il cambio, il prezzo del
+  // gasolio e le note a chi aveva solo corretto il nome del viaggio.
+  const ora = (await q('SELECT * FROM trips WHERE id=$1', [req.params.id])).rows[0];
+  if (!ora) return res.status(404).json({ error: 'Questo viaggio non c\u2019e\u2019' });
+  const c = campiDaSalvare(b, ora);
   const row = (await q(`UPDATE trips SET title=coalesce($2,title), start_date=$3, end_date=$4, fuel_price=$5, km_per_liter=coalesce($6,km_per_liter), notes=$7,
       cambio_mio=$8, cambio_mio_valuta=$9, cambio_mio_data=$10 WHERE id=$1 RETURNING *`,
-    [req.params.id, b.title, b.start_date || null, b.end_date || null, b.fuel_price ? num(b.fuel_price) : null, b.km_per_liter ? num(b.km_per_liter) : null, b.notes || null,
-      miaValuta ? mio : null, miaValuta, miaValuta ? (b.cambio_mio_data || null) : null])).rows[0];
+    [req.params.id, c.title, c.start_date, c.end_date, c.fuel_price, c.km_per_liter, c.notes,
+      c.cambio_mio, c.cambio_mio_valuta, c.cambio_mio_data])).rows[0];
   // il prezzo del gasolio o il cambio sono cambiati: ricalcola le spese
   // automatiche non modificate, come si fa gia' col gasolio
   for (const l of (await q('SELECT id FROM legs WHERE trip_id=$1', [row.id])).rows) await costiTappa(l.id);
@@ -2070,7 +2074,7 @@ router.delete('/expenses/:id', wrap(async (req, res) => {
 router.get('/summary', wrap(async (req, res) => {
   const from = req.query.from || '1970-01-01', to = req.query.to || '2999-12-31';
   const group = ['day', 'week', 'month', 'year'].includes(req.query.group) ? req.query.group : 'month';
-  const tripId = req.query.trip_id ? +req.query.trip_id : null;
+  const tripId = num(req.query.trip, 0) || null_id ? +num(req.query.trip, 0) || null_id : null;
   const tripCond = tripId ? ' AND trip_id=$3' : '';
   const params = tripId ? [from, to, tripId] : [from, to];
   const periods = (await q(`SELECT to_char(date_trunc('${group}', date), 'YYYY-MM-DD') AS period, category, sum(amount * rate)::float AS total

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { sorgente, esegui } from './sorgente.js';
 
 const app = sorgente('public/app.js');
-const { raggruppaSoste } = esegui(app, ['giornoDelGruppo', 'raggruppaSoste']);
+const { raggruppaSoste } = esegui(app, ['quandoSta', 'giornoDelGruppo', 'raggruppaSoste']);
 const s = (id, giorno, alternativa) => ({ id, giorno, alternativa });
 
 test('le riserve stanno dietro alla sosta del loro giorno', () => {
@@ -85,4 +85,39 @@ test('il filmato si ferma solo sulla sosta scelta', () => {
   assert.notEqual(i, -1, 'non trovo le soste passate al filmato');
   assert.match(app.slice(i, i + 200), /!s\.alternativa|!x\.alternativa/,
     'il filmato si ferma ancora sulle riserve');
+});
+
+// Revisione finale del 22/12/2026, rilievo I4. Il raggruppamento guarda
+// `stops.giorno`, una colonna che si riempie a mano una sosta per volta; la
+// riscrittura una tantum riempie `alternativa` e il giorno no. Su un viaggio
+// dove i giorni non sono stati messi, le riserve sarebbero tutte rimaste in
+// chiaro: la fisarmonica inerte proprio sui dati per cui e' stata fatta, e
+// niente a dirlo. Le soste pero' arrivano in ordine di data: quando il giorno
+// manca, la data di arrivo dice lo stesso chi sta con chi.
+test('senza il giorno, le riserve si raccolgono per data di arrivo', () => {
+  const d = (id, from_date, alternativa) => ({ id, giorno: null, from_date, alternativa });
+  const g = raggruppaSoste([d(1, '2027-05-22', false), d(2, '2027-05-22', true), d(3, '2027-05-23', false)]);
+  assert.deepEqual(g.map(x => x.principale.id), [1, 3]);
+  assert.deepEqual(g[0].alternative.map(x => x.id), [2]);
+});
+
+// Il giorno, quando c'e', resta quello che comanda: due varianti dello stesso
+// giorno possono avere date d'arrivo diverse, e la data le rimescolerebbe.
+test('il giorno vince sulla data quando c\u2019e\u2019', () => {
+  const g = raggruppaSoste([
+    { id: 56, giorno: 13, from_date: '2027-05-22', alternativa: false },
+    { id: 57, giorno: 13, from_date: '2027-05-23', alternativa: true },
+  ]);
+  assert.equal(g.length, 1);
+  assert.deepEqual(g[0].alternative.map(x => x.id), [57]);
+});
+
+// Una sosta senza giorno e senza data non si attacca a niente: nascosta
+// dietro un posto a caso sparirebbe.
+test('senza giorno e senza data resta in chiaro', () => {
+  const g = raggruppaSoste([
+    { id: 1, giorno: 3, alternativa: false },
+    { id: 2, giorno: null, from_date: null, alternativa: true },
+  ]);
+  assert.deepEqual(g.map(x => x.principale && x.principale.id), [1, null]);
 });

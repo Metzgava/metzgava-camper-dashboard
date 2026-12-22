@@ -68,3 +68,18 @@ test('la scheda del viaggio ha il campo, e il numero dice da dove viene', () => 
   assert.match(app, /name="cambio_mio_data"/);
   assert.match(app, /cambio tuo del/, 'accanto ai numeri non si dice di chi e\u2019 il cambio');
 });
+
+// Revisione finale del 22/12/2026, rilievo I2. La tendina delle valute nasce
+// su Euro, quindi chi scrive «1,16» senza accorgersi di cambiarla salvava
+// «1 EUR = 1,16 €»: un cambio che non si applica mai a niente, perche' i conti
+// in euro non passano da nessun cambio. Il server adesso lo rifiuta - ma
+// rifiutandolo cancella quello buono, quindi la tendina del cambio non deve
+// nemmeno poter proporre l'euro.
+test('la tendina del cambio non propone l\u2019euro', () => {
+  const i = app.indexOf("scegliValuta('cambio_mio_valuta'");
+  assert.notEqual(i, -1, 'il campo del cambio non c\u2019e\u2019 piu\u2019');
+  assert.ok(/scegliValuta\('cambio_mio_valuta', [^)]*, *\{ *senzaEuro: *true/.test(app.slice(i, i + 200)),
+    'la tendina nasce su Euro: «1 euro = 1,16 euro» si scrive per sbaglio e cancella il cambio buono');
+  const s = app.indexOf('const scegliValuta');
+  assert.ok(/senzaEuro/.test(app.slice(s, s + 500)), 'scegliValuta non sa togliere l\u2019euro');
+});

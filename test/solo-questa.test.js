@@ -50,7 +50,7 @@ test('tappe e soste hanno il tasto, accanto a Dov\u2019e\u2019', () => {
 // Senza questa riga i numeri della targa si leggono come i numeri del viaggio:
 // e' esattamente la bugia tranquilla che questo progetto rifiuta.
 test('la targa dice in chiaro che sta nascondendo il resto', () => {
-  assert.ok(/una tappa sola/i.test(app),
+  assert.ok(/una tappa sola/i.test(app) && /una sosta sola/i.test(app),
     'la targa non dice che il resto del viaggio e\u2019 spento');
   assert.ok(app.includes('data-rivedi-tutto'), 'manca il tasto per riaccendere tutto');
   // E la si deve vedere. Messa dopo la legenda nasceva a 1059 px dal bordo di
@@ -65,7 +65,7 @@ test('la targa dice in chiaro che sta nascondendo il resto', () => {
   // alta 681, con la barra in basso che ne copre gli ultimi 69. La mappa si
   // stringe di quanto serve.
   const i = app.indexOf('function adattaAltezzaMappa');
-  assert.match(app.slice(i, i + 1200), /targa-tappa/,
+  assert.match(app.slice(i, i + 1600), /targa-tappa/,
     'la mappa non lascia posto alla targa: la targa resta fuori schermo');
 });
 
@@ -91,4 +91,27 @@ test('senza tracciato il tasto lo dice invece di svuotare la mappa', () => {
     'una chiave senza punti non viene rifiutata');
   assert.ok(/non ha ancora un tracciato/i.test(app),
     'niente avvisa che quella tappa non ha un percorso da mostrare');
+});
+
+// Revisione finale del 22/12/2026, rilievi I1 e M1. La targa e' il posto dove
+// i numeri si leggono senza la mappa sotto gli occhi: un'unita' sbagliata li'
+// e' peggio di un numero mancante, perche' niente segnala il dubbio.
+const targaSorgente = (() => {
+  const i = app.indexOf('const mostraTarga');
+  return app.slice(i, app.indexOf('targa.querySelector(\'[data-rivedi-tutto]\']'.slice(0, 40), i) + 200);
+})();
+
+// `stops.cost` e' il costo dell'intera sosta, non di una notte: la spesa che
+// ne nasce si chiama «Portree Campsite (3 notti)» e vale quella cifra in
+// tutto. Scritto «a notte», un campeggio da 54 € per tre notti si legge 162 €.
+test('il costo di una sosta non si etichetta «a notte»', () => {
+  assert.ok(!/'a notte'/.test(targaSorgente),
+    'la targa chiama «a notte» il costo di tutta la sosta: 54 € per tre notti si leggono 162 €');
+});
+
+// La stessa targa serve tappe e soste. «Stai guardando \$\{cosaSto\}» su
+// Portree Campsite e' una parola che non c'entra.
+test('la targa dice «tappa» o «sosta» secondo quel che stai guardando', () => {
+  assert.ok(/tipo === 'sosta' \? 'sosta' : 'tappa'|cosaSto|una \$\{/.test(targaSorgente),
+    'la targa dice sempre «tappa», anche quando stai guardando una sosta');
 });

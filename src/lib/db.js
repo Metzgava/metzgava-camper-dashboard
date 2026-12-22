@@ -112,6 +112,34 @@ async function riserveDalMotivo() {
   return r.rowCount;
 }
 
+// Il gasolio gia' scritto nei viaggi ancora da fare.
+//
+// Il 22 dicembre 2026 un viaggio di maggio 2027 diceva 974 euro di gasolio
+// gia' speso: ventisei spese automatiche nate insieme alle tappe, su
+// chilometri che il navigatore aveva previsto. Smettere di crearle non toglie
+// quelle che ci sono, e il ricalcolo gira solo quando qualcuno va a toccare
+// una tappa: senza questa riscrittura il riquadro avrebbe continuato a dire
+// 974, e niente avrebbe suggerito di andarci.
+//
+// La condizione e' la stessa di gasolioAncoraPreventivo, scritta in SQL:
+// soltanto i viaggi in bozza e, dentro un viaggio in corso, soltanto le tappe
+// che devono ancora succedere. Cancellare ogni gasolio «non misurato»
+// passerebbe sopra ai viaggi passati battuti a mano, dove quei soldi sono
+// usciti davvero - e una spesa tolta non si recupera. Gira una volta sola,
+// con lo stesso segno in settings che fa da serratura.
+async function gasolioDeiViaggiDaFare() {
+  const segno = await q(`INSERT INTO settings(key, value) VALUES('gasolio_solo_coi_km_veri', 'true')
+    ON CONFLICT (key) DO NOTHING`);
+  if (!segno.rowCount) return 0;
+  const r = await q(`DELETE FROM expenses e USING legs l, trips t
+    WHERE e.leg_id = l.id AND t.id = l.trip_id
+      AND e.category = 'gasolio' AND e.auto = true AND NOT e.edited
+      AND l.source <> 'carlock' AND NOT l.tracciato_vero
+      AND (t.status = 'bozza' OR (l.date IS NOT NULL AND l.date > CURRENT_DATE))`);
+  if (r.rowCount) console.log(`gasolio: ${r.rowCount} spes${r.rowCount === 1 ? 'a tornata' : 'e tornate'} nel preventivo, i chilometri non sono ancora veri`);
+  return r.rowCount;
+}
+
 // Le categorie di spesa stanno nelle impostazioni, e quelle di un archivio gia'
 // avviato l'INSERT iniziale non le tocca. Le nuove si infilano qui, una volta
 // sola, accanto a quella a cui somigliano: chi ha riordinato le sue se le ritrova
@@ -820,4 +848,5 @@ export async function migrate() {
   await categorieNuove(['parcheggio'], 'area_sosta');
   await spesePerSosteGiaScritte();
   await riserveDalMotivo();
+  await gasolioDeiViaggiDaFare();
 }

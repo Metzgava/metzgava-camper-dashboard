@@ -276,3 +276,25 @@ export function ordineDelleTappe(tappe) {
 export function kmVeri(tappa) {
   return tappa?.source === 'carlock' || tappa?.tracciato_vero === true;
 }
+
+// Il gasolio di questa tappa e' ancora un preventivo, o e' gia' una spesa?
+//
+// Preventivo quando due cose sono vere insieme: i chilometri non sono
+// misurati, E la tappa non e' ancora stata fatta. La seconda meta' conta,
+// perche' `legs.source` vale 'manual' per ogni tappa battuta a mano, comprese
+// quelle di un viaggio del 2024 fatto davvero coi chilometri copiati dal
+// contachilometri. Senza, bastava riordinare le tappe di quel viaggio per
+// portargli via il gasolio che ha speso - in silenzio, e nemmeno con il
+// bollino sulla riga a dirlo.
+//
+// Una tappa senza data dentro un viaggio in corso non si sa quando sia: resta
+// una spesa. Una spesa tolta non si recupera; una di troppo si vede e si
+// cancella a mano.
+export function gasolioAncoraPreventivo(tappa, statoViaggio, oggi) {
+  if (kmVeri(tappa)) return false;
+  if (statoViaggio === 'bozza') return true;
+  const d = tappa?.date;
+  if (d == null || d === '') return false;
+  const quando = (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10);
+  return quando > String(oggi).slice(0, 10);
+}
