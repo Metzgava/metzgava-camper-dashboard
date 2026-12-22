@@ -57,6 +57,18 @@ test('cambiare scheda non ridisegna la pagina', () => {
   assert.ok(!/\brender\(/.test(corpo), 'cambiare scheda ridisegna tutta la pagina');
 });
 
+// I riquadri coi numeri restano sopra le schede, come vuole il disegno - ma
+// sono alti: misurati in locale, 418 px su una finestra alta 681. Aprendo la
+// scheda della mappa, la mappa nasceva tutta sotto il bordo dello schermo e
+// «la mappa si vede bene» non succedeva affatto. Allora la si va a vedere.
+test('aprendo la scheda della mappa la mappa si va a vedere', () => {
+  const i = app.indexOf('function apriScheda');
+  const corpo = app.slice(i, i + 1400);
+  assert.match(corpo, /scrollIntoView/, 'la mappa resta sotto il bordo dello schermo');
+  assert.match(corpo, /requestAnimationFrame/,
+    'lo scorrimento parte subito, e il scrollTo(0, 0) di render lo annulla');
+});
+
 // Il ridisegno in sottofondo dei punti d'interesse si fermava su un confronto
 // esatto con «#/trip/<id>»: con la scheda nell'indirizzo non sarebbe mai piu' arrivato.
 test('il ridisegno in sottofondo riconosce l\u2019indirizzo con la scheda', () => {

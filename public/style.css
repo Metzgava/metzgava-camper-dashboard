@@ -959,4 +959,7 @@ input[type=checkbox], input[type=radio] { width: auto; }
    quanto le sta sotto. Questo e' quel che si vede finche' quel conto non e'
    stato fatto - e quel che resta se il programma non gira. */
 section[data-scheda="mappa"] .map.tall { height: 62vh; min-height: 320px; }
+/* La fascia col nome della sezione resta appiccicata in cima: senza questo
+   coprirebbe il bordo di sopra della mappa quando ci si scorre sopra. */
+section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
 @media (max-width: 800px) { section[data-scheda="mappa"] .map.tall { height: 58vh; min-height: 300px; } }

@@ -193,9 +193,14 @@ const schedaDallHash = h => {
 function adattaAltezzaMappa() {
   const el = $('#map');
   if (!el || el.closest('[data-scheda]')?.hidden) return;
+  // Quel che le sta sopra e sotto quando e' al suo posto: la fascia col nome
+  // della sezione, che resta appiccicata in cima, e sul telefono la barra
+  // delle sezioni in basso. Non si misura da dove la mappa sta adesso, che e'
+  // ancora sotto i riquadri: si misura da dove stara' dopo lo scorrimento.
+  const banda = $('.dove');
+  const sopra = banda && getComputedStyle(banda).position === 'sticky' ? banda.getBoundingClientRect().height : 0;
   const sotto = $('.tabbar')?.getBoundingClientRect().height || 0;
-  const alta = window.innerHeight - el.getBoundingClientRect().top - sotto - 16;
-  el.style.height = Math.max(320, Math.round(alta)) + 'px';
+  el.style.height = Math.max(320, Math.round(window.innerHeight - sopra - sotto - 24)) + 'px';
 }
 
 // Cambiare scheda **non ridisegna la pagina**: ridisegnare vorrebbe dire rifare
@@ -210,7 +215,15 @@ function apriScheda(tripId, nome) {
   // Leaflet misura il contenitore nel momento in cui disegna: in una scheda
   // nascosta quella misura e' zero, e passando alla mappa resterebbe un
   // quadratino grigio finche' qualcuno non ridimensiona la finestra.
-  if (quale === 'mappa') { adattaAltezzaMappa(); mappaViaggioViva?.invalidateSize(); }
+  if (quale !== 'mappa') return;
+  adattaAltezzaMappa();
+  mappaViaggioViva?.invalidateSize();
+  // I riquadri coi numeri restano sopra le schede - sono il colpo d'occhio - ma
+  // sono alti: 418 px su una finestra di 681, misurati. Senza questo, aprendo
+  // la scheda della mappa si guardano i riquadri e la mappa sta tutta sotto il
+  // bordo. Un fotogramma di attesa perche' render, appena viewTrip ha finito,
+  // fa scrollTo(0, 0): scorrere subito vorrebbe dire scorrere per niente.
+  requestAnimationFrame(() => $('#map')?.closest('.card')?.scrollIntoView({ block: 'start' }));
 }
 
 const conIlCamper = tappe => (tappe || []).filter(l => !A_MUSCOLI.has(mezzoDi(l)));
