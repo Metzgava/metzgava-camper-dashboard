@@ -579,6 +579,12 @@ export async function migrate() {
   -- acceso su tutte e 28 le tappe della Scozia. Quando un segno e' su tutto,
   -- non dice piu' niente.
   ALTER TABLE legs  ADD COLUMN IF NOT EXISTS scelta BOOLEAN NOT NULL DEFAULT true;
+  -- In che tipo di spesa va il costo di una sosta. Vuota vuol dire «decidi tu»,
+  -- cioe' quello che faceva il programma da solo fino a ieri: campeggio per un
+  -- camping, visite per un posto da vedere, area sosta per tutto il resto.
+  -- Serve quando i dodici euro di quella notte non sono la notte -- il
+  -- biglietto del castello, il gasolio preso li' accanto.
+  ALTER TABLE stops ADD COLUMN IF NOT EXISTS categoria_spesa TEXT;
   CREATE INDEX IF NOT EXISTS idx_budget_trip ON budget(trip_id);
   CREATE INDEX IF NOT EXISTS idx_liste_trip ON liste(trip_id);
   -- Come inquadrare la foto quando fa da copertina: il punto da tenere al centro

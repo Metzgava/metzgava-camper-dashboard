@@ -804,6 +804,9 @@ const datiSosta = b => ({
   // Il posto scelto per quella notte, oppure una riserva vicina tenuta da
   // parte: la seconda sta chiusa dietro la prima, e il filmato non ci si ferma
   alternativa: !!b?.alternativa,
+  // Vuota: decide il programma. La validazione sta in categoriaDellaSosta,
+  // che ha sotto mano l'elenco vero delle tipologie.
+  categoria_spesa: String(b?.categoria_spesa || '').trim().slice(0, 60) || null,
 });
 
 router.post('/trips/:id/soste', wrap(async (req, res) => {
@@ -811,11 +814,12 @@ router.post('/trips/:id/soste', wrap(async (req, res) => {
   if (!d.name) return res.status(400).json({ error: 'Serve il nome del posto' });
   if (d.to_date && d.from_date && d.to_date < d.from_date) return res.status(400).json({ error: 'La data di fine viene prima di quella di inizio' });
   const link = linkSosta(d);
+  d.categoria_spesa = categoriaSostaValida(d.categoria_spesa, (await getSettings()).categories);
   const c = await cambioPerSpesa({ currency: d.currency, rate: req.body?.rate, date: d.from_date, cambioViaggio: await cambioDelViaggio(req.params.id) });
-  const r = (await q(`INSERT INTO stops(trip_id,leg_id,name,lat,lon,kind,kind_label,from_date,to_date,arrival_time,departure_time,stars,cost,currency,rate,notes,link,source,p4n_id,motivo,fatto,alternativa)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
+  const r = (await q(`INSERT INTO stops(trip_id,leg_id,name,lat,lon,kind,kind_label,from_date,to_date,arrival_time,departure_time,stars,cost,currency,rate,notes,link,source,p4n_id,motivo,fatto,alternativa,categoria_spesa)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
     [req.params.id, req.body?.leg_id || null, d.name, d.lat, d.lon, d.kind, d.kind_label, d.from_date, d.to_date,
-      d.arrival_time, d.departure_time, d.stars, d.cost, c.currency, c.rate ?? 1, d.notes, link, d.source, d.p4n_id, d.motivo, d.fatto, d.alternativa])).rows[0];
+      d.arrival_time, d.departure_time, d.stars, d.cost, c.currency, c.rate ?? 1, d.notes, link, d.source, d.p4n_id, d.motivo, d.fatto, d.alternativa, d.categoria_spesa])).rows[0];
   await syncSostaSpesa(r.id);
   res.json(r);
 }));
@@ -825,12 +829,15 @@ router.put('/soste/:id', wrap(async (req, res) => {
   if (!cur) return res.status(404).json({ error: 'Sosta non trovata' });
   const d = datiSosta({ ...cur, ...req.body });
   if (d.to_date && d.from_date && d.to_date < d.from_date) return res.status(400).json({ error: 'La data di fine viene prima di quella di inizio' });
+  // Solo quando la scelta arriva adesso: lasciata com'era, resta com'era, anche
+  // se quella tipologia dalle impostazioni e' sparita.
+  if ('categoria_spesa' in (req.body || {})) d.categoria_spesa = categoriaSostaValida(d.categoria_spesa, (await getSettings()).categories);
   const rifare = d.currency !== cur.currency || String(d.from_date || '') !== String(cur.from_date || '').slice(0, 10);
   const c = rifare ? await cambioPerSpesa({ currency: d.currency, rate: req.body?.rate, date: d.from_date, cambioViaggio: await cambioDelViaggio(cur.trip_id) }) : { currency: cur.currency, rate: cur.rate };
   const r = (await q(`UPDATE stops SET name=$2, lat=$3, lon=$4, kind=$5, kind_label=$6, from_date=$7, to_date=$8,
-      arrival_time=$9, departure_time=$10, stars=$11, cost=$12, currency=$13, rate=$14, notes=$15, link=$16, p4n_id=$17, motivo=$18, fatto=$19, alternativa=$20 WHERE id=$1 RETURNING *`,
+      arrival_time=$9, departure_time=$10, stars=$11, cost=$12, currency=$13, rate=$14, notes=$15, link=$16, p4n_id=$17, motivo=$18, fatto=$19, alternativa=$20, categoria_spesa=$21 WHERE id=$1 RETURNING *`,
     [cur.id, d.name, d.lat, d.lon, d.kind, d.kind_label, d.from_date, d.to_date, d.arrival_time, d.departure_time, d.stars, d.cost,
-      c.currency, c.rate ?? 1, d.notes, linkSosta(d), d.p4n_id, d.motivo, d.fatto, d.alternativa])).rows[0];
+      c.currency, c.rate ?? 1, d.notes, linkSosta(d), d.p4n_id, d.motivo, d.fatto, d.alternativa, d.categoria_spesa])).rows[0];
   await syncSostaSpesa(r.id);
   res.json(r);
 }));
@@ -838,7 +845,27 @@ router.put('/soste/:id', wrap(async (req, res) => {
 // Il costo di una sosta e' una spesa del viaggio: lo si scrive una volta sola,
 // dove si e' dormito, e fra le spese compare da se'. Cambiando il costo o i
 // giorni, la spesa segue; togliendo il costo, se ne va.
-const CATEGORIA_SOSTA = { camping: 'campeggio', appartamento: 'altro' };
+const CATEGORIA_SOSTA = { camping: 'campeggio', appartamento: 'altro', da_vedere: 'visite' };
+// Una categoria scelta sulla scheda vale se esiste davvero; se non esiste
+// torna `null`, cioe' «decidi tu».
+//
+// Il controllo si fa **quando arriva dal modulo**, non ogni volta che si legge
+// la sosta: l'elenco delle tipologie puo' cambiare, e rivalidarla a ogni
+// lettura farebbe cambiare categoria da sola a una spesa gia' scritta. Si
+// confronta con l'elenco delle impostazioni, mai con uno scritto qui dentro:
+// le tipologie si possono aggiungere, e un elenco fisso direbbe di no a una
+// appena creata.
+const categoriaSostaValida = (scelta, categorieConosciute) => {
+  const sua = String(scelta || '').trim();
+  const note = Array.isArray(categorieConosciute) ? categorieConosciute : [];
+  return sua && note.includes(sua) ? sua : null;
+};
+
+// In che tipo di spesa va il costo di una sosta: quella che ha scelto lui, se
+// l'ha scelta, se no quella che decide il programma dal tipo di sosta -- come
+// ha sempre fatto.
+const categoriaDellaSosta = sosta =>
+  String(sosta?.categoria_spesa || '').trim() || CATEGORIA_SOSTA[sosta?.kind] || 'area_sosta';
 async function syncSostaSpesa(stopId) {
   const s = (await q('SELECT * FROM stops WHERE id=$1', [stopId])).rows[0];
   if (!s) return;
@@ -850,7 +877,7 @@ async function syncSostaSpesa(stopId) {
     if (ex && !ex.edited) await q('DELETE FROM expenses WHERE id=$1', [ex.id]);
     return;
   }
-  const categoria = CATEGORIA_SOSTA[s.kind] || 'area_sosta';
+  const categoria = categoriaDellaSosta(s);
   const notti = (s.from_date && s.to_date) ? Math.max(0, Math.round((new Date(s.to_date) - new Date(s.from_date)) / 86400000)) : 0;
   const desc = `${s.name}${notti ? ` (${notti} ${notti === 1 ? 'notte' : 'notti'})` : ''}`;
   // Il posto della spesa lo sa gia': e' la sosta stessa

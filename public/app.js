@@ -4935,6 +4935,11 @@ const TIPI_SOSTA = {
 //
 // Un tipo che non si conosce chiede tutto: nascondere i campi di una cosa che
 // non si sa che cos'e' vorrebbe dire perdere quello che ci si era scritto.
+// In che tipo di spesa finisce il costo di una sosta quando non si sceglie
+// niente. **La stessa mappa vive in `src/routes/trips.js`** (CATEGORIA_SOSTA):
+// qui serve solo a dire, nella tendina, dove andrebbe da se'.
+const CATEGORIA_DA_SE = { camping: 'campeggio', appartamento: 'altro', da_vedere: 'visite' };
+const categoriaDaSe = kind => CATEGORIA_DA_SE[kind] || 'area_sosta';
 const campiSosta = kind => kind === 'da_vedere'
   ? { notti: false, orari: false, costo: false }
   : { notti: true, orari: true, costo: true };
@@ -5146,6 +5151,8 @@ function sostaForm(trip, s = null, preimpostato = null) {
       <div class="form-grid">
         <div><label class="f">Costo</label><input type="text" inputmode="decimal" name="cost" value="${s?.cost ?? ''}" placeholder="Es. 18,50"></div>
         <div><label class="f">Valuta</label>${scegliValuta('currency', s?.currency)}</div>
+        <div><label class="f">Tipo di spesa</label>
+          <select name="categoria_spesa" id="categoria-spesa"><option value=""></option>${(settings.categories || Object.keys(CAT)).map(c => `<option value="${c}" ${s?.categoria_spesa === c ? 'selected' : ''}>${catLabel(c)}</option>`).join('')}</select></div>
       </div>
       <div class="small muted" style="margin-top:4px">Il costo entra da solo fra le spese del viaggio, e si aggiorna se lo cambi. Dalle spese lo puoi togliere quando vuoi.</div></div>
     <div><label class="f">Numero park4night</label><input name="p4n_id" inputmode="numeric" value="${esc(s?.p4n_id || '')}" placeholder="Es. 277443"></div>
@@ -5175,6 +5182,10 @@ function sostaForm(trip, s = null, preimpostato = null) {
         $('#riga-notti', el).hidden = !c.notti;
         $('#riga-costo', el).hidden = !c.costo;
         $('#riga-da-vedere', el).hidden = tipo.value !== 'da_vedere';
+        // La voce vuota non e' muta: dice dove andrebbe la spesa se non si
+        // sceglie niente, col nome vero, e cambia quando cambia il tipo.
+        const vuota = $('#categoria-spesa option[value=""]', el);
+        if (vuota) vuota.textContent = `da s\u00e9: ${catLabel(categoriaDaSe(tipo.value))}`;
       };
       tipo.onchange = secondoIlTipo;
       secondoIlTipo();
