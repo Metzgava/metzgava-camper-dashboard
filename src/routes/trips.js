@@ -2123,7 +2123,10 @@ router.delete('/expenses/:id', wrap(async (req, res) => {
 router.get('/summary', wrap(async (req, res) => {
   const from = req.query.from || '1970-01-01', to = req.query.to || '2999-12-31';
   const group = ['day', 'week', 'month', 'year'].includes(req.query.group) ? req.query.group : 'month';
-  const tripId = num(req.query.trip, 0) || null_id ? +num(req.query.trip, 0) || null_id : null;
+  // Il nome e' trip_id perche' e' quello che manda la pagina: una correzione
+  // del 22/12/2026 l'aveva cambiato in trip e ci aveva infilato un null_id che
+  // non esiste, cosi' i riepiloghi rispondevano 500 a ogni richiesta.
+  const tripId = req.query.trip_id ? +req.query.trip_id : null;
   const tripCond = tripId ? ' AND trip_id=$3' : '';
   const params = tripId ? [from, to, tripId] : [from, to];
   const periods = (await q(`SELECT to_char(date_trunc('${group}', date), 'YYYY-MM-DD') AS period, category, sum(amount * rate)::float AS total
