@@ -1,12 +1,27 @@
 :root {
-  --bg: #f4f6f8; --surface: #ffffff; --surface-2: #eef1f4; --text: #14181d; --muted: #667085; --line: #e3e8ee;
+  --bg: #f4f6f8; --surface: #ffffff; --surface-2: #eef1f4; --text: #14181d; --muted: #556070; --line: #e3e8ee;
   --accent: #0f766e; --accent-2: #14b8a6; --accent-soft: #d9f2ef; --danger: #dc2626; --warn: #d97706; --ok: #16a34a;
+  /* I tre colori vivi qui sopra riempiono: barre, bordi, pastiglie piene. Sulle
+     lettere non arrivano a 4,5:1 su nessuno dei fondi -- l'avviso stava fra
+     2,72 e 3,19 -- e per scriverci sopra ci sono questi tre, misurati contro
+     tutti e quattro i fondi del tema. Il peggiore: 4,85, 5,11, 5,99.
+     Li tiene onesti test/contrasto.test.js. */
+  --warn-testo: #a2500a; --ok-testo: #15723a; --danger-testo: #b01818;
+  /* Il riquadro acceso porta scritte bianche, quindi il suo sfondo non puo'
+     seguire --accent: nel tema scuro quello e' un verde acqua chiaro, e il
+     bianco sopra arrivava a 1,7. Questi due non cambiano col tema, e sono
+     scelti perche' il bianco ci arrivi sopra a 4,5 da capo a fondo della
+     sfumatura: 5,47 sul primo, 4,82 sul secondo. La sfumatura si vede meno di
+     prima -- era 2,49 nell'angolo chiaro, cioe' una scritta che non si leggeva. */
+  --riquadro-acceso-da: #0f766e; --riquadro-acceso-a: #0c8075;
+  --su-accento: #ffffff;
   --radius: 16px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
   --c1:#0f766e; --c2:#f59e0b; --c3:#6366f1; --c4:#ec4899; --c5:#22c55e; --c6:#0ea5e9; --c7:#a855f7; --c8:#ef4444; --c9:#64748b; --c10:#84cc16;
   --c11:#be123c; --c12:#92400e; --c13:#1e3a8a; --c14:#9d174d; --c15:#4d7c0f;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#0e1216; --surface:#171c22; --surface-2:#1f262e; --text:#eaeef2; --muted:#8b96a5; --line:#28313b; --accent:#2dd4bf; --accent-2:#14b8a6; --accent-soft:#123d39; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35); }
+  :root { --bg:#0e1216; --surface:#171c22; --surface-2:#1f262e; --text:#eaeef2; --muted:#a0abba; --line:#28313b;
+    --warn-testo:#fbbf24; --ok-testo:#4ade80; --danger-testo:#fca5a5; --su-accento:#0b1114; --accent:#2dd4bf; --accent-2:#14b8a6; --accent-soft:#123d39; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35); }
 }
 * { box-sizing: border-box; }
 /* Una classe che dichiara display vince su [hidden], che e' solo una regola del
@@ -83,11 +98,21 @@ main { flex: 1; min-width: 0; padding: 24px clamp(16px, 4vw, 40px) 90px; max-wid
 .tile .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
 .tile .value { font-size: 24px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .tile .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-.tile.accent { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; } .tile.accent .label, .tile.accent .sub { color: rgba(255,255,255,.8); }
+.tile.accent { background: linear-gradient(135deg, var(--riquadro-acceso-da), var(--riquadro-acceso-a)); color: #fff; }
+/* Bianco pieno, non all'80%: sbiadire una scritta su questo sfondo la portava
+   a 4,12, e il grigio --muted che ci finiva dentro a 1,17 -- illeggibile, ed
+   era proprio la riga che diceva quanto se n'era andato in gasolio e pedaggi.
+   La differenza fra titolo, numero e spiegazione la fanno il corpo e il peso,
+   che ci sono gia'. */
+.tile.accent .label, .tile.accent .sub, .tile.accent .muted { color: #fff; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; transition: .15s; }
 .btn:hover { filter: brightness(.97); } .btn:active { transform: scale(.98); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn.danger { color: var(--danger); } .btn.ghost { border-color: transparent; background: transparent; } .btn.sm { padding: 5px 10px; font-size: 13px; border-radius: 9px; }
+/* Le lettere del tasto principale non sono sempre bianche: nel tema scuro
+   --accent e' un verde acqua chiaro, e il bianco sopra stava a 1,86 -- sul
+   tasto piu' premuto dell'app. Sul chiaro resta bianco (5,47), sullo scuro
+   prende il colore del fondo pagina (11,3). */
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--su-accento); }
+.btn.danger { color: var(--danger-testo); } .btn.ghost { border-color: transparent; background: transparent; } .btn.sm { padding: 5px 10px; font-size: 13px; border-radius: 9px; }
 .btn.icon { padding: 6px 9px; }
 .btn:disabled { opacity: .5; cursor: default; }
 input, select, textarea { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid transparent; border-radius: 11px; padding: 10px 12px; width: 100%; outline: none; }
@@ -162,7 +187,7 @@ label.f { display: block; font-size: 12px; font-weight: 600; color: var(--muted)
 /* Il diario sul cartello del giorno: le stelle, due righe di appunto, e
    l'invito a scriverlo quando non c'e' ancora niente */
 .corsa-scheda .diario:empty { display: none; }
-.corsa-scheda .diario .stelle { color: var(--warn); letter-spacing: 2px; margin-top: 8px; font-size: 16px; }
+.corsa-scheda .diario .stelle { color: var(--warn-testo); letter-spacing: 2px; margin-top: 8px; font-size: 16px; }
 .corsa-scheda .diario .nota { margin-top: 6px; font-size: 14px; line-height: 1.4; white-space: pre-wrap;
   max-height: 7.2em; overflow: hidden; }
 .corsa-scheda .diario .invito { margin-top: 10px; font-size: 13px; color: var(--muted); }
@@ -365,7 +390,11 @@ label.f { display: block; font-size: 12px; font-weight: 600; color: var(--muted)
 .striscia img { width: 150px; height: 110px; object-fit: cover; border-radius: 10px; display: block; background: var(--surface-2); }
 .striscia figcaption { font-size: 12px; color: var(--muted); margin-top: 3px; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; }
-.chip.spenta { opacity: .45; }
+/* Un filtro senza niente dentro. L'opacita' sbiadiva insieme lettere e fondo e
+   portava la coppia a 2,83: nessuno dei due restava leggibile. Adesso e' una
+   coppia vera -- 5,62 nel chiaro, 6,57 nello scuro -- e il bordo tratteggiato
+   dice «qui non c'e' niente» anche a chi i colori non li distingue. */
+.chip.spenta { color: var(--muted); background: var(--surface-2); border-color: var(--line); border-style: dashed; }
 /* Mentre il carosello scorre, la foto si cambia con una dissolvenza */
 .lente.in-giostra img { animation: fade .5s; }
 /* La barra del carosello: ferma, riparte, ricomincia da capo, e allarga la
@@ -409,13 +438,13 @@ label.f { display: block; font-size: 12px; font-weight: 600; color: var(--muted)
 .item.giornata { cursor: pointer; }
 .item.giornata .sport-ico { font-weight: 700; font-size: 15px; color: var(--accent); }
 .item.giornata .appunto { white-space: pre-wrap; color: var(--text); margin-top: 2px; }
-.item.giornata .stelle { color: var(--warn); letter-spacing: 1px; }
+.item.giornata .stelle { color: var(--warn-testo); letter-spacing: 1px; }
 
 .materiale .miniatura { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; flex: 0 0 auto; cursor: zoom-in; }
 .materiale .appunto { margin-top: 4px; white-space: pre-wrap; color: var(--text); font-size: 14px; line-height: 1.4; }
 
 /* Il viaggio che si sta ancora preparando: colore dell'attesa, non dell'adesso */
-.badge.bozza { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.badge.bozza { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn-testo); }
 .badge.ok { background: #dcfce7; color: #166534; } .badge.warn { background: #fef3c7; color: #92400e; }
 @media (prefers-color-scheme: dark) { .badge.ok { background: #14532d; color: #bbf7d0; } .badge.warn { background: #78350f; color: #fde68a; } }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -605,9 +634,9 @@ input[type=checkbox], input[type=radio] { width: auto; }
 /* Gradimento a stelle: si tocca la stella fino a cui si vuole arrivare */
 .stelle-scelta { display: flex; align-items: center; gap: 2px; }
 .stelle-scelta .stella { background: none; border: 0; cursor: pointer; font-size: 26px; line-height: 1; padding: 0 2px; color: var(--line); transition: color .12s; }
-.stelle-scelta .stella.accesa { color: #f2b01e; }
-.stelle-scelta .stella:hover { color: #f2b01e; }
-.item .stelle { color: #f2b01e; font-size: 13px; letter-spacing: 1px; }
+.stelle-scelta .stella.accesa { color: var(--warn-testo); }
+.stelle-scelta .stella:hover { color: var(--warn-testo); }
+.item .stelle { color: var(--warn-testo); font-size: 13px; letter-spacing: 1px; }
 /* Le schede del viaggio stanno su due colonne fisse: con auto-fit su uno schermo
    largo diventavano tre, e tre colonne strette si leggono peggio di due larghe */
 .grid.due { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
