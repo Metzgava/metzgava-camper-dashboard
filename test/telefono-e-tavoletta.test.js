@@ -95,15 +95,6 @@ test('la spunta della tappa ha una regola sua, e col dito un\u2019area di 44', (
   assert.match(blocco, /pointer:\s*coarse/);
 });
 
-test('cresce lo spazio intorno, non il quadratino', () => {
-  // Un quadratino da 44 px sarebbe un francobollo in mezzo alla riga. Quel che
-  // deve crescere e' l'area che risponde al dito: l'etichetta intorno.
-  const glifo = /\.spunta-scelta input\s*\{([^}]*)\}/.exec(css);
-  assert.ok(glifo, 'manca la regola del quadratino');
-  const lato = /(?:width|height):\s*(\d+)px/.exec(glifo[1]);
-  assert.ok(lato && +lato[1] <= 24, 'il quadratino non deve diventare enorme: ' + (lato && lato[1]));
-});
-
 test('anche la casella di riga degli allenamenti ha la sua area, e resta trovabile', () => {
   // Le caselle selezionate si raccolgono per classe: se l'involucro gliela
   // portasse via, «Copia in Allenamenti» non troverebbe piu' niente e il tasto
@@ -173,4 +164,102 @@ test('una riga che si apre si prende col pollice', () => {
 test('la forbice del ritaglio sta su una copertina grande: li 38 non copre niente', () => {
   const blocco = mediaDi(css, '.copertina .ritaglia { min-height: 38px');
   assert.match(blocco, /pointer:\s*coarse/);
+});
+
+// ---- Le correzioni della revisione del 22/12/2026 ----
+
+test('nessun campo resta sotto i 16 px col dito, nemmeno quelli con un selettore piu\u2019 pesante', () => {
+  // **Il guasto che questa prova e' nata per prendere.** Il blocco
+  // `@media (pointer: coarse) { input, select, textarea { font-size: 16px } }`
+  // pesa (0,0,1): un `@media` non aggiunge peso. Bastava un selettore come
+  // `.lente figcaption input` -- (0,1,2) -- a battere il blocco e a tenersi i
+  // suoi 15 px: e quel campo e' proprio dove si scrive la didascalia di una
+  // foto, a schermo pieno, dove una pagina ingrandita e' peggio che altrove.
+  //
+  // La sonda sulla pagina vera non poteva trovarlo: quel campo non esiste
+  // all'apertura, nasce quando si preme la matita.
+  //
+  // Qui si cercano tutte le regole che danno a un campo un corpo sotto i 16, e
+  // per ognuna si pretende che lo stesso selettore ricompaia col dito a 16.
+  const colpevoli = [];
+  for (const m of css.matchAll(/([^{}]*\binput\b[^{}]*|[^{}]*\btextarea\b[^{}]*|[^{}]*\bselect\b[^{}]*)\{([^}]*)\}/g)) {
+    const sel = m[1].trim().split('\n').pop().trim();
+    const corpo = m[2];
+    const f = /font-size:\s*([\d.]+)px/.exec(corpo);
+    if (!f || +f[1] >= 16) continue;
+    // Ammesso solo se il dito glielo riporta a 16 o piu'
+    const rimedio = new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{[^}]*font-size:\\s*(1[6-9]|[2-9]\\d)px');
+    if (!rimedio.test(css)) colpevoli.push(sel + ' \u2192 ' + f[1] + 'px');
+  }
+  assert.deepEqual(colpevoli, [], 'campi che col dito restano sotto i 16 px');
+});
+
+test('la casella di riga degli allenamenti dice come si chiama', () => {
+  // Avvolgendo l'input in un'etichetta, il `title` e' passato dall'input
+  // all'etichetta. Il nome di una casella avvolta viene dal **testo**
+  // dell'etichetta, non dal suo `title`: qui l'etichetta di testo non ne ha, e
+  // l'input e' rimasto senza nome. Con VoiceOver ogni riga diceva «casella di
+  // controllo, non selezionata» e basta: non si sapeva piu' cosa si stava per
+  // scegliere. Prima diceva «Seleziona».
+  const fetta = fettaDi(app, 'class="card pad-0 list">', 400);
+  assert.match(fetta, /<input type="checkbox" class="scelta"[^>]*aria-label="/,
+    'la casella avvolta e\u2019 rimasta senza nome');
+});
+
+test('il quadratino della spunta e\u2019 davvero 20 px, non solo dichiarato', () => {
+  // `input[type=checkbox] { width: auto }` pesa (0,1,1) come `.spunta-scelta
+  // input` ed e' scritta piu' sotto: vinceva lei sulla larghezza, mentre
+  // l'altezza passava. Il quadratino diventava un rettangolo 13x20 - nuovo,
+  // e proprio il contrario di «cresce lo spazio, non il segno».
+  const r = /\.spunta-scelta input\[type=checkbox\]\s*\{([^}]*)\}/.exec(css);
+  assert.ok(r, 'il selettore deve nominare il tipo, se no pesa meno di quello generico');
+  assert.match(r[1], /width:\s*20px/);
+  assert.match(r[1], /height:\s*20px/);
+  const iNostra = css.indexOf('.spunta-scelta input[type=checkbox]');
+  const iGenerica = css.indexOf('input[type=checkbox], input[type=radio] { width: auto');
+  assert.ok(iGenerica < 0 || iNostra > iGenerica,
+    'a pari peso vince l\u2019ultima scritta: la nostra deve venire dopo');
+});
+
+test('le due colonne nascono dove ognuna e\u2019 larga almeno 420 px', () => {
+  // La ragione scritta accanto alla soglia era «a 834 px la colonna singola e'
+  // 537 e due colonne da 260 non si leggono». A mille px di finestra le colonne
+  // vengono 345: meno di quelle che si erano scartate. Il numero non seguiva
+  // dalla sua ragione. Adesso segue: 1150 - 230 di colonna laterale - 80 di
+  // margini = 840, cioe' due colonne da 420.
+  const blocco = mediaDi(css, '.banco-corpo { grid-template-columns:');
+  assert.match(blocco, /min-width:\s*1150px/);
+});
+
+test('nemmeno i file GPX si fidano di una sola scrittura', () => {
+  // Stesso selettore dei File di iOS, stesso ragionamento del csv: un GPX
+  // arrivato per posta o tirato fuori da uno zip puo' essere registrato come
+  // testo o come xml, e resta grigio senza dire perche'. La prova del csv
+  // guardava solo le liste che contengono «csv» e qui non sarebbe mai
+  // arrivata: gli allenamenti si caricano proprio da GPX.
+  const liste = [...app.matchAll(/accept="([^"]*gpx[^"]*)"/g)].map(m => m[1]);
+  assert.ok(liste.length >= 2, 'i selettori di gpx trovati: ' + liste.length);
+  for (const l of liste) assert.match(l, /text\/plain/, 'lista troppo stretta: ' + l);
+});
+
+test('mediaDi sbaglia a voce alta, non in silenzio', () => {
+  // Queste prove si appoggiano quasi tutte a `mediaDi`, e una prova scritta
+  // cosi' -- `assert.equal(mediaDi(css, ancora), '')` -- passa anche se il
+  // conto delle graffe si sballa: sbagliando, `mediaDi` restituiva la stringa
+  // vuota, cioe' proprio la risposta che quella prova si aspetta. Una prova
+  // che passa per un guasto dell'aiutante non prova piu' niente.
+  //
+  // Tre costrutti CSS veri lo sballavano: una graffa dentro una stringa, un
+  // commento mai chiuso, e due `@media` annidati (dove la condizione di fuori
+  // spariva senza dirlo). Oggi `style.css` non ne ha nessuno: e' per domani.
+  assert.equal(
+    mediaDi('@media (pointer: coarse) { .a::after { content: "}" } .b { color: red } }', '.b {'),
+    '@media (pointer: coarse)',
+    'una graffa dentro una stringa sballava il conto');
+  assert.throws(() => mediaDi('/* mai chiuso\n.b { color: red }', '.b {'),
+    /commento/, 'un commento mai chiuso faceva dire allo scoperto');
+  assert.throws(() => mediaDi('@media print { @media (pointer: coarse) { .b { color: red } } }', '.b {'),
+    /annidat/, 'con due @media annidati la condizione di fuori spariva in silenzio');
+  assert.throws(() => mediaDi('.a { color: red } } .b { color: red }', '.b {'),
+    /graffe/, 'una graffa chiusa di troppo passava liscia');
 });

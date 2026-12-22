@@ -64,7 +64,15 @@ export function esegui(src, nomi, attorno = {}) {
 // restituisce la stringa vuota.
 //
 // I commenti si saltano: questo progetto ci scrive dentro in italiano, e una
-// graffa dentro una spiegazione sballerebbe il conto.
+// graffa dentro una spiegazione sballerebbe il conto. Si saltano anche le
+// stringhe, per la stessa ragione: `content: "}"` e' CSS buono.
+//
+// **E quando il conto non torna, si protesta.** Restituire la stringa vuota
+// sbagliando sarebbe il modo peggiore: e' la stessa risposta che si da' a una
+// regola allo scoperto, cioe' quella che qualche prova si aspetta. Una prova
+// che passa per un guasto di questo aiutante non prova piu' niente. Quindi:
+// commento mai chiuso, graffa chiusa di troppo e `@media` annidati sono errori
+// che fermano la prova, non risposte.
 export function mediaDi(testo, ancora) {
   const meta = testo.indexOf(ancora);
   assert.ok(meta >= 0, 'nel sorgente non c\u2019e\u2019: ' + ancora);
@@ -73,13 +81,24 @@ export function mediaDi(testo, ancora) {
   for (let i = 0; i < meta; i++) {
     if (testo[i] === '/' && testo[i + 1] === '*') {
       const fine = testo.indexOf('*/', i);
-      if (fine < 0) break;
+      assert.ok(fine >= 0, 'commento mai chiuso prima di: ' + ancora);
       i = fine + 1; da = i + 1; continue;
     }
+    if (testo[i] === '"' || testo[i] === "'") {
+      const fine = testo.indexOf(testo[i], i + 1);
+      assert.ok(fine >= 0, 'stringa mai chiusa prima di: ' + ancora);
+      i = fine; continue;
+    }
     if (testo[i] === '{') { pila.push(testo.slice(da, i).trim()); da = i + 1; }
-    else if (testo[i] === '}') { pila.pop(); da = i + 1; }
+    else if (testo[i] === '}') {
+      assert.ok(pila.length, 'graffe sbilanciate prima di: ' + ancora);
+      pila.pop(); da = i + 1;
+    }
   }
-  return pila.filter(x => x.startsWith('@media')).pop() || '';
+  const medie = pila.filter(x => x.startsWith('@media'));
+  assert.ok(medie.length < 2, '@media annidati intorno a ' + ancora + ': '
+    + medie.join(' dentro ') + ' \u2014 questo aiutante ne sa leggere uno solo');
+  return medie[0] || '';
 }
 
 // Il pezzo di sorgente che comincia all'ancora. `dichiarazione` qui non serve:

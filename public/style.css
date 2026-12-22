@@ -507,10 +507,13 @@ tr:last-child td { border-bottom: 0; } td.num, th.num { text-align: right; font-
    mentre il segno che si vede resta quello: un quadratino da 44 px sarebbe un
    francobollo in mezzo alla riga.
 
-   L'etichetta e' anche quel che rende la casella premibile per chi usa la
-   tastiera e per chi legge con la voce, perche' il titolo ci sta dentro. */
+   L'etichetta pero' non da' il nome: avvolgere un input in un'etichetta senza
+   testo lo lascia **muto**, perche' il nome viene dal testo dell'etichetta e
+   non dal suo `title`. Il titolo della riga sta fuori, in un fratello. Il nome
+   va messo sull'input, con `aria-label`: se no chi legge con la voce sente
+   «casella di controllo, non selezionata» e non sa cosa sta scegliendo. */
 .spunta-scelta { display: inline-grid; place-items: center; flex: 0 0 auto; cursor: pointer; }
-.spunta-scelta input { width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--accent); }
+.spunta-scelta input { margin: 0; padding: 0; accent-color: var(--accent); }
 /* **Quarantaquattro.** La misura del pollice secondo Apple. Col mouse si mira,
    col dito no: `.btn` veniva alto 42 px e `.btn.sm` 31, e i tasti minuti
    stanno proprio dove sono fitti -- la riga dei comandi di una tappa, dove
@@ -686,6 +689,13 @@ details summary { cursor: pointer; font-weight: 600; color: var(--accent); }
 /* La regola generale allarga ogni campo: le caselle di spunta no, altrimenti
    si stirano per tutta la riga e sembrano centrate da sole */
 input[type=checkbox], input[type=radio] { width: auto; }
+/* La misura del quadratino della spunta sta **dopo** la riga qui sopra, e
+   nomina il tipo. Scritta prima e senza tipo pesava uguale (0,1,1) e perdeva
+   la larghezza: il quadratino veniva 13 largo e 20 alto, un rettangolo
+   schiacciato - il contrario di «cresce lo spazio intorno, non il segno».
+   Dentro una riga di elenco governa invece `.item .scelta`, che pesa di piu' e
+   li' il quadratino resta 18: e' la misura delle caselle di riga, non un caso. */
+.spunta-scelta input[type=checkbox] { width: 20px; height: 20px; }
 /* Le varianti di percorso fra cui scegliere alla nascita di un viaggio */
 .variante { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 8px; cursor: pointer; transition: border-color .15s, background .15s; }
 .variante:hover { border-color: var(--accent-2); }
@@ -997,18 +1007,24 @@ input[type=checkbox], input[type=radio] { width: auto; }
    Mappa ed elenco stavano uno sopra l'altro: alla terza tappa la mappa era
    gia' scorsa via sopra la testa, e per confrontare bisognava risalire.
 
-   Da mille pixel in su -- iPad di traverso e computer -- stanno affiancati e
-   la mappa **resta ferma** mentre l'elenco scorre. Sotto i mille, iPad in
-   piedi compreso, resta una colonna sola: 834 px meno la colonna laterale non
-   bastano a tenere una mappa e un elenco affiancati senza che nessuno dei due
-   si legga, e due colonne strette sono peggio di una larga.
+   Stanno affiancati da **1150 px di finestra in su**, e la mappa **resta
+   ferma** mentre l'elenco scorre. Il numero viene da un conto, non da un
+   pollice alzato: 1150 meno 230 di colonna laterale meno 80 di margini fa 840,
+   cioe' due colonne da 420 l'una. Sotto, resta una colonna sola.
+
+   La prima stesura diceva mille, e la ragione che le stava accanto la
+   smentiva: a mille px le colonne vengono 345, cioe' **piu' strette** di
+   quelle da 260 che si erano scartate a 834 dicendo che non si leggevano, e
+   molto piu' strette della colonna singola da 537 presa li' come minimo. A
+   1150 ci arrivano l'iPad 11 di traverso (1194 -> 442) e il computer; l'iPad
+   mini di traverso (1133) resta a una colonna, ed e' giusto cosi'.
 
    `overflow: clip` al posto di `hidden` sulla scheda: `hidden` fa da
    contenitore di scorrimento e un figlio appiccicato dentro non si appiccica
    piu' -- scorre via insieme al resto, cioe' il guasto che si voleva togliere.
    `clip` taglia gli angoli lo stesso senza aprire quel contenitore. */
 .banco-corpo { display: grid; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1000px) {
+@media (min-width: 1150px) {
   .card.pad-0:has(> .banco-corpo) { overflow: clip; }
   .banco-corpo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .banco-mappa { position: sticky; top: 52px; align-self: start; border-right: 1px solid var(--line); }
@@ -1147,6 +1163,14 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
      il triangolino che dice che si apre. */
   summary { min-height: 38px; padding-block: 8px; }
   .tendina > summary { padding-block: 9px; }
+
+  /* Il campo della didascalia di una foto: `.lente figcaption input` pesa
+     (0,1,2) e si teneva i suoi 15 px contro il blocco generale dei campi, che
+     pesa (0,0,1) -- un @media non aggiunge peso. Era l'unico campo rimasto
+     sotto i 16, e proprio quello che si scrive guardando una foto a schermo
+     pieno, dove una pagina ingrandita e' peggio che altrove. La sonda non
+     poteva trovarlo: quel campo nasce quando si preme la matita. */
+  .lente figcaption input { font-size: 16px; }
 }
 
 /* La forbice del ritaglio sta su una copertina larga quanto la scheda: li' un

@@ -1967,7 +1967,7 @@ async function viewPianifica(id) {
     <form id="cassetta" class="row" style="gap:8px">
       <input name="testo" placeholder="Incolla un link, un codice park4night, o scrivi due righe" autocomplete="off" style="flex:1">
       <button class="btn primary">＋</button>
-      <label class="btn" title="Un giro in bici o a piedi da un file GPX: la riga e i numeri sono quelli della traccia">\ud83d\udccd GPX<input type="file" id="giro-gpx" accept=".gpx,application/gpx+xml" hidden></label></form>
+      <label class="btn" title="Un giro in bici o a piedi da un file GPX: la riga e i numeri sono quelli della traccia">\ud83d\udccd GPX<input type="file" id="giro-gpx" accept=".gpx,application/gpx+xml,text/xml,text/plain" hidden></label></form>
     <div class="small muted" id="cassetta-esito" style="margin-top:6px">park4night, Google Maps, il sito di un posto, un appunto: capisce lei cos’è, e te lo dice. Un indirizzo komoot.com/tour/&lt;numero&gt; o un file GPX diventano un giro in mappa.</div></div>`;
 
   // Le strade senza giorno sono quelle che si possono ancora dare a un giorno
@@ -2240,12 +2240,18 @@ function disegnaGiro(d) {
   if (bordi.length) map.fitBounds(L.latLngBounds(bordi), { padding: [18, 18] });
   // Una mappa appena infilata nella pagina non sa ancora quanto e' larga
   setTimeout(() => map.invalidateSize(), 0);
-  // **E non lo sa piu' appena il riquadro cambia.** Leaflet lo misura alla
-  // nascita e poi se ne dimentica: girando l'iPad, o passando da una colonna a
-  // due, la mappa resta larga com'era e quel che manca lo riempie di riquadri
-  // grigi, con meta' traccia fuori dal bordo. Sembra un guasto della mappa, non
-  // una misura vecchia. Chi guarda il riquadro e' il riquadro stesso: quando
-  // l'elemento esce dalla pagina -- a ogni ridisegno -- se ne va con lui.
+  // Poi il riquadro puo' cambiare. Girando l'iPad, o passando da una colonna a
+  // due, una mappa che non si rimisura resta larga com'era: riquadri grigi dove
+  // manca, meta' traccia fuori dal bordo, e sembra un guasto della mappa invece
+  // che una misura vecchia.
+  //
+  // Onesta': di quel caso **Leaflet si occupa gia' da solo**. Nasce con
+  // `trackResize` acceso e si attacca al resize della finestra, e un cambio di
+  // colonne arriva sempre insieme a un cambio di finestra. Questa riga e'
+  // cintura oltre alle bretelle, e copre quel che il resize non vede: un
+  // riquadro che cambia perche' cambia la pagina intorno, non la finestra.
+  // Non costa niente - `invalidateSize` esce subito se la misura e' la stessa -
+  // e quando l'elemento esce dalla pagina se ne va con lui.
   if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(el);
 }
 
@@ -6388,7 +6394,7 @@ async function viewWorkouts(idAtleta) {
   const k = await api('/komoot');
   const tot = { km: ws.reduce((a, w) => a + (w.distance_m || 0), 0) / 1000, kcal: ws.reduce((a, w) => a + (w.calories || 0), 0), s: ws.reduce((a, w) => a + (w.duration_s || 0), 0) };
   $('#app').innerHTML = layout(`
-    <div class="row between" style="margin-bottom:16px"><h1>Allenamenti ${esc(atleta.name)}</h1><div class="row"><button class="btn" id="sync" ${k.connected ? '' : 'disabled title="Collega Komoot nelle impostazioni"'}>🔄 Sincronizza Komoot</button><button class="btn" id="dup">🔎 Doppioni</button>${esclusi.length ? `<button class="btn" id="esclusi">\ud83d\udeab Esclusi (${esclusi.length})</button>` : ''}<button class="btn" id="gruppi">\ud83e\udde9 Raggruppa</button><label class="btn">＋ JSON Salute<input type="file" id="hjson" accept=".json,application/json" hidden></label><label class="btn primary">＋ GPX<input type="file" id="gpx" accept=".gpx" hidden></label></div></div>
+    <div class="row between" style="margin-bottom:16px"><h1>Allenamenti ${esc(atleta.name)}</h1><div class="row"><button class="btn" id="sync" ${k.connected ? '' : 'disabled title="Collega Komoot nelle impostazioni"'}>🔄 Sincronizza Komoot</button><button class="btn" id="dup">🔎 Doppioni</button>${esclusi.length ? `<button class="btn" id="esclusi">\ud83d\udeab Esclusi (${esclusi.length})</button>` : ''}<button class="btn" id="gruppi">\ud83e\udde9 Raggruppa</button><label class="btn">＋ JSON Salute<input type="file" id="hjson" accept=".json,application/json" hidden></label><label class="btn primary">＋ GPX<input type="file" id="gpx" accept=".gpx,application/gpx+xml,text/xml,text/plain" hidden></label></div></div>
     <div class="card" style="margin-bottom:16px">
       <div class="chips">${[['giorno', 'Oggi'], ['settimana', '7 giorni'], ['mese', 'Questo mese'], ['anno', 'Quest\u2019anno'], ['tutto', 'Tutto'], ['scelta', 'Scegli\u2026']].map(([k2, l]) => `<span class="chip ${elenco.periodo === k2 ? 'active' : ''}" data-per="${k2}">${l}</span>`).join('')}</div>
       ${elenco.periodo === 'scelta' ? (() => { const c = elenco.scelta; return `<div class="row" style="margin-top:12px">
@@ -6445,7 +6451,7 @@ async function viewWorkouts(idAtleta) {
       <div class="row between"><div><b id="quanti-scelti">0</b> selezionati</div>
       <div class="row">${altri.map(a => `<button class="btn primary" data-copia="${a.id}">Copia in Allenamenti ${esc(a.name)}</button>`).join('')}
       <button class="btn" id="scelta-annulla">Annulla</button></div></div></div>` : ''}
-    <div class="card pad-0 list">${ws.map(w => `<div class="item">${altri.length ? `<label class="spunta-scelta" title="Seleziona"><input type="checkbox" class="scelta" value="${w.id}"></label>` : ''}<a class="item-main" href="#/allenamento/${w.id}"><div class="sport-ico">${sportIco(w.sport)}</div><div class="grow"><div class="title">${esc(w.name || w.sport || 'Allenamento')}</div>
+    <div class="card pad-0 list">${ws.map(w => `<div class="item">${altri.length ? `<label class="spunta-scelta" title="Seleziona"><input type="checkbox" class="scelta" aria-label="Seleziona questo allenamento" value="${w.id}"></label>` : ''}<a class="item-main" href="#/allenamento/${w.id}"><div class="sport-ico">${sportIco(w.sport)}</div><div class="grow"><div class="title">${esc(w.name || w.sport || 'Allenamento')}</div>
       <div class="meta">${fdt(w.started_at)} · ${esc(w.athlete)} · <span class="badge">${w.source}</span>${w.trip_title ? ` · <span class="badge link" title="Collegato al viaggio">🔗 ${esc(w.trip_title)}</span>` : ''}</div></div>
       <div class="right small nowrap">${numeriRiga(w)}</div></a>
       <div class="item-actions"><button class="btn ghost icon" data-ren="${w.id}" data-name="${esc(w.name || w.sport || 'Allenamento')}" title="Rinomina">✏️</button><button class="btn ghost danger icon" data-del="${w.id}" title="Elimina">🗑</button></div></div>`).join('') || (elenco.periodo === 'tutto' && !elenco.trips.length ? '<div class="empty">Nessun allenamento ancora. Collega Komoot o carica un file GPX.</div>' : '<div class="empty">Nessun allenamento con questi filtri.</div>')}</div>`);

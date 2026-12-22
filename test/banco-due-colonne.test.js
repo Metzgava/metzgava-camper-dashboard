@@ -36,7 +36,7 @@ test('l\u2019intestazione della scheda resta fuori dalle due colonne', () => {
 
 test('due colonne solo dove c\u2019e\u2019 posto, e la mappa resta ferma', () => {
   const blocco = mediaDi(css, '.banco-corpo { grid-template-columns:');
-  assert.match(blocco, /min-width:\s*1000px/);
+  assert.match(blocco, /min-width:\s*1150px/);
   assert.match(css, /\.banco-mappa\s*\{[^}]*position:\s*sticky/);
 });
 
@@ -50,10 +50,11 @@ test('sotto i mille resta una colonna sola', () => {
 });
 
 test('quando il riquadro della mappa cambia, Leaflet viene avvisato', () => {
-  // Girando l'iPad, o passando da una colonna a due, la mappa cambia riquadro.
-  // Leaflet misura il contenitore una volta sola, alla nascita: senza un
-  // avviso resta coi riquadri grigi e meta' traccia fuori dal bordo. Il
-  // disegno del giro aveva un solo `invalidateSize`, al momento di nascere.
+  // Girando l'iPad, o passando da una colonna a due, la mappa cambia riquadro,
+  // e una mappa che non si rimisura resta coi riquadri grigi e meta' traccia
+  // fuori dal bordo. Del cambio di finestra Leaflet si occupa gia' da se'
+  // (`trackResize`): questo e' per il riquadro che cambia senza che la
+  // finestra cambi, quando a muoversi e' la pagina intorno.
   const s = fettaDi(app, 'function disegnaGiro', 6000);
   assert.match(s, /ResizeObserver/, 'nessuno guarda il riquadro della mappa del giro');
   assert.match(s, /invalidateSize/);
