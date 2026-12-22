@@ -4941,8 +4941,26 @@ const TIPI_SOSTA = {
 const CATEGORIA_DA_SE = { camping: 'campeggio', appartamento: 'altro', da_vedere: 'visite' };
 const categoriaDaSe = kind => CATEGORIA_DA_SE[kind] || 'area_sosta';
 const campiSosta = kind => kind === 'da_vedere'
-  ? { notti: false, orari: false, costo: false }
-  : { notti: true, orari: true, costo: true };
+  ? { notti: false, orari: false, costo: true, data: true }
+  : { notti: true, orari: true, costo: true, data: true };
+
+// Quello che, salvando, va svuotato perche' la scheda non lo chiede piu'.
+//
+// Un campo nascosto si spedisce lo stesso: un camping da 18 euro convertito in
+// «da vedere» si portava dietro i suoi 18 euro, che restavano fra le spese del
+// viaggio mentre la scheda diceva «niente costo». Ma si svuota **solo** quello
+// che davvero non si chiede piu': la data d'arrivo di una visita si chiede, e
+// cancellarla le toglierebbe il giorno che «Fissa la partenza» le ha appena
+// scritto.
+const campiDaAzzerare = kind => {
+  const c = campiSosta(kind);
+  return [
+    ...(c.orari ? [] : ['arrival_time', 'departure_time']),
+    ...(c.notti ? [] : ['to_date']),
+    ...(c.data ? [] : ['from_date']),
+    ...(c.costo ? [] : ['cost']),
+  ];
+};
 const tipoIco = k => (TIPI_SOSTA[k] || TIPI_SOSTA.altro)[0];
 const tipoNome = s => s.kind === 'altro' && s.kind_label ? s.kind_label : (TIPI_SOSTA[s.kind] || TIPI_SOSTA.altro)[1];
 
@@ -5135,10 +5153,10 @@ function sostaForm(trip, s = null, preimpostato = null) {
     <div><label class="f">Tipo</label><select name="kind" id="tipo">${Object.entries(TIPI_SOSTA).map(([k, [ico, nome]]) => `<option value="${k}" ${k === (s?.kind || 'area_sosta') ? 'selected' : ''}>${ico} ${nome}</option>`).join('')}</select></div>
     <div id="riga-altro" ${s?.kind === 'altro' ? '' : 'hidden'}><label class="f">Che cos\u2019\u00e8</label><input name="kind_label" value="${esc(s?.kind_label || '')}" placeholder="Es. agriturismo, parcheggio del rifugio, casa di amici"></div>
     <div class="form-grid" id="riga-orari">
-      <div><label class="f">Arrivo</label><input type="date" name="from_date" value="${s?.from_date ? iso(s.from_date) : (trip.start_date ? iso(trip.start_date) : '')}"></div>
-      <div><label class="f">Ora</label><input type="time" name="arrival_time" value="${esc(s?.arrival_time || '')}"></div>
-      <div><label class="f">Partenza</label><input type="date" name="to_date" value="${s?.to_date ? iso(s.to_date) : ''}"></div>
-      <div><label class="f">Ora</label><input type="time" name="departure_time" value="${esc(s?.departure_time || '')}"></div>
+      <div id="cella-arrivo"><label class="f">Arrivo</label><input type="date" name="from_date" value="${s?.from_date ? iso(s.from_date) : (trip.start_date ? iso(trip.start_date) : '')}"></div>
+      <div id="cella-ora-arrivo"><label class="f">Ora</label><input type="time" name="arrival_time" value="${esc(s?.arrival_time || '')}"></div>
+      <div id="cella-partenza"><label class="f">Partenza</label><input type="date" name="to_date" value="${s?.to_date ? iso(s.to_date) : ''}"></div>
+      <div id="cella-ora-partenza"><label class="f">Ora</label><input type="time" name="departure_time" value="${esc(s?.departure_time || '')}"></div>
     </div>
     <div class="row" id="riga-notti" style="gap:10px;align-items:flex-end">
       <div class="field w-sm"><label class="f">Notti</label><input type="number" min="0" max="120" id="notti" value="${notti(s?.from_date, s?.to_date) || ''}" placeholder="0"></div>
@@ -5158,7 +5176,7 @@ function sostaForm(trip, s = null, preimpostato = null) {
     <div><label class="f">Numero park4night</label><input name="p4n_id" inputmode="numeric" value="${esc(s?.p4n_id || '')}" placeholder="Es. 277443"></div>
     <div class="small muted" style="margin-top:-4px">È il numero della scheda del posto; va bene anche incollare l’indirizzo intero. Da quello il collegamento qui sotto si rifa’ da sé e apre il posto, non la ricerca intorno.</div>
     <div><label class="f">Collegamento</label><input name="link" value="${esc(s?.link || preimpostato?.park4night || '')}" placeholder="park4night, sito del campeggio, qualunque indirizzo"></div>
-    <div class="small muted" id="riga-da-vedere" hidden style="margin-top:-4px">Un posto da vedere, non dove si dorme: niente notti, niente costo — se ce n’erano, salvando si tolgono. Il collegamento qui sopra apre il sito, il tasto \ud83d\uddfa\ufe0f le indicazioni.</div>
+    <div class="small muted" id="riga-da-vedere" hidden style="margin-top:-4px">Un posto da vedere, non dove si dorme: niente notti e niente orari — se ce n’erano, salvando si tolgono. Il costo invece c’è: il biglietto si scrive qui, e il giorno dice quando. Il collegamento qui sopra apre il sito, il tasto \ud83d\uddfa\ufe0f le indicazioni.</div>
     <div><label class="f">Perch\u00e9 ci si \u00e8 fermati</label><input name="motivo" maxlength="120" value="${esc(s?.motivo || '')}" placeholder="Es. pranzo, visita al castello, gasolio, riposo">
       <div class="small muted" style="margin-top:4px">Di una sosta in itinere \u00e8 la cosa che si dimentica per prima, ed \u00e8 quella che fra un anno spiega la deviazione.</div></div>
     <label class="riga-scelta"><input type="checkbox" name="scelta" ${s?.alternativa ? '' : 'checked'}> \u2705 Questa è quella scelta
@@ -5178,7 +5196,12 @@ function sostaForm(trip, s = null, preimpostato = null) {
       const secondoIlTipo = () => {
         $('#riga-altro', el).hidden = tipo.value !== 'altro';
         const c = campiSosta(tipo.value);
-        $('#riga-orari', el).hidden = !c.orari;
+        // Una visita tiene il giorno e lascia andare gli orari: la riga resta,
+        // dentro si spengono le celle che non servono.
+        $('#riga-orari', el).hidden = !c.orari && !c.data;
+        for (const cella of ['#cella-ora-arrivo', '#cella-ora-partenza']) $(cella, el).hidden = !c.orari;
+        $('#cella-partenza', el).hidden = !c.notti;
+        $('#cella-arrivo', el).hidden = !c.data;
         $('#riga-notti', el).hidden = !c.notti;
         $('#riga-costo', el).hidden = !c.costo;
         $('#riga-da-vedere', el).hidden = tipo.value !== 'da_vedere';
@@ -5213,13 +5236,9 @@ function sostaForm(trip, s = null, preimpostato = null) {
       $('#f', el).onsubmit = safe(async e => {
         e.preventDefault();
         const fd = Object.fromEntries(new FormData(e.target));
-        // Un campo nascosto si spedisce lo stesso: un camping da 18 euro
-        // convertito in «da vedere» si portava dietro i suoi 18 euro, che
-        // restavano fra le spese del viaggio mentre la scheda diceva «niente
-        // costo». Quello che la scheda non chiede piu', non lo manda piu'.
-        const campi = campiSosta(fd.kind);
-        if (!campi.orari) { fd.from_date = ''; fd.to_date = ''; fd.arrival_time = ''; fd.departure_time = ''; }
-        if (!campi.costo) { fd.cost = ''; }
+        // Quello che la scheda non chiede piu', non lo manda piu': un campo
+        // nascosto si spedisce lo stesso.
+        for (const k of campiDaAzzerare(fd.kind)) fd[k] = '';
         const corpo = { ...fd, stars: stelle || '', name: $('#luogo', el).value.trim() || luogo?.name,
           lat: luogo?.lat ?? s?.lat ?? null, lon: luogo?.lon ?? s?.lon ?? null,
           alternativa: alternativaDallaScelta(fd.scelta),
