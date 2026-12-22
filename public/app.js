@@ -157,10 +157,37 @@ const tastoVaiA = (tipo, id, cosa = 'questo punto') => {
   return k ? `<button type="button" class="btn sm ghost" data-vaia="${k}" title="Fammi vedere ${esc(cosa)} sulla mappa">\ud83d\udccd Dov\u2019\u00e8</button>` : '';
 };
 
+// Il gemello di `tastoVaiA`, e sono due cose diverse che devono restare due.
+// «Dov'e'» inquadra una cosa lasciando acceso tutto il resto: serve a capire
+// dove sta rispetto al viaggio. «Solo questa» spegne tutto il resto: serve a
+// guardarla, coi suoi numeri sotto.
+const tastoSoloQuesta = (tipo, id, cosa = 'questo punto') => {
+  const k = chiaveMappa(tipo, id);
+  return k ? `<button type="button" class="btn sm ghost" data-solo="${k}" title="Spegni il resto e mostrami solo ${esc(cosa)}">\ud83d\udd0d Solo questa</button>` : '';
+};
+
 // La mappa del viaggio aperta adesso, e come farle inquadrare una cosa. La
 // riempie `mappaDelViaggio`; finche' non c'e' nessuna mappa il tasto non fa
 // niente invece di rompersi.
 let portamiSullaMappa = null;
+// Lo stesso per «Solo questa». Ritorna false se quella cosa non ha niente da
+// disegnare, e chi chiama lo dice invece di lasciare una mappa vuota.
+let soloQuestoSullaMappa = null;
+
+// Una volta sola, qui al livello del file, e non dentro viewTrip: un
+// ascoltatore aggiunto li' si moltiplicherebbe a ogni ridisegno della pagina,
+// e l'avviso «niente tracciato» uscirebbe tre volte di fila.
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest && e.target.closest('[data-solo]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  // La mappa sta in una scheda che puo' essere chiusa: si apre prima, se no
+  // si spegnerebbe il viaggio su una mappa che nessuno sta guardando.
+  const viaggio = (String(location.hash || '').match(/^#\/trip\/(\d+)/) || [])[1];
+  if (viaggio) apriScheda(viaggio, 'mappa');
+  if (!soloQuestoSullaMappa || !soloQuestoSullaMappa(b.dataset.solo))
+    toast('Questa tappa non ha ancora un tracciato da mostrare', true);
+});
 // La mappa viva, per rimisurarla quando la sua scheda torna visibile.
 let mappaViaggioViva = null;
 
@@ -200,7 +227,14 @@ function adattaAltezzaMappa() {
   const banda = $('.dove');
   const sopra = banda && getComputedStyle(banda).position === 'sticky' ? banda.getBoundingClientRect().height : 0;
   const sotto = $('.tabbar')?.getBoundingClientRect().height || 0;
-  el.style.height = Math.max(320, Math.round(window.innerHeight - sopra - sotto - 24)) + 'px';
+  // E la targa di «Solo questa», quando c'e': sta sotto la mappa, ed e' la
+  // riga che dice che il resto del viaggio e' spento. Senza toglierle il suo
+  // posto, nasceva da 597 a 757 px su una finestra alta 681, con la barra in
+  // basso che ne copriva gli ultimi 69: i numeri sotto gli occhi e il motivo
+  // per cui non sono quelli del viaggio fuori schermo.
+  const targa = $('#targa-tappa');
+  const sua = targa && !targa.hidden ? targa.getBoundingClientRect().height : 0;
+  el.style.height = Math.max(260, Math.round(window.innerHeight - sopra - sotto - sua - 24)) + 'px';
 }
 
 // Cambiare scheda **non ridisegna la pagina**: ridisegnare vorrebbe dire rifare
@@ -587,6 +621,25 @@ const titoloTratta = l => {
   if (!inCamper(l) && !aMuscoli(l)) return compagniaDi(l);
   return da === a ? `anello da ${da}` : `${da} \u2192 ${a}`;
 };
+
+// I numeri di una tappa **guardata da sola**. `numeriTappa` qui sotto ritorna
+// null per il camper, ed e' giusto: nel filmato il camper ha il suo cartellino
+// finale, coi totali di tutto il viaggio. Qui serve il contrario - si sta
+// guardando questa tappa e nient'altro, quindi deve dire i suoi numeri, in
+// camper come in treno. Il dislivello mai misurato resta «non misurato»:
+// scrivere zero al posto di un buco sarebbe dire di sapere una cosa che non
+// si sa, e uno zero misurato esiste davvero.
+const targaTappa = l => [
+  l.distance_km > 0 ? [num(l.distance_km, 0) + ' km', 'di strada'] : null,
+  l.duration_min > 0 ? [dur(l.duration_min * 60), DURATA_MEZZO[mezzoDi(l)] || 'di viaggio'] : null,
+  l.start_time ? [`${esc(l.start_time)}${l.end_time ? '\u2013' + esc(l.end_time) : ''}`, 'orario'] : null,
+  biglietto(l) ? [biglietto(l), l.sconto ? `di biglietto \u00b7 ${esc(l.sconto)}` : 'di biglietto'] : null,
+  !inCamper(l) && (l.compagnia || l.codice) ? [esc(compagniaDi(l)), 'con chi'] : null,
+  !aMuscoli(l) ? null
+    : l.salita_m == null ? ['\u2014', 'dislivello non misurato']
+    : [num(l.salita_m, 0) + ' m', 'di dislivello'],
+  aMuscoli(l) && l.pendenza_max != null ? [num(l.pendenza_max, 1) + '%', 'la salita piu\u2019 ripida'] : null,
+].filter(Boolean);
 
 const numeriTappa = l => inCamper(l) ? null : [
   l.duration_min > 0 ? [dur(l.duration_min * 60), DURATA_MEZZO[mezzoDi(l)]] : null,
@@ -3472,7 +3525,12 @@ function mappaDelViaggio(el, d, opz = {}) {
   const segna = (chiave, punti) => { (estensioni[chiave] ||= []).push(...punti); };
   // Dove sta ogni cosa, per chiave: serve al tasto «Dov'è» delle righe.
   const segnalibri = new Map();
-  const segnala = (chiave, punti, apri) => { if (chiave && punti?.length) segnalibri.set(chiave, { punti, apri }); };
+  // `oggetti` sono le cose davvero disegnate di quella riga: servono a
+  // «Solo questa», che spegne tutti gli strati e rimette in mappa solo
+  // quelle. Senza oggetti il tasto rifiuta invece di svuotare la mappa.
+  const segnala = (chiave, punti, apri, oggetti = []) => { if (chiave && punti?.length) segnalibri.set(chiave, { punti, apri, oggetti }); };
+  // Dove finiscono gli oggetti della cosa guardata da sola.
+  const soloGruppo = L.layerGroup().addTo(map);
   // Un allenamento sta nello strato della sua disciplina e del suo atleta
   // insieme: cosi' «Escursione» chiama quelle di tutti e due, e «Metz» chiama
   // tutto quello che ha fatto lui, senza doverli disegnare due volte
@@ -3490,8 +3548,9 @@ function mappaDelViaggio(el, d, opz = {}) {
     const suoStrato = strato(stratoDi(l));
     const riga = L.polyline(g, { ...stileTratta(l), opacity: .85 })
       .addTo(suoStrato).bindPopup(`<b>${suGomma ? '' : MEZZI[mezzoDi(l)][0] + ' '}Tappa ${i + 1}</b><br>${esc(capiTratta(l))}<br>${num(l.distance_km)} km${l.duration_min > 0 ? ` · ${dur(l.duration_min * 60)}` : ''}${l.compagnia || l.codice ? `<br>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}` : ''}${l.start_time ? `<br>${esc(l.start_time)}–${esc(l.end_time || '')}` : ''}`);
-    L.marker([l.from_lat, l.from_lon], { icon: pin(stileTratta(l).color, i + 1) }).addTo(suoStrato).bindPopup(esc(l.from_name));
-    if (i === legs.length - 1) L.marker([l.to_lat, l.to_lon], { icon: pin('#dc2626', '🏁') }).addTo(suoStrato).bindPopup(esc(l.to_name));
+    const partenza = L.marker([l.from_lat, l.from_lon], { icon: pin(stileTratta(l).color, i + 1) }).addTo(suoStrato).bindPopup(esc(l.from_name));
+    const arrivo = i === legs.length - 1
+      ? L.marker([l.to_lat, l.to_lon], { icon: pin('#dc2626', '🏁') }).addTo(suoStrato).bindPopup(esc(l.to_name)) : null;
     g.forEach(p => bounds.push(p));
     // I punti dichiarati si segnano: sono l'unica parte di quella riga che
     // viene da chi ha guidato, e vederli dice anche se sono finiti dove ci si
@@ -3500,7 +3559,7 @@ function mappaDelViaggio(el, d, opz = {}) {
       L.marker([+v.lat, +v.lon], { icon: dotIcon(COLORE_CAMPER, '\u2022') }).addTo(suoStrato)
         .bindPopup(`<b>${esc(v.nome)}</b><br>ci siete passati: la riga passa di qui`));
     segna(stratoDi(l), g);
-    segnala(chiaveMappa('tappa', l.id), g, () => riga.openPopup());
+    segnala(chiaveMappa('tappa', l.id), g, () => riga.openPopup(), [riga, partenza, arrivo].filter(Boolean));
     (l.pois?.stops || []).forEach(s => L.marker([s.lat, s.lon], { icon: dotIcon('#f59e0b', s.kind === 'area_sosta' ? '🅿️' : s.kind === 'campeggio' ? '⛺' : '🚰') }).addTo(suoStrato).bindPopup(`<b>${esc(s.name)}</b><br>${s.kind.replace('_', ' ')}${s.fee ? '<br>Tariffa: ' + esc(s.fee) : ''}${s.website ? `<br><a href="${esc(s.website)}" target="_blank">sito</a>` : ''}`));
   });
   // Un allenamento senza traccia \u2014 il nuoto in piscina, la camminata sul tapis
@@ -3521,8 +3580,9 @@ function mappaDelViaggio(el, d, opz = {}) {
     const colore = coloreSport(w.sport);
     const km = num((w.distance_m || 0) / 1000);
     let punto = null, circa = false, dove = '';
+    let tracciaDisegnata = null;
     if (traccia) {
-      L.polyline(traccia, { color: colore, weight: 3.5, opacity: .95, dashArray: trattoDi(w.athlete)[0] }).addTo(strato(chiaveSport(w)))
+      tracciaDisegnata = L.polyline(traccia, { color: colore, weight: 3.5, opacity: .95, dashArray: trattoDi(w.athlete)[0] }).addTo(strato(chiaveSport(w)))
         .bindPopup(`<b>${sportIco(w.sport)} ${esc(w.name || w.sport || 'Allenamento')}</b><br>${esc(w.athlete || '')} \u00b7 ${fdt(w.started_at)} \u00b7 ${km} km \u00b7 ${dur(w.duration_s)}${ospite ? '' : `<br><a href="#/allenamento/${w.id}">Apri l\u2019allenamento</a>`}`);
       // L'icona sta a meta' del giro: sull'attivita', e lontana dai segnaposto
       // delle tappe, che stanno quasi sempre dove si e' partiti
@@ -3543,7 +3603,7 @@ function mappaDelViaggio(el, d, opz = {}) {
       .on('click', () => { if (!ospite) location.hash = '#/allenamento/' + w.id; });
     if (circa) bounds.push(punto);
     segna(chiaveSport(w), [punto]);
-    segnala(chiaveMappa('allenamento', w.id), traccia || [punto], () => segno.openTooltip());
+    segnala(chiaveMappa('allenamento', w.id), traccia || [punto], () => segno.openTooltip(), [tracciaDisegnata, segno].filter(Boolean));
   });
   // La legenda si scrive prima di sapere quanti allenamenti finiranno in un posto
   // dedotto: il conto vero si sa solo dopo averli messi, e si aggiunge qui
@@ -3577,7 +3637,7 @@ function mappaDelViaggio(el, d, opz = {}) {
         + `<br>${tastiPortami(+x.lat, +x.lon, x.name, 'btn sm')}`);
     bounds.push([+x.lat, +x.lon]);
     segna('soste', [[+x.lat, +x.lon]]);
-    segnala(chiaveMappa('sosta', x.id), [[+x.lat, +x.lon]], () => segno.openPopup());
+    segnala(chiaveMappa('sosta', x.id), [[+x.lat, +x.lon]], () => segno.openPopup(), [segno]);
   });
 
   // I posti ancora da decidere: si vedono insieme a tutto il resto, che e' il
@@ -3811,6 +3871,16 @@ function mappaDelViaggio(el, d, opz = {}) {
   let solo = null;
   const tutto = () => {
     solo = null;
+    // Prima si svuota il gruppo di servizio, poi si riaccendono gli strati:
+    // gli oggetti stanno in tutti e due, e riaccendere per primi gli strati
+    // vorrebbe dire toglierli di nuovo dalla mappa un attimo dopo.
+    soloGruppo.clearLayers();
+    document.body.classList.remove('una-sola-in-mappa');
+    const targa = $('#targa-tappa');
+    if (targa) { targa.hidden = true; targa.innerHTML = ''; }
+    // La targa se n'e' andata: la mappa si riprende il suo posto.
+    adattaAltezzaMappa();
+    map.invalidateSize();
     Object.values(strati).forEach(g => g.addTo(map));
     voci.forEach(v => v.classList.remove('spento', 'acceso'));
     if (bounds.length) map.fitBounds(bounds, { padding: [30, 30] });
@@ -3820,6 +3890,7 @@ function mappaDelViaggio(el, d, opz = {}) {
     const scelti = gruppiDi(sel);
     if (!scelti.length || solo === sel) return tutto();
     solo = sel;
+    document.body.classList.add('una-sola-in-mappa');
     Object.entries(strati).forEach(([k, g]) => scelti.includes(k) ? g.addTo(map) : map.removeLayer(g));
     voci.forEach(x => {
       x.classList.toggle('acceso', x.dataset.strato === sel);
@@ -3845,6 +3916,62 @@ function mappaDelViaggio(el, d, opz = {}) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setTimeout(() => b.apri?.(), 350);
     return true;
+  };
+
+  // «Solo questa»: spegne tutto il viaggio e lascia accesa una cosa sola, con
+  // sotto i suoi numeri e, in chiaro, che il resto e' spento. Senza quella
+  // riga i numeri della targa si leggerebbero come i numeri del viaggio: e'
+  // esattamente la bugia tranquilla che qui non si fa.
+  soloQuestoSullaMappa = chiave => {
+    const b = segnalibri.get(chiave);
+    // Una tappa pianificata puo' non avere ancora nessuna geometria: isolarla
+    // lascerebbe una mappa vuota senza dire perche'. Chi chiama lo dice.
+    if (!b || !b.oggetti?.length) return false;
+    solo = null;
+    voci.forEach(v => v.classList.remove('spento', 'acceso'));
+    Object.values(strati).forEach(g => map.removeLayer(g));
+    soloGruppo.clearLayers();
+    b.oggetti.forEach(o => soloGruppo.addLayer(o));
+    // Il segno che sulla mappa c'e' una cosa sola: lo legge il ridisegno in
+    // sottofondo, che altrimenti dopo dodici secondi riaccende tutto.
+    document.body.classList.add('una-sola-in-mappa');
+    map.fitBounds(b.punti, { padding: [40, 40], maxZoom: 15 });
+    mostraTarga(chiave);
+    // La targa adesso c'e': la mappa le fa posto, e si rimisura.
+    adattaAltezzaMappa();
+    map.invalidateSize();
+    el.closest('.card')?.scrollIntoView({ block: 'start' });
+    setTimeout(() => b.apri?.(), 350);
+    return true;
+  };
+
+  // La targa sotto la mappa: che cosa si sta guardando, e i suoi numeri.
+  const mostraTarga = chiave => {
+    const targa = $('#targa-tappa');
+    if (!targa) return;
+    const [tipo, id] = String(chiave).split(':');
+    let che = '', numeri = [];
+    if (tipo === 'tappa') {
+      const l = (legs || []).find(x => String(x.id) === id);
+      if (l) { che = capiTratta(l); numeri = targaTappa(l); }
+    } else if (tipo === 'sosta') {
+      const x = (d.soste || []).find(y => String(y.id) === id);
+      if (x) {
+        che = x.name;
+        numeri = [
+          [esc(tipoNome(x)), 'che posto e\u2019'],
+          x.giorno != null ? ['giorno ' + x.giorno, 'del viaggio'] : null,
+          x.cost != null ? [importoConValuta(x.cost, x.currency, x.rate), 'a notte'] : null,
+          x.motivo ? [esc(x.motivo), 'perche\u2019 qui'] : null,
+        ].filter(Boolean);
+      }
+    }
+    targa.innerHTML = `<div class="targa-avviso">\ud83d\udd0d Stai guardando una tappa sola: il resto del viaggio e\u2019 spento.
+        <button type="button" class="btn sm" data-rivedi-tutto>\u21ba Rivedi tutto</button></div>
+      ${che ? `<div class="targa-che">${esc(che)}</div>` : ''}
+      <div class="targa-numeri">${numeri.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
+    targa.hidden = false;
+    targa.querySelector('[data-rivedi-tutto]').onclick = () => tutto();
   };
 
   return map;
@@ -4030,7 +4157,7 @@ async function viewTrip(id) {
         }</div>`;
       })() : ''}
       ${rigaCosti(l)}
-      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon }, [], '', MODO_MAPS[mezzoDi(l)] || 'driving')}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a>${aMuscoli(l) ? '' : `<a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>`}${eCasa(l.to_name) || aMuscoli(l) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}${tastoVaiA('tappa', l.id, capiTratta(l))}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
+      <div class="row" style="margin-top:6px"><a class="btn sm" href="${mapsIndicazioni({ lat: l.from_lat, lon: l.from_lon }, { lat: l.to_lat, lon: l.to_lon }, [], '', MODO_MAPS[mezzoDi(l)] || 'driving')}" target="_blank" rel="noopener" title="Indicazioni su Google Maps, calcolate adesso">\ud83d\uddfa\ufe0f Maps</a>${aMuscoli(l) ? '' : `<a class="btn sm" href="${p4n(l.to_lat, l.to_lon)}" target="_blank" rel="noopener" title="Apri park4night su ${esc(l.to_name.split(',')[0])}">\ud83c\udd7f\ufe0f park4night</a>`}${eCasa(l.to_name) || aMuscoli(l) ? '' : `<button class="btn sm ghost" data-poi="${l.id}">Soste all\u2019arrivo</button>`}${inCamper(l) ? `<button class="btn sm ghost" data-carlock-leg="${l.id}" title="Porta in questa tappa il tragitto davvero percorso">\ud83d\udce1 CarLock</button>` : ''}${stradaDedotta(l) ? `<button class="btn sm ghost" data-ridisegna="${l.id}" title="CarLock registra i chilometri, non la strada: dimmi per dove siete passati e la riga passa di l\u00ec">\ud83e\udded Ridisegna</button>` : ''}${tastoVaiA('tappa', l.id, capiTratta(l))}${tastoSoloQuesta('tappa', l.id, capiTratta(l))}<button class="btn sm ghost" data-edit-leg="${l.id}">Modifica</button><button class="btn sm ghost danger" data-del-leg="${l.id}">Elimina</button></div></div></div>`;
   // Ogni materiale si presenta per quello che e': l'appunto si legge, il link
   // si apre, l'immagine si guarda, il file si scarica
   const pesoFile = n => !n ? '' : n > 1048576 ? `${num(n / 1048576, 1)} MB` : `${num(n / 1024, 0)} kB`;
@@ -4085,6 +4212,7 @@ async function viewTrip(id) {
       `<button type="button" class="scheda${k === scheda ? ' active' : ''}" data-scheda-vai="${k}"><span class="ico">${ico}</span>${nome}</button>`).join('')}</nav>
     <section data-scheda="mappa" ${nascosta('mappa')}>
       <div class="card pad-0"><div id="map" class="map tall"></div>
+        <div id="targa-tappa" hidden></div>
         ${legendaViaggio(d)}</div>
     </section>
     <section data-scheda="giro" class="grid due" style="margin-top:14px" ${nascosta('giro')}>
@@ -4632,6 +4760,11 @@ async function viewTrip(id) {
       // basta startsWith: #/trip/380 comincia come #/trip/38.
       if (!new RegExp('^#/trip/' + id + '(/|$)').test(location.hash || '')) return;
       if (document.body.classList.contains('corsa-in-corso')) return fraPoco();
+      // Nemmeno mentre si guarda una cosa sola: rifare la pagina rifa' la
+      // mappa, e dopo dodici secondi tornava acceso tutto il viaggio senza
+      // che nessuno avesse toccato niente. Vale per «Solo questa» e per una
+      // voce di legenda tenuta accesa da sola.
+      if (document.body.classList.contains('una-sola-in-mappa')) return fraPoco();
       render();
     }, 12000);
     fraPoco();
@@ -4720,7 +4853,7 @@ const sostaRiga = (s, foto = [], copertina = null) => {
       + (n ? ` \u00b7 ${n} ${n === 1 ? 'notte' : 'notti'}` : '');
   return `<div class="item sosta" data-sosta-riga="${s.id}"><div class="item-main" style="cursor:default">
     <div class="sport-ico">${tipoIco(s.kind)}</div>
-    <div class="dove-sosta">${s.lat != null ? tastoVaiA('sosta', s.id, s.name) : ''}</div>
+    <div class="dove-sosta">${s.lat != null ? tastoVaiA('sosta', s.id, s.name) + tastoSoloQuesta('sosta', s.id, s.name) : ''}</div>
     <div class="grow"><div class="title">${esc(s.name)}${s.stars ? ` <span class="stelle" title="${s.stars} su 5">${stelline(s.stars)}</span>` : ''}</div>
       <div class="meta"><span class="badge ${s.kind === 'sosta' ? '' : 'ok'}">${esc(tipoNome(s))}</span> \u00b7 ${quando}${s.cost != null ? ` \u00b7 <b>${importoConValuta(s.cost, s.currency, s.rate)}</b>` : ''}${s.cost > 0 ? (s.in_spese ? ' \u00b7 <span class="badge ok" title="Il costo \u00e8 fra le spese del viaggio">nelle spese</span>' : ' \u00b7 <span class="badge warn" title="La spesa l\u2019hai tolta: il tasto \ud83d\udcb6 la rimette">fuori dalle spese</span>') : ''}</div>
       ${s.motivo ? `<div class="meta"><b>\ud83d\udcac ${esc(s.motivo)}</b></div>` : ''}

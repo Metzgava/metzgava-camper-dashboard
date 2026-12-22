@@ -1,0 +1,94 @@
+// «Solo questa»: una tappa sola sulla mappa, coi suoi numeri.
+//
+// Disegno: docs/superpowers/specs/2026-12-22-interfaccia-che-non-fa-scrollare-design.md
+//
+// Sono due tasti diversi e devono restare due. «Dov'e'» inquadra una cosa
+// lasciando acceso tutto il resto: serve a capire dove sta rispetto al
+// viaggio. «Solo questa» spegne tutto il resto: serve a guardarla.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sorgente, esegui } from './sorgente.js';
+
+const app = sorgente('public/app.js');
+
+// `numeriTappa` ritorna null in camper, per scelta: nel filmato il camper ha
+// il suo cartellino finale, che dice i totali del viaggio. Qui serve il
+// contrario: una tappa in camper guardata da sola deve dire i suoi numeri.
+test('la targa dice i numeri anche di una tappa in camper', () => {
+  const { targaTappa } = esegui(app, ['targaTappa'], {
+    num: (n, d = 1) => String(n), dur: s => `${Math.round(s / 60)} min`, esc: s => String(s ?? ''),
+    inCamper: l => (l.mezzo || 'camper') === 'camper', aMuscoli: () => false,
+    mezzoDi: l => l.mezzo || 'camper', DURATA_MEZZO: { camper: 'di guida', treno: 'di treno' },
+    biglietto: () => null, compagniaDi: l => l.compagnia || null,
+  });
+  const t = targaTappa({ mezzo: 'camper', distance_km: 67.6, duration_min: 85 });
+  assert.ok(t.length >= 2, 'una tappa in camper non ha nessun numero da mostrare');
+  assert.ok(JSON.stringify(t).includes('67.6'));
+});
+
+// Il dislivello mai misurato non diventa zero: uno zero misurato esiste
+// davvero - Howmore ha dieci metri - e scrivere zero al posto di un buco
+// sarebbe dire di sapere una cosa che non si sa.
+test('un dislivello mai misurato si dice, non si inventa', () => {
+  const { targaTappa } = esegui(app, ['targaTappa'], {
+    num: (n, d = 1) => String(n), dur: s => `${Math.round(s / 60)} min`, esc: s => String(s ?? ''),
+    inCamper: () => false, aMuscoli: () => true, mezzoDi: l => l.mezzo,
+    DURATA_MEZZO: { bici: 'in bici' }, biglietto: () => null, compagniaDi: () => null,
+  });
+  const t = targaTappa({ mezzo: 'bici', distance_km: 40, salita_m: null });
+  assert.ok(JSON.stringify(t).includes('non misurato'));
+});
+
+test('tappe e soste hanno il tasto, accanto a Dov\u2019e\u2019', () => {
+  assert.ok(/data-solo="\$\{/.test(app), 'il tasto non porta nessuna chiave');
+  assert.ok(app.includes('[data-solo]'), 'nessuno ascolta il tasto');
+  assert.ok(app.includes("tastoSoloQuesta('tappa'"), 'le tappe non hanno il tasto');
+  assert.ok(app.includes("tastoSoloQuesta('sosta'"), 'le soste non hanno il tasto');
+  assert.ok(app.includes("tastoVaiA('sosta'"), '\u00abDov\u2019e\u2019\u00bb e\u2019 sparito: erano due tasti diversi');
+});
+
+// Senza questa riga i numeri della targa si leggono come i numeri del viaggio:
+// e' esattamente la bugia tranquilla che questo progetto rifiuta.
+test('la targa dice in chiaro che sta nascondendo il resto', () => {
+  assert.ok(/una tappa sola/i.test(app),
+    'la targa non dice che il resto del viaggio e\u2019 spento');
+  assert.ok(app.includes('data-rivedi-tutto'), 'manca il tasto per riaccendere tutto');
+  // E la si deve vedere. Messa dopo la legenda nasceva a 1059 px dal bordo di
+  // una finestra alta 681: i numeri erano sotto gli occhi e la riga che li
+  // spiega stava due schermate piu' giu'. Misurato in locale.
+  const card = app.indexOf('id="map" class="map tall"');
+  const targa = app.indexOf('id="targa-tappa"', card);
+  assert.ok(targa !== -1 && targa < app.indexOf('legendaViaggio(d)', card),
+    'la targa sta sotto la legenda: nessuno la vede');
+  // Scorrere non basta: la mappa prende tutta la finestra, e sotto di lei non
+  // avanza niente. Misurato in locale: targa da 597 a 757 px su una finestra
+  // alta 681, con la barra in basso che ne copre gli ultimi 69. La mappa si
+  // stringe di quanto serve.
+  const i = app.indexOf('function adattaAltezzaMappa');
+  assert.match(app.slice(i, i + 1200), /targa-tappa/,
+    'la mappa non lascia posto alla targa: la targa resta fuori schermo');
+});
+
+// La pagina si rifa' da sola dopo dodici secondi, per prendere i punti
+// d'interesse arrivati in sottofondo - e rifare la pagina vuol dire rifare la
+// mappa. Guardando una tappa sola, dopo dodici secondi tornava tutto il
+// viaggio acceso, senza che nessuno avesse toccato niente. Visto in locale.
+test('il ridisegno in sottofondo aspetta, se si guarda una cosa sola', () => {
+  const i = app.indexOf('const fraPoco = ');
+  assert.notEqual(i, -1, 'non trovo il ridisegno in sottofondo');
+  assert.match(app.slice(i, i + 1100), /una-sola-in-mappa/,
+    'dopo dodici secondi il ridisegno spegne \u00abSolo questa\u00bb');
+  assert.ok(/classList\.(add|toggle)\('una-sola-in-mappa'/.test(app),
+    'nessuno segna che si sta guardando una cosa sola');
+});
+
+// Una tappa pianificata puo' non avere geometria: isolarla lascerebbe la mappa
+// vuota senza spiegare perche'.
+test('senza tracciato il tasto lo dice invece di svuotare la mappa', () => {
+  const i = app.indexOf('soloQuestoSullaMappa = chiave');
+  assert.notEqual(i, -1, 'manca soloQuestoSullaMappa');
+  assert.match(app.slice(i, i + 1200), /return false/,
+    'una chiave senza punti non viene rifiutata');
+  assert.ok(/non ha ancora un tracciato/i.test(app),
+    'niente avvisa che quella tappa non ha un percorso da mostrare');
+});
