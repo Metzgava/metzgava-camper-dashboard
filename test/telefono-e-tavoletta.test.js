@@ -129,3 +129,48 @@ test('il selettore del file non si fida di una sola scrittura del csv', () => {
     assert.match(l, /text\/plain/, 'lista troppo stretta: ' + l);
   }
 });
+
+// ---- Compito 6: quel che hanno trovato le misure sulla pagina vera ----
+//
+// La sonda a 393x852, con la pagina che si tocca davvero, ha trovato quattro
+// comandi sotto i 38 px che nessuna lettura del foglio di stile aveva segnalato.
+// I segnaposti della mappa (24-26 px) non contano: sono spilli su una mappa,
+// non tasti, e portarli a 44 coprirebbe la mappa che servono a leggere.
+
+test('le frecce che spostano una tappa si prendono col pollice', () => {
+  // Undici pixel di carattere e due di respiro: venivano alte 15 px, e stanno
+  // una sopra l'altra. Sbagliare mira qui sposta la tappa dalla parte
+  // sbagliata, e non c'e' modo di accorgersene se non rileggendo l'ordine.
+  const blocco = mediaDi(css, '.step .freccia { min-height:');
+  assert.match(blocco, /pointer:\s*coarse/);
+  const r = /\.step \.freccia \{\s*min-height:\s*(\d+)px/.exec(css);
+  assert.ok(r && +r[1] >= 38, 'le frecce restano sotto i 38 px');
+});
+
+test('sulle foto di una sosta la croce che cancella non copre la foto', () => {
+  // Il francobollo di una sosta e' 62x62. Una croce da 44 ne coprirebbe meta':
+  // si cancellerebbe una foto senza piu' vedere quale. Qui 28, che e' il
+  // massimo che lascia vedere il soggetto e tiene la croce lontana dalla
+  // stella accanto.
+  const blocco = mediaDi(css, '.foto-sosta .del, .foto-sosta .copertina-scelta { width: 28px');
+  assert.match(blocco, /pointer:\s*coarse/);
+  assert.match(css, /\.foto-sosta figure \{[^}]*width:\s*62px/,
+    'se il francobollo cambia misura, il 28 va rifatto');
+});
+
+test('nella raccolta grande i comandi sulle foto sono piu\u2019 grandi', () => {
+  // Li' il riquadro e' almeno 120 px: 36 ci stanno senza coprire niente.
+  const blocco = mediaDi(css, '.photos .del, .photos .copertina-scelta { width: 36px');
+  assert.match(blocco, /pointer:\s*coarse/);
+});
+
+test('una riga che si apre si prende col pollice', () => {
+  // Un <summary> nudo e' alto quanto la sua riga di testo: 22 px.
+  const blocco = mediaDi(css, 'summary { min-height: 38px');
+  assert.match(blocco, /pointer:\s*coarse/);
+});
+
+test('la forbice del ritaglio sta su una copertina grande: li 38 non copre niente', () => {
+  const blocco = mediaDi(css, '.copertina .ritaglia { min-height: 38px');
+  assert.match(blocco, /pointer:\s*coarse/);
+});
