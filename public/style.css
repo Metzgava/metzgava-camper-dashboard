@@ -498,7 +498,34 @@ tr:last-child td { border-bottom: 0; } td.num, th.num { text-align: right; font-
 .item:has(.item-main:hover) { background: var(--surface-2); }
 .item .item-actions { display: flex; gap: 4px; flex: 0 0 auto; align-self: flex-start; }
 /* la casella di selezione della riga: la regola generale allargherebbe gli input */
-.item > .scelta { width: 18px; height: 18px; flex: 0 0 auto; padding: 0; margin: 0; accent-color: var(--accent); align-self: center; }
+.item .scelta { width: 18px; height: 18px; flex: 0 0 auto; padding: 0; margin: 0; accent-color: var(--accent); align-self: center; }
+/* **L'area che risponde al dito non e' il quadratino.**
+
+   Una casella di sistema e' larga 13 px, la nostra 18: con un pollice si
+   sbaglia, e sbagliare qui vuol dire togliere una tappa dal conto senza
+   volerlo. Quel che cresce e' l'etichetta intorno -- l'area che risponde --
+   mentre il segno che si vede resta quello: un quadratino da 44 px sarebbe un
+   francobollo in mezzo alla riga.
+
+   L'etichetta e' anche quel che rende la casella premibile per chi usa la
+   tastiera e per chi legge con la voce, perche' il titolo ci sta dentro. */
+.spunta-scelta { display: inline-grid; place-items: center; flex: 0 0 auto; cursor: pointer; }
+.spunta-scelta input { width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--accent); }
+/* **Quarantaquattro.** La misura del pollice secondo Apple. Col mouse si mira,
+   col dito no: `.btn` veniva alto 42 px e `.btn.sm` 31, e i tasti minuti
+   stanno proprio dove sono fitti -- la riga dei comandi di una tappa, dove
+   «Elimina» sta a quattro pixel da «Modifica».
+
+   I minuti restano a 38 e non a 44: in una riga da sei comandi, 44 ciascuno
+   manderebbero la riga a capo due volte e si scorrerebbe di piu' di quanto si
+   guadagna. In cambio si allarga il respiro ai lati, che e' quel che separa un
+   bersaglio dal suo vicino. */
+@media (pointer: coarse) {
+  .btn { min-height: 44px; }
+  .btn.sm { min-height: 38px; padding-inline: 12px; }
+  .btn.icon { min-width: 44px; }
+  .spunta-scelta { min-width: 44px; min-height: 44px; }
+}
 .badge.link { background: var(--accent-soft); color: var(--accent); }
 /* Sul telefono i numeri vanno sotto al titolo, altrimenti si accavallano con i pulsanti */
 @media (max-width: 800px) {

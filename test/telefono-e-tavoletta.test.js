@@ -110,3 +110,42 @@ test('ingrandire la pagina resta permesso', () => {
     assert.ok(!/user-scalable/.test(h), f + ': user-scalable');
   }
 });
+
+// ---- Compito 3: i bersagli si prendono col pollice ----
+
+test('col dito i comandi principali sono alti 44 px, i minuti almeno 38', () => {
+  const blocco = mediaDi(css, '.btn { min-height: 44px');
+  assert.match(blocco, /pointer:\s*coarse/);
+  const sm = /\.btn\.sm\s*\{[^}]*min-height:\s*(\d+)px/.exec(
+    css.slice(css.indexOf('.btn { min-height: 44px')));
+  assert.ok(sm, 'i tasti piccoli non hanno un\u2019altezza minima');
+  assert.ok(+sm[1] >= 38, 'i tasti piccoli restano sotto i 38 px: ' + sm[1]);
+});
+
+test('la spunta della tappa ha una regola sua, e col dito un\u2019area di 44', () => {
+  // Fino al 22/12/2026 `.spunta-scelta` non compariva in tutto il foglio di
+  // stile: la casella usava quella di sistema, larga 13 px. E' una cosa che si
+  // preme col pollice mentre si sceglie una tappa.
+  assert.match(css, /\.spunta-scelta\s*\{/);
+  const blocco = mediaDi(css, '.spunta-scelta { min-width: 44px');
+  assert.match(blocco, /pointer:\s*coarse/);
+});
+
+test('cresce lo spazio intorno, non il quadratino', () => {
+  // Un quadratino da 44 px sarebbe un francobollo in mezzo alla riga. Quel che
+  // deve crescere e' l'area che risponde al dito: l'etichetta intorno.
+  const glifo = /\.spunta-scelta input\s*\{([^}]*)\}/.exec(css);
+  assert.ok(glifo, 'manca la regola del quadratino');
+  const lato = /(?:width|height):\s*(\d+)px/.exec(glifo[1]);
+  assert.ok(lato && +lato[1] <= 24, 'il quadratino non deve diventare enorme: ' + (lato && lato[1]));
+});
+
+test('anche la casella di riga degli allenamenti ha la sua area, e resta trovabile', () => {
+  // Le caselle selezionate si raccolgono per classe: se l'involucro gliela
+  // portasse via, «Copia in Allenamenti» non troverebbe piu' niente e il tasto
+  // resterebbe spento senza dire perche'.
+  const fetta = fettaDi(app, 'class="card pad-0 list">', 400);
+  assert.match(fetta, /class="spunta-scelta"/, 'la casella di riga non ha un\u2019area toccabile');
+  assert.match(fetta, /<input type="checkbox" class="scelta"/, 'la classe che la rende trovabile e\u2019 sparita');
+  assert.match(css, /\.item\s+\.scelta\s*\{/, 'la regola deve valere anche dentro l\u2019involucro');
+});
