@@ -4941,6 +4941,16 @@ const stelline = n => n ? '\u2605'.repeat(n) + '\u2606'.repeat(5 - n) : '';
 // per volta e la riscrittura una tantum ha riempito solo `alternativa`: senza
 // questo ripiego, su un viaggio dove i giorni non sono stati messi le riserve
 // restavano tutte in chiaro e la fisarmonica era inerte, senza dirlo.
+// La casella sulla scheda chiede «e' questa quella scelta?», la colonna sotto
+// risponde «e' una riserva?»: sono la stessa cosa al contrario, e il
+// ribaltamento sta qui perche' lo si possa provare.
+//
+// Una spunta tolta non compare affatto in FormData, e il PUT fonde
+// `{...cur, ...body}`: senza questa funzione la chiave mancherebbe, vincerebbe
+// il valore vecchio, e togliere la spunta non avrebbe nessun effetto. Una sosta
+// nuova nasce con la casella spuntata, quindi scelta.
+const alternativaDallaScelta = spunta => !spunta;
+
 const quandoSta = s => s == null ? null
   : s.giorno != null ? 'g' + s.giorno
   : s.from_date ? 'd' + String(s.from_date).slice(0, 10) : null;
@@ -5121,8 +5131,8 @@ function sostaForm(trip, s = null, preimpostato = null) {
     <div class="small muted" id="riga-da-vedere" hidden style="margin-top:-4px">Un posto da vedere, non dove si dorme: niente notti, niente costo — se ce n’erano, salvando si tolgono. Il collegamento qui sopra apre il sito, il tasto \ud83d\uddfa\ufe0f le indicazioni.</div>
     <div><label class="f">Perch\u00e9 ci si \u00e8 fermati</label><input name="motivo" maxlength="120" value="${esc(s?.motivo || '')}" placeholder="Es. pranzo, visita al castello, gasolio, riposo">
       <div class="small muted" style="margin-top:4px">Di una sosta in itinere \u00e8 la cosa che si dimentica per prima, ed \u00e8 quella che fra un anno spiega la deviazione.</div></div>
-    <label class="riga-scelta"><input type="checkbox" name="alternativa" ${s?.alternativa ? 'checked' : ''}> \ud83d\udd04 Riserva: un\u2019alternativa vicina, non il posto scelto
-      <div class="small muted">Le riserve stanno chiuse dietro alla sosta scelta, e il filmato del viaggio non ci si ferma.</div></label>
+    <label class="riga-scelta"><input type="checkbox" name="scelta" ${s?.alternativa ? '' : 'checked'}> \u2705 Questa è quella scelta
+      <div class="small muted">Togli la spunta e diventa una riserva: va chiusa dietro alla sosta scelta di quel giorno, e il filmato del viaggio non ci si ferma.</div></label>
     <div><label class="f">Cosa abbiamo fatto</label><textarea name="fatto" rows="3" maxlength="2000" placeholder="Cosa avete visto, chi avete incontrato, com\u2019era">${esc(s?.fatto || '')}</textarea>
       <div class="small muted" style="margin-top:4px">\u00c8 di questa sosta: compare sul cartellino mentre si rivede il viaggio.</div></div>
     <div><label class="f">Commenti</label><textarea name="notes" rows="2" placeholder="Es. carico acqua, silenzioso, ombra la mattina">${esc(s?.notes || '')}</textarea>
@@ -5178,10 +5188,7 @@ function sostaForm(trip, s = null, preimpostato = null) {
         if (!campi.costo) { fd.cost = ''; }
         const corpo = { ...fd, stars: stelle || '', name: $('#luogo', el).value.trim() || luogo?.name,
           lat: luogo?.lat ?? s?.lat ?? null, lon: luogo?.lon ?? s?.lon ?? null,
-          // Una spunta tolta non compare affatto in FormData, e il PUT fonde
-          // `{...cur, ...body}`: senza la chiave vincerebbe quella vecchia, e
-          // togliere la spunta non avrebbe nessun effetto
-          alternativa: !!fd.alternativa,
+          alternativa: alternativaDallaScelta(fd.scelta),
           source: preimpostato ? 'osm' : (s?.source || 'manuale') };
         if (s) await api('/soste/' + s.id, { method: 'PUT', body: corpo });
         else await api(`/trips/${trip.id}/soste`, { method: 'POST', body: corpo });

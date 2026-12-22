@@ -40,5 +40,9 @@ test('le due rotte della sosta scrivono alternativa', () => {
 });
 
 test('la scheda della sosta ha la spunta', () => {
-  assert.ok(app.includes('name="alternativa"'), 'nella scheda della sosta non c\u2019e\u2019 la spunta «riserva»');
+  // Dal 22/12/2026 la casella e' girata: chiede «e' questa quella scelta?» e la
+  // colonna sotto resta `alternativa`, che e' lo stesso al contrario.
+  assert.ok(app.includes('name="scelta"'), 'nella scheda della sosta non c\u2019e\u2019 la spunta della scelta');
+  assert.ok(/alternativa: alternativaDallaScelta/.test(app),
+    'la spunta non arriva piu\u2019 alla colonna alternativa');
 });
