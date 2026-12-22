@@ -3777,7 +3777,9 @@ function mappaDelViaggio(el, d, opz = {}) {
     // ogni scatto della vacanza fermerebbe la strada ogni tre secondi
     riproduci(map, pezzi, fotoSullaMappa(soloCamper), {
       secondi, intera: soloCamper,
-      soste: soloCamper ? soste.map(sostaConOrari) : [],
+      // Solo i posti scelti: il filmato si fermava su tutte e cinque, cioe'
+      // quattro volte in posti dove non si e' dormito
+      soste: soloCamper ? soste.filter(x => !x.alternativa).map(sostaConOrari) : [],
       // Nel giro in camper si vedono le foto caricate sulle soste, e solo
       // quelle: lungo la strada e dentro ai cartellini. Le altre - quelle di
       // una gita, di un allenamento, di un giorno qualunque - hanno la loro
@@ -4105,7 +4107,17 @@ async function viewTrip(id) {
           ${[{ n: gomma[0].from_name, lat: gomma[0].from_lat, lon: gomma[0].from_lon }, ...gomma.map(l => ({ n: l.to_name, lat: l.to_lat, lon: l.to_lon }))]
             .filter(x => x.lat != null)
             .map(x => `<a class="p4n-punto" href="${p4n(x.lat, x.lon)}" target="_blank" rel="noopener">\ud83c\udd7f\ufe0f ${esc(String(x.n).split(',')[0])}</a>`).join(' ')}</div></div>`; })() : ''}
-        <div class="list" id="soste">${soste.length ? soste.map(s => sostaRiga(s, fotoSosta.get(s.id), trip.cover_photo_id)).join('') : '<div class="empty">Nessuna sosta segnata. Cercale alle destinazioni, oppure aggiungile a mano: sosta, infratto, area sosta, camping, appartamento o quello che \u00e8, con i giorni, il costo e un giudizio a stelle.</div>'}</div></div>
+        <div class="list" id="soste">${soste.length ? raggruppaSoste(soste).map(g => {
+          const riga = x => sostaRiga(x, fotoSosta.get(x.id), trip.cover_photo_id);
+          // Senza un principale non c'e' niente dietro cui nascondersi: le
+          // righe restano in chiaro, perche' nasconderle le farebbe sparire.
+          if (!g.principale) return g.alternative.map(riga).join('');
+          if (!g.alternative.length) return riga(g.principale);
+          const chiave = 's' + g.principale.id;
+          const n = g.alternative.length;
+          return riga(g.principale) + `<details class="riserve" data-riserve="${chiave}" ${eraAperto(trip.id, chiave) ? 'open' : ''}>
+            <summary>altre ${n} qui vicino</summary>${g.alternative.map(riga).join('')}</details>`;
+        }).join('') : '<div class="empty">Nessuna sosta segnata. Cercale alle destinazioni, oppure aggiungile a mano: sosta, infratto, area sosta, camping, appartamento o quello che \u00e8, con i giorni, il costo e un giudizio a stelle.</div>'}</div></div>
 
     </section>
     <section data-scheda="diario" class="grid due" style="margin-top:14px" ${nascosta('diario')}>
@@ -4187,6 +4199,9 @@ async function viewTrip(id) {
   // La mappa, la legenda e i tasti per rivedere: gli stessi che vede l\u2019ospite
   mappaViaggioViva = mappaDelViaggio($('#map'), d);
   $$('[data-scheda-vai]').forEach(b => b.onclick = () => apriScheda(id, b.dataset.schedaVai));
+  // L'evento toggle di <details> non risale: va attaccato a ciascuno, e
+  // riattaccato a ogni disegno perche' la lista delle soste si rifa'.
+  $$('[data-riserve]').forEach(x => x.ontoggle = () => ricordaAperto(id, x.dataset.riserve, x.open));
   apriScheda(id, scheda);
 
   // Azioni
@@ -4644,6 +4659,59 @@ const stelline = n => n ? '\u2605'.repeat(n) + '\u2606'.repeat(5 - n) : '';
 
 // Una sosta segnata: quando si arriva e si riparte, quanto e' piaciuta, quanto
 // e' costata, e la porta verso park4night o qualunque altro indirizzo
+// Le soste in gruppi: il posto scelto per quella notte, e dietro le riserve
+// che gli stanno vicino. Un giorno con un posto scelto e quattro riserve
+// occupava cinque righe uguali; su trenta giorni fanno centocinquanta righe,
+// e per arrivare al giorno dopo bisogna scorrere quattro posti dove non si e'
+// dormito.
+//
+// Una riserva entra nel gruppo aperto **solo se e' dello stesso giorno**: nello
+// stesso giorno possono convivere due varianti del viaggio - la terraferma e
+// Skye, nel giro di Scozia - e mescolarne le riserve direbbe «qui vicino» di
+// posti a centoventi chilometri l'uno dall'altro. Una riserva che non trova il
+// suo principale fa gruppo da sola e resta in chiaro: nasconderla la farebbe
+// sparire, e il disegno vieta proprio quello.
+const giornoDelGruppo = g => (g.principale ? g.principale.giorno : g.alternative[0]?.giorno);
+const raggruppaSoste = soste => {
+  const gruppi = [];
+  for (const sosta of soste || []) {
+    if (!sosta.alternativa) { gruppi.push({ principale: sosta, alternative: [] }); continue; }
+    // All'indietro, non solo il gruppo appena aperto: le soste arrivano in
+    // ordine di data e di id, e una riserva aggiunta dopo - dal programma, che
+    // e' il modo normale - ha l'id piu' alto e finisce in fondo all'elenco,
+    // lontana dal suo posto scelto. Guardando solo l'ultimo gruppo resterebbe
+    // in chiaro per sempre. All'indietro e non in avanti perche' con due
+    // varianti nello stesso giorno le riserve stanno sotto la loro, non sotto
+    // quella che viene dopo.
+    const suo = sosta.giorno == null ? null
+      : [...gruppi].reverse().find(g => giornoDelGruppo(g) === sosta.giorno);
+    if (suo) suo.alternative.push(sosta);
+    else gruppi.push({ principale: null, alternative: [sosta] });
+  }
+  return gruppi;
+};
+
+const CHIAVE_APERTE = tripId => 'camper:aperte:' + tripId;
+
+// Quali fisarmoniche sono aperte, per viaggio. Una sezione che chiudo e
+// ritrovo aperta al ricarico non e' un comando: e' una decorazione. Mai
+// toccata vuol dire chiusa, che e' come nascono.
+//
+// try/catch perche' in una finestra privata il solo leggere localStorage puo'
+// lanciare: li' si perde la memoria, non la pagina.
+const eraAperto = (tripId, chiave) => {
+  try { return !!JSON.parse(localStorage.getItem(CHIAVE_APERTE(tripId)) || '{}')[chiave]; }
+  catch { return false; }
+};
+const ricordaAperto = (tripId, chiave, aperto) => {
+  try {
+    const k = CHIAVE_APERTE(tripId);
+    const tutte = JSON.parse(localStorage.getItem(k) || '{}');
+    if (aperto) tutte[chiave] = true; else delete tutte[chiave];
+    localStorage.setItem(k, JSON.stringify(tutte));
+  } catch { /* finestra privata: pazienza */ }
+};
+
 const sostaRiga = (s, foto = [], copertina = null) => {
   const n = notti(s.from_date, s.to_date);
   const quando = !s.from_date ? '<i>giorni da decidere</i>'

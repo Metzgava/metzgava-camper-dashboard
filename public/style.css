@@ -963,3 +963,16 @@ section[data-scheda="mappa"] .map.tall { height: 62vh; min-height: 320px; }
    coprirebbe il bordo di sopra della mappa quando ci si scorre sopra. */
 section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
 @media (max-width: 800px) { section[data-scheda="mappa"] .map.tall { height: 58vh; min-height: 300px; } }
+
+/* ---- Le riserve di una sosta ----
+   Il posto scelto per quella notte sta in chiaro; le alternative vicine, che
+   servono solo se quello e' pieno, stanno dietro una riga che si apre. Chiusa
+   di suo, e come l'hai lasciata la volta prima. */
+.riserve { border-left: 2px solid var(--line); margin: 2px 0 6px 18px; }
+.riserve > summary { list-style: none; cursor: pointer; padding: 7px 12px; font-size: 13px;
+  font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.riserve > summary::-webkit-details-marker { display: none; }
+.riserve > summary::before { content: "\25b8"; font-size: 11px; transition: transform .15s; }
+.riserve[open] > summary::before { transform: rotate(90deg); }
+.riserve > summary:hover { color: var(--accent); }
+.riserve > .item { opacity: .88; }
