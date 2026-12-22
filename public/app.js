@@ -4669,7 +4669,7 @@ async function viewTrip(id) {
     <p class="small muted">Guardo <b>solo i giorni di questo viaggio</b>: il resto del file lo lascio
       perdere. Chilometri, orari e capi delle tappe <b>non si toccano</b> \u2014 cambia il disegno.</p>
     <form id="f" class="stack">
-      <input type="file" name="file" accept=".csv,text/csv" required>
+      <input type="file" name="file" accept=".csv,text/csv,text/plain,application/csv" required>
       <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Annulla</button><button class="btn primary">Carica</button></div>
     </form>`, (el, close) => {
       $('[data-x]', el).onclick = close;
@@ -5644,7 +5644,7 @@ function carlockPerTappa(trip, leg) {
     <p class="small muted"><b>${esc(String(leg.from_name).split(',')[0])} \u2192 ${esc(String(leg.to_name).split(',')[0])}</b>${leg.date ? ` \u00b7 ${fdate(leg.date)}` : ''} \u00b7 ora ${num(leg.distance_km)} km.
       Da <b>my.carlock.co</b> \u2192 Trips \u2192 icona <b>CSV</b>. La tappa prende i chilometri e gli orari veri; le altre non si toccano.</p>
     <form id="f" class="stack">
-      <input type="file" name="file" accept=".csv,.xls,.xlsx,text/csv" required>
+      <input type="file" name="file" accept=".csv,.xls,.xlsx,text/csv,text/plain,application/csv" required>
       <div class="form-grid">
         <div><label class="f">Giorni intorno alla tappa</label><select name="giorni">${[0, 1, 3, 7, 30].map(g => `<option value="${g}" ${g === 1 ? 'selected' : ''}>${g === 0 ? 'solo quel giorno' : '\u00b1 ' + g + (g === 1 ? ' giorno' : ' giorni')}</option>`).join('')}</select></div>
         <div><label class="f">Unisci soste pi\u00f9 brevi di (min)</label><input type="number" name="merge_gap_min" value="30"></div>
@@ -5694,7 +5694,7 @@ function carlockImport(trip, openTrips = [], sostituisciDefault = false) {
   modal(`<h2>\ud83d\udce1 ${sostituisciDefault ? 'Sostituisci con il percorso reale' : 'Importa da CarLock'}</h2>
     <p class="small muted">Su <b>my.carlock.co</b> → Trips → scegli le date → icona <b>CSV</b> (va bene anche l'XLS). Ogni tragitto diventa una tappa con i km reali percorsi; il gasolio viene calcolato su quelli.</p>
     <form id="f" class="stack">
-      <input type="file" name="file" accept=".csv,.xls,.xlsx,text/csv" required>
+      <input type="file" name="file" accept=".csv,.xls,.xlsx,text/csv,text/plain,application/csv" required>
       ${trip ? '' : `<div><label class="f">In quale viaggio</label><select id="dest"><option value="new">➕ Nuovo viaggio (date prese dal file)</option>${openTrips.map(t => `<option value="${t.id}">${esc(nomeViaggio(t))} (${dateViaggio(t)})</option>`).join('')}</select></div>`}
       <div class="form-grid"><div><label class="f">Ignora tratte sotto (km)</label><input type="number" step="0.5" name="min_km" value="3"></div><div><label class="f">Unisci soste più brevi di (min)</label><input type="number" name="merge_gap_min" value="30"></div></div>
       ${previste.length ? `<label class="row small" style="align-items:flex-start;gap:8px;flex-wrap:nowrap"><input type="checkbox" id="sost" ${sostituisciDefault ? 'checked' : ''} style="flex:0 0 auto;margin-top:2px">

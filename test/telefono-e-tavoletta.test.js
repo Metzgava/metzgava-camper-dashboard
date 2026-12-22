@@ -113,3 +113,19 @@ test('anche la casella di riga degli allenamenti ha la sua area, e resta trovabi
   assert.match(fetta, /<input type="checkbox" class="scelta"/, 'la classe che la rende trovabile e\u2019 sparita');
   assert.match(css, /\.item\s+\.scelta\s*\{/, 'la regola deve valere anche dentro l\u2019involucro');
 });
+
+// ---- Compito 5: il file CarLock si lascia scegliere ----
+
+test('il selettore del file non si fida di una sola scrittura del csv', () => {
+  // `accept=".csv,text/csv"` sembra giusto e su iOS non basta: un csv arrivato
+  // per posta, tirato fuori da uno zip o salvato da un'altra app puo' essere
+  // registrato come testo semplice, e nel selettore dei File resta grigio --
+  // si vede, non si puo' scegliere, e non c'e' scritto da nessuna parte
+  // perche'. Allargare la lista non costa niente: il file lo legge comunque il
+  // server, che guarda dentro e non si fida dell'etichetta.
+  const liste = [...app.matchAll(/accept="([^"]*csv[^"]*)"/g)].map(m => m[1]);
+  assert.ok(liste.length >= 3, 'i selettori di csv trovati: ' + liste.length);
+  for (const l of liste) {
+    assert.match(l, /text\/plain/, 'lista troppo stretta: ' + l);
+  }
+});
