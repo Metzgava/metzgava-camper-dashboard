@@ -204,7 +204,7 @@ export async function syncTollExpense(legId) {
 }
 
 // I costi che una tappa si calcola da sola: gasolio e pedaggio, sempre insieme
-const costiTappa = async legId => { await syncFuelExpense(legId); await syncTollExpense(legId); await syncTariffaSpesa(legId); };
+export const costiTappa = async legId => { await syncFuelExpense(legId); await syncTollExpense(legId); await syncTariffaSpesa(legId); };
 
 // Un costo scritto a mano sulla tappa prende il posto di quello calcolato: la
 // spesa resta automatica ma «modificata», cosi' nessun ricalcolo la tocca piu'

@@ -11,6 +11,7 @@ import { q } from '../lib/db.js';
 import { wrap, num } from '../lib/util.js';
 import { requireAuth } from './auth.js';
 import { proposteDi, fanneUnaSosta } from './proposte.js';
+import { costiTappa } from './trips.js';
 import { gasolioPrevisto, campeggiPrevisti, pedaggiPrevisti, costiVariante } from '../lib/budget.js';
 import { contoIpotesi } from '../lib/ipotesi.js';
 import { A_MUSCOLI } from '../lib/mezzi.js';
@@ -251,6 +252,25 @@ for (const [strada, tabella] of [['legs', 'legs'], ['soste', 'stops']]) {
     res.json(r);
   }));
 }
+
+// ---------- la tappa scelta ----------
+// Una tappa senza spunta e' messa da parte: resta scritta, con i suoi
+// chilometri e le sue note, ma esce dai conti, dalla mappa in chiaro e dal
+// filmato. E' il modo di tenere due strade per lo stesso giorno senza che il
+// totale le sommi tutt'e due.
+router.put('/legs/:id/scelta', wrap(async (req, res) => {
+  // Niente `!!`: un corpo senza la chiave diventerebbe «non e' questa», e una
+  // chiamata storta metterebbe da parte una tappa senza che nessuno lo chieda.
+  if (typeof req.body?.scelta !== 'boolean') return res.status(400).json({ error: 'Serve scelta: true o false' });
+  const r = (await q('UPDATE legs SET scelta=$2 WHERE id=$1 RETURNING id, scelta',
+    [req.params.id, req.body.scelta])).rows[0];
+  if (!r) return res.status(404).json({ error: 'Non trovata' });
+  // I suoi chilometri hanno appena smesso -- o ricominciato -- a contare: il
+  // gasolio e i pedaggi automatici si rifanno subito, o resterebbero li' a
+  // dire il contrario.
+  await costiTappa(r.id);
+  res.json(r);
+}));
 
 // ---------- i giorni teorici ----------
 // Un viaggio si pensa per giorni prima che per date. Il numero sta accanto alla

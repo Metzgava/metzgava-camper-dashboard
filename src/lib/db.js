@@ -570,6 +570,15 @@ export async function migrate() {
   -- fissata, cosi' se la partenza si sposta si rifanno tutte le date insieme.
   ALTER TABLE legs  ADD COLUMN IF NOT EXISTS giorno INT;
   ALTER TABLE stops ADD COLUMN IF NOT EXISTS giorno INT;
+  -- Quale strada si e' scelta per quel giorno. Preimpostata a SI': una tappa in
+  -- itinerario e' quella scelta finche' non si dice il contrario, cosi' le
+  -- tappe che ci sono gia' restano quelle buone e la casella nasce spuntata
+  -- come sulle soste -- niente riscrittura.
+  --
+  -- Non si riusa il bollino da_confermare: quello dice «questa ancora non la so», ed e'
+  -- acceso su tutte e 28 le tappe della Scozia. Quando un segno e' su tutto,
+  -- non dice piu' niente.
+  ALTER TABLE legs  ADD COLUMN IF NOT EXISTS scelta BOOLEAN NOT NULL DEFAULT true;
   CREATE INDEX IF NOT EXISTS idx_budget_trip ON budget(trip_id);
   CREATE INDEX IF NOT EXISTS idx_liste_trip ON liste(trip_id);
   -- Come inquadrare la foto quando fa da copertina: il punto da tenere al centro

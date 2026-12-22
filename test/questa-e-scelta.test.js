@@ -31,3 +31,30 @@ test('una sosta nuova nasce scelta, e togliendo la spunta diventa una riserva', 
   assert.equal(alternativaDallaScelta('on'), false, 'FormData manda «on», non true');
   assert.equal(alternativaDallaScelta(undefined), true, 'una spunta tolta non compare affatto in FormData');
 });
+
+test('la colonna nasce gia\u2019 a s\u00ec, cos\u00ec le tappe di oggi sono quelle scelte', () => {
+  const db = sorgente('src/lib/db.js');
+  assert.ok(/ALTER TABLE legs\s+ADD COLUMN IF NOT EXISTS scelta BOOLEAN NOT NULL DEFAULT true/.test(db),
+    'senza DEFAULT true tutte e 92 le tappe di oggi direbbero «non \u00e8 questa»');
+});
+
+test('la rotta della spunta c\u2019\u00e8, e rif\u00e0 il gasolio di quella tappa', () => {
+  const src = sorgente('src/routes/pianifica.js');
+  const i = src.indexOf('/legs/:id/scelta');
+  assert.ok(i > 0, 'manca la rotta');
+  const pezzo = src.slice(i, i + 900);
+  assert.ok(/404/.test(pezzo), 'una tappa che non c\u2019\u00e8 deve dare 404');
+  assert.ok(/costiTappa|syncFuelExpense|rifaiSpeseTappa/.test(pezzo),
+    'togliendo la spunta il gasolio automatico deve rifarsi');
+});
+
+test('in Pianificati ogni tappa ha la sua casella', () => {
+  const i = app.indexOf('const spuntaScelta =');
+  const j = app.indexOf('const percorsi =', i);
+  assert.ok(i > 0 && j > i, 'la sezione del giro non si trova piu\u2019');
+  const pezzo = app.slice(i, j);
+  assert.ok(/data-scelta="legs:\$\{l\.id\}/.test(pezzo), 'la casella non porta l\u2019id della tappa');
+  assert.ok(/\$\{spuntaScelta\(l\)\}/.test(pezzo), 'la riga della tappa non la disegna');
+  assert.ok(/l\.scelta === false \? '' : 'checked'/.test(pezzo),
+    'la casella non riflette quello che c\u2019\u00e8 nel database');
+});

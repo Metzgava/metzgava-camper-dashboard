@@ -1912,6 +1912,10 @@ async function viewPianifica(id) {
   // teorico, altrimenti niente - e «niente» va detto, non lasciato in bianco.
   const quando = (data, giorno) => data ? fdate(data) : giorno ? `giorno ${giorno}` : 'giorno da decidere';
   const tastoGiorno = (dove, x) => `<button class="btn ghost icon" data-giorno="${dove}:${x.id}" data-ora="${x.giorno || ''}" title="${x.giorno ? `È il giorno ${x.giorno}` : 'Metti il numero del giorno'}">${x.date || x.from_date ? '📅' : x.giorno ? `${x.giorno}°` : '📅'}</button>`;
+  // La spunta: «è questa quella scelta?». Vuota, la tappa resta scritta ma esce
+  // dai conti, dal totale in mappa e dal filmato: così si tengono due strade
+  // per lo stesso giorno senza che il totale le sommi tutte e due.
+  const spuntaScelta = l => `<label class="spunta-scelta" title="${l.scelta === false ? 'Messa da parte: i suoi chilometri non contano' : 'È la tappa scelta'}"><input type="checkbox" data-scelta="legs:${l.id}" ${l.scelta === false ? '' : 'checked'}></label>`;
   const numerati = legs.filter(l => l.giorno).length + soste.filter(x => x.giorno).length;
 
   const sezioneGiro = `<div class="card pad-0" style="grid-column:1/-1">
@@ -1924,7 +1928,7 @@ async function viewPianifica(id) {
     <div class="list">${legs.map(l => `<div class="item"><div class="item-main"><div class="grow">
         <div class="title">${esc(capiTratta(l))}${l.percorso_id ? ' <span class="small muted">🛣️ da una strada</span>' : ''}</div>
         <div class="meta">${[quando(l.date, l.giorno), l.distance_km ? `${num(l.distance_km)} km` : null].filter(Boolean).join(' · ')}</div></div></div>
-      <div class="item-actions">${tastoGiorno('legs', l)}<button class="btn ghost icon${l.da_confermare ? ' acceso' : ''}" data-conferma="legs:${l.id}" title="${l.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`).join('')
+      <div class="item-actions">${spuntaScelta(l)}${tastoGiorno('legs', l)}<button class="btn ghost icon${l.da_confermare ? ' acceso' : ''}" data-conferma="legs:${l.id}" title="${l.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`).join('')
       || '<div class="empty">Nessuna tappa in mappa. Le tappe nascono dalle strade possibili qui sopra: scegli una variante e premi «🗺️ inserisci percorso su mappa». Da quel momento i suoi chilometri entrano nel totale.</div>'}</div>
     ${soste.length ? `<div class="list">${soste.map(x => `<div class="item"><div class="item-main"><div class="grow">
         <div class="title">${tipoIco(x.kind)} ${esc(x.name)}</div>
@@ -2440,6 +2444,13 @@ function ganciPianifica(id, d) {
   });
 
   ganciLavagna(id, d.proposte, rifai);
+
+  // La spunta «è questa quella scelta» su una tappa
+  $$('[data-scelta]').forEach(c => c.onchange = safe(async () => {
+    const [dove, quale] = c.dataset.scelta.split(':');
+    await api(`/${dove}/${quale}/scelta`, { method: 'PUT', body: { scelta: c.checked } });
+    rifai();
+  }));
 
   // Il bollino «da confermare» su una tappa o una sosta
   $$('[data-conferma]').forEach(b => b.onclick = safe(async () => {
