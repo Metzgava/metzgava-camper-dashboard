@@ -46,20 +46,34 @@ export async function cambioVersoEuro(valuta, giorno = null) {
   return valore;
 }
 
-// Il cambio da usare per un importo: quello indicato a mano se c'e', altrimenti
-// quello del giorno. Se il servizio non risponde non si blocca la spesa: si
-// registra l'importo con cambio 1 e lo si dice.
-export async function cambioPerSpesa({ currency, rate, date }) {
+// Il cambio da usare per un importo, dal piu' specifico al piu' generico:
+//
+//   'mano' - quello scritto su questa spesa. Un biglietto pagato con la carta
+//            ha il cambio della carta, e vince su tutto.
+//   'tuo'  - il cambio del viaggio: comprate le sterline in contanti allo
+//            sportello, quello e' il cambio di quel viaggio, e la Banca
+//            Centrale Europea non c'entra piu'.
+//   'bce'  - il cambio ufficiale del giorno.
+//
+// Se il servizio non risponde non si blocca la spesa: si registra l'importo
+// con cambio 1 e lo si dice. La fonte torna indietro perche' un euro calcolato
+// col cambio della BCE e uno calcolato col tuo si assomigliano troppo per
+// lasciarli indistinguibili in pagina.
+export async function cambioPerSpesa({ currency, rate, date, cambioViaggio }) {
   const v = valutaValida(currency);
-  if (v === 'EUR') return { currency: 'EUR', rate: 1 };
+  if (v === 'EUR') return { currency: 'EUR', rate: 1, fonte: null };
   // Il cambio scritto a mano arriva come l'ha scritto chi lo scrive: con la
   // virgola, che Number() da solo non digerisce e buttava via in silenzio
   const aMano = num(rate, 0);
-  if (aMano > 0) return { currency: v, rate: aMano };
+  if (aMano > 0) return { currency: v, rate: aMano, fonte: 'mano' };
+  // Lo stesso vale per il cambio del viaggio, che si batte a mano uguale.
+  const tuo = num(cambioViaggio?.cambio, 0);
+  if (tuo > 0 && valutaValida(cambioViaggio?.valuta) === v)
+    return { currency: v, rate: tuo, fonte: 'tuo', data: cambioViaggio?.data || null };
   try {
-    return { currency: v, rate: await cambioVersoEuro(v, date) };
+    return { currency: v, rate: await cambioVersoEuro(v, date), fonte: 'bce' };
   } catch (e) {
     console.warn(`cambi: ${v} non disponibile (${String(e.message).slice(0, 80)})`);
-    return { currency: v, rate: null, avviso: `Cambio ${v} non disponibile: indicalo a mano` };
+    return { currency: v, rate: null, fonte: null, avviso: `Cambio ${v} non disponibile: indicalo a mano` };
   }
 }

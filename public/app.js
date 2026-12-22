@@ -85,9 +85,13 @@ const today = () => iso(new Date());
 // qui dentro resta solo una scorta per i primi istanti, prima che arrivi.
 let VALUTE = { EUR: '\u20ac Euro', CHF: 'CHF Franchi svizzeri', GBP: '\u00a3 Sterline', NOK: 'kr Corone norvegesi', SEK: 'kr Corone svedesi', DKK: 'kr Corone danesi' };
 const scegliValuta = (nome, scelta) => `<select name="${nome}">${Object.entries(VALUTE).map(([c, e]) => `<option value="${c}" ${c === (scelta || 'EUR') ? 'selected' : ''}>${e}</option>`).join('')}</select>`;
-// Un importo in valuta si legge com'e' stato speso, con accanto quanto fa in euro
-const importoConValuta = (v, valuta, cambio) => valuta && valuta !== 'EUR'
-  ? `${num(v, 2)} ${valuta} <span class="muted">(${eur(v * (cambio || 1))})</span>`
+// Un importo in valuta si legge com'e' stato speso, con accanto quanto fa in
+// euro - e, quando il cambio e' quello del proprietario, con detto che e' suo:
+// un euro calcolato col cambio della BCE e uno calcolato col tuo si
+// assomigliano troppo per lasciarli indistinguibili. Le spese scritte prima di
+// questa riga non hanno la fonte e restano com'erano.
+const importoConValuta = (v, valuta, cambio, fonte, quando) => valuta && valuta !== 'EUR'
+  ? `${num(v, 2)} ${valuta} <span class="muted">(${eur(v * (cambio || 1))})</span>${fonte === 'tuo' ? ` <span class="small muted">${quando ? `cambio tuo del ${fdate(quando)}` : 'cambio tuo'}</span>` : ''}`
   : eur(v);
 
 // Come si fa una tappa. In camper e' il caso normale; gli altri hanno una
@@ -2992,6 +2996,12 @@ function tripForm(t = null, opz = {}) {
     ${t ? '' : `<label class="riga-scelta"><input type="checkbox" name="stato" value="bozza" ${opz.bozza ? 'checked' : ''}> \ud83e\uddf0 Ancora da organizzare
       <span class="small muted">Finisce fra i viaggi in costruzione: ci si mette dentro il materiale, e quando si parte basta un tocco.</span></label>`}
     <div class="form-grid"><div><label class="f">Prezzo gasolio \u20ac/l</label><input type="number" step="0.001" name="fuel_price" value="${t?.fuel_price ?? v.fuel_price ?? 1.75}"></div><div><label class="f">Consumo km/l</label><input type="number" step="0.1" name="km_per_liter" value="${t?.km_per_liter ?? v.km_per_liter ?? 10}"></div></div>
+    <div><label class="f">Il mio cambio</label>
+      <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="small muted">1</span>${scegliValuta('cambio_mio_valuta', t?.cambio_mio_valuta)}
+        <span class="small muted">=</span><input class="w-sm" type="text" inputmode="decimal" name="cambio_mio" value="${t?.cambio_mio ?? ''}" placeholder="Es. 1,16">
+        <span class="small muted">\u20ac, del</span><input type="date" name="cambio_mio_data" value="${t?.cambio_mio_data ? iso(t.cambio_mio_data) : ''}"></div>
+      <div class="small muted" style="margin-top:4px">Vuoto, i conti usano il cambio della Banca Centrale Europea. Pieno, usano il tuo: quello a cui hai comprato i contanti.</div></div>
     ${sezionePercorso}
     <div><label class="f">Note</label><textarea name="notes" rows="2">${esc(t?.notes || '')}</textarea></div>
     <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Annulla</button><button class="btn primary">${t ? 'Salva' : 'Crea'}</button></div></form>`,
@@ -4214,7 +4224,7 @@ async function viewTrip(id) {
       <div class="item-actions">${apri}${m.tipo === 'nota' ? `<button class="btn ghost icon" data-mod-mat="${m.id}" title="Modifica">\u270f\ufe0f</button>` : ''}
         <button class="btn ghost danger icon" data-del-mat="${m.id}" title="Elimina">\ud83d\uddd1</button></div></div>`;
   };
-  const exRow = e => `<tr data-ex="${e.id}"><td class="nowrap">${fdate(e.date)}</td><td>${catLabel(e.category)}</td><td>${esc(e.description || '')}${e.auto ? ` <span class="badge ${e.edited ? 'warn' : 'ok'}" title="${e.edited ? 'Calcolo automatico sostituito da te' : 'Calcolata automaticamente'}">${e.edited ? 'modificata' : 'auto'}</span>` : ''}${e.place ? `<div class="small muted">\ud83d\udccd ${esc(e.place)}</div>` : ''}</td><td class="num"><b>${importoConValuta(e.amount, e.currency, e.rate)}</b></td>
+  const exRow = e => `<tr data-ex="${e.id}"><td class="nowrap">${fdate(e.date)}</td><td>${catLabel(e.category)}</td><td>${esc(e.description || '')}${e.auto ? ` <span class="badge ${e.edited ? 'warn' : 'ok'}" title="${e.edited ? 'Calcolo automatico sostituito da te' : 'Calcolata automaticamente'}">${e.edited ? 'modificata' : 'auto'}</span>` : ''}${e.place ? `<div class="small muted">\ud83d\udccd ${esc(e.place)}</div>` : ''}</td><td class="num"><b>${importoConValuta(e.amount, e.currency, e.rate, e.meta?.cambio_da, e.meta?.cambio_da_data)}</b></td>
     <td class="num">${`<button class="btn sm ghost" data-edit-ex="${e.id}">✏️</button>${e.auto && e.edited ? `<button class="btn sm ghost" title="Ripristina calcolo automatico" data-reset-ex="${e.id}">↺</button>` : ''}<button class="btn sm ghost danger" data-del-ex="${e.id}" data-auto-ex="${e.auto ? 1 : 0}" title="Elimina">🗑</button>`}</td></tr>`;
   $('#app').innerHTML = layout(`
     <div class="row between" style="margin-bottom:14px"><div><a href="#/" class="small">← Viaggi</a><h1><span id="ttl" title="Tocca per rinominare" style="cursor:pointer">${esc(nomeViaggio(trip))}</span> <span class="badge ${trip.status}">${closed ? 'concluso' : 'in corso'}</span></h1>
@@ -5647,7 +5657,7 @@ function expenseForm(trip, legs, ex = null, soste = []) {
         if (!(cambio > 0)) {
           riquadro.textContent = 'cambio\u2026';
           try {
-            cambio = (await api(`/cambio?valuta=${valuta}&data=${$('[name=date]', el).value || today()}`)).cambio;
+            cambio = (await api(`/cambio?valuta=${valuta}&data=${$('[name=date]', el).value || today()}&trip=${trip.id}`)).cambio;
             rigaCambio.hidden = true;
           } catch {
             rigaCambio.hidden = false;

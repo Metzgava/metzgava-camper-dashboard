@@ -120,8 +120,8 @@ async function syncTariffaSpesa(legId) {
   }
   const dove = `${leg.from_name.split(',')[0]} \u2192 ${leg.to_name.split(',')[0]}`;
   const chi = [leg.compagnia, leg.codice].filter(Boolean).join(' ') || MEZZI[mezzoValido(leg.mezzo)].nome;
-  const c = await cambioPerSpesa({ currency: leg.tariffa_currency, date: leg.date });
-  const meta = { mezzo: mezzoValido(leg.mezzo), compagnia: leg.compagnia || undefined, codice: leg.codice || undefined };
+  const c = await cambioPerSpesa({ currency: leg.tariffa_currency, date: leg.date, cambioViaggio: await cambioDelViaggio(leg.trip_id) });
+  const meta = { mezzo: mezzoValido(leg.mezzo), compagnia: leg.compagnia || undefined, codice: leg.codice || undefined, cambio_da: c.fonte || undefined, cambio_da_data: c.data || undefined };
   if (!ex) {
     await q(`INSERT INTO expenses(trip_id,leg_id,date,category,description,amount,currency,rate,auto,meta)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9)`,
@@ -131,6 +131,13 @@ async function syncTariffaSpesa(legId) {
       [ex.id, categoria, `${chi} \u00b7 ${dove}`, importo, c.currency, c.rate ?? 1, meta, leg.date]);
   }
 }
+
+// Il cambio che il proprietario ha messo su questo viaggio, da passare a
+// cambioPerSpesa. Vuoto vuol dire che i conti restano quelli della BCE.
+const cambioDelViaggio = async tripId => {
+  const t = (await q('SELECT cambio_mio, cambio_mio_valuta, cambio_mio_data FROM trips WHERE id=$1', [tripId])).rows[0];
+  return t ? { valuta: t.cambio_mio_valuta, cambio: t.cambio_mio, data: t.cambio_mio_data } : null;
+};
 
 // Ricalcola la spesa gasolio automatica di una tappa (se non modificata a mano)
 async function syncFuelExpense(legId) {
@@ -343,9 +350,12 @@ router.get('/meteo', wrap(async (req, res) => {
 // Il cambio di una valuta a una data: serve alla pagina per mostrare quanto fa
 // in euro mentre si scrive, prima di salvare
 router.get('/cambio', wrap(async (req, res) => {
-  const c = await cambioPerSpesa({ currency: req.query.valuta, date: req.query.data });
+  // Col viaggio, risponde col cambio che verra' davvero salvato: senza, la
+  // pagina mostrava l'euro della BCE e poi ne salvava un altro.
+  const tuo = req.query.trip ? await cambioDelViaggio(req.query.trip) : null;
+  const c = await cambioPerSpesa({ currency: req.query.valuta, date: req.query.data, cambioViaggio: tuo });
   if (c.rate == null) return res.status(502).json({ error: c.avviso });
-  res.json({ valuta: c.currency, cambio: c.rate });
+  res.json({ valuta: c.currency, cambio: c.rate, fonte: c.fonte });
 }));
 
 router.get('/stato', wrap(async (req, res) => {
@@ -618,10 +628,21 @@ router.put('/trips/:id/giornate/:data', wrap(async (req, res) => {
 }));
 router.put('/trips/:id', wrap(async (req, res) => {
   const b = req.body || {};
-  const row = (await q(`UPDATE trips SET title=coalesce($2,title), start_date=$3, end_date=$4, fuel_price=$5, km_per_liter=coalesce($6,km_per_liter), notes=$7 WHERE id=$1 RETURNING *`,
-    [req.params.id, b.title, b.start_date || null, b.end_date || null, b.fuel_price ? num(b.fuel_price) : null, b.km_per_liter ? num(b.km_per_liter) : null, b.notes || null])).rows[0];
-  // il prezzo del gasolio è cambiato: ricalcola le spese automatiche non modificate
+  // Il cambio tuo vale solo se c'e' sia il numero sia la valuta: meta' di un
+  // cambio non e' un cambio, e lasciarne in giro una meta' vorrebbe dire
+  // applicarne uno che nessuno ha davvero scritto.
+  const mio = num(b.cambio_mio, 0);
+  const miaValuta = mio > 0 && b.cambio_mio_valuta ? valutaValida(b.cambio_mio_valuta) : null;
+  const row = (await q(`UPDATE trips SET title=coalesce($2,title), start_date=$3, end_date=$4, fuel_price=$5, km_per_liter=coalesce($6,km_per_liter), notes=$7,
+      cambio_mio=$8, cambio_mio_valuta=$9, cambio_mio_data=$10 WHERE id=$1 RETURNING *`,
+    [req.params.id, b.title, b.start_date || null, b.end_date || null, b.fuel_price ? num(b.fuel_price) : null, b.km_per_liter ? num(b.km_per_liter) : null, b.notes || null,
+      miaValuta ? mio : null, miaValuta, miaValuta ? (b.cambio_mio_data || null) : null])).rows[0];
+  // il prezzo del gasolio o il cambio sono cambiati: ricalcola le spese
+  // automatiche non modificate, come si fa gia' col gasolio
   for (const l of (await q('SELECT id FROM legs WHERE trip_id=$1', [row.id])).rows) await costiTappa(l.id);
+  // Le soste no: il loro cambio e' congelato accanto al costo, come vuole la
+  // regola di cambi.js - una nota in corone di luglio resta quello che e'
+  // costata a luglio. Chi vuole rifarne una la riapre e la salva.
   await agganciaAllenamenti();
   res.json(row);
 }));
@@ -751,7 +772,7 @@ router.post('/trips/:id/soste', wrap(async (req, res) => {
   if (!d.name) return res.status(400).json({ error: 'Serve il nome del posto' });
   if (d.to_date && d.from_date && d.to_date < d.from_date) return res.status(400).json({ error: 'La data di fine viene prima di quella di inizio' });
   const link = linkSosta(d);
-  const c = await cambioPerSpesa({ currency: d.currency, rate: req.body?.rate, date: d.from_date });
+  const c = await cambioPerSpesa({ currency: d.currency, rate: req.body?.rate, date: d.from_date, cambioViaggio: await cambioDelViaggio(req.params.id) });
   const r = (await q(`INSERT INTO stops(trip_id,leg_id,name,lat,lon,kind,kind_label,from_date,to_date,arrival_time,departure_time,stars,cost,currency,rate,notes,link,source,p4n_id,motivo,fatto,alternativa)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
     [req.params.id, req.body?.leg_id || null, d.name, d.lat, d.lon, d.kind, d.kind_label, d.from_date, d.to_date,
@@ -766,7 +787,7 @@ router.put('/soste/:id', wrap(async (req, res) => {
   const d = datiSosta({ ...cur, ...req.body });
   if (d.to_date && d.from_date && d.to_date < d.from_date) return res.status(400).json({ error: 'La data di fine viene prima di quella di inizio' });
   const rifare = d.currency !== cur.currency || String(d.from_date || '') !== String(cur.from_date || '').slice(0, 10);
-  const c = rifare ? await cambioPerSpesa({ currency: d.currency, rate: req.body?.rate, date: d.from_date }) : { currency: cur.currency, rate: cur.rate };
+  const c = rifare ? await cambioPerSpesa({ currency: d.currency, rate: req.body?.rate, date: d.from_date, cambioViaggio: await cambioDelViaggio(cur.trip_id) }) : { currency: cur.currency, rate: cur.rate };
   const r = (await q(`UPDATE stops SET name=$2, lat=$3, lon=$4, kind=$5, kind_label=$6, from_date=$7, to_date=$8,
       arrival_time=$9, departure_time=$10, stars=$11, cost=$12, currency=$13, rate=$14, notes=$15, link=$16, p4n_id=$17, motivo=$18, fatto=$19, alternativa=$20 WHERE id=$1 RETURNING *`,
     [cur.id, d.name, d.lat, d.lon, d.kind, d.kind_label, d.from_date, d.to_date, d.arrival_time, d.departure_time, d.stars, d.cost,
@@ -1983,12 +2004,12 @@ router.post('/trips/:id/expenses', wrap(async (req, res) => {
   if (!b.category || b.amount == null) return res.status(400).json({ error: 'Categoria e importo obbligatori' });
   // L'importo resta nella valuta in cui e' stato speso; accanto si congela il
   // cambio del giorno, ed e' quello a fare i totali
-  const c = await cambioPerSpesa({ currency: b.currency, rate: b.rate, date: b.date });
+  const c = await cambioPerSpesa({ currency: b.currency, rate: b.rate, date: b.date, cambioViaggio: await cambioDelViaggio(req.params.id) });
   if (c.rate == null) return res.status(502).json({ error: c.avviso });
-  const row = (await q(`INSERT INTO expenses(trip_id,leg_id,date,category,description,place,amount,currency,rate,auto,edited)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,false,true) RETURNING *`,
+  const row = (await q(`INSERT INTO expenses(trip_id,leg_id,date,category,description,place,amount,currency,rate,auto,edited,meta)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,false,true,$10) RETURNING *`,
     [req.params.id, b.leg_id || null, b.date || new Date(), b.category, b.description || null,
-      (b.place || '').trim() || null, num(b.amount), c.currency, c.rate])).rows[0];
+      (b.place || '').trim() || null, num(b.amount), c.currency, c.rate, { cambio_da: c.fonte || undefined, cambio_da_data: c.data || undefined }])).rows[0];
   res.json(row);
 }));
 router.put('/expenses/:id', wrap(async (req, res) => {
@@ -2000,12 +2021,14 @@ router.put('/expenses/:id', wrap(async (req, res) => {
   const valuta = b.currency ? valutaValida(b.currency) : cur.currency;
   const data = b.date || cur.date;
   const rifare = valuta !== cur.currency || String(data).slice(0, 10) !== String(cur.date).slice(0, 10) || b.rate != null;
-  const c = rifare ? await cambioPerSpesa({ currency: valuta, rate: b.rate, date: data }) : { currency: cur.currency, rate: cur.rate };
+  const c = rifare ? await cambioPerSpesa({ currency: valuta, rate: b.rate, date: data, cambioViaggio: await cambioDelViaggio(cur.trip_id) }) : { currency: cur.currency, rate: cur.rate };
   if (c.rate == null) return res.status(502).json({ error: c.avviso });
   const row = (await q(`UPDATE expenses SET date=coalesce($2,date), category=coalesce($3,category), description=coalesce($4,description),
-      place=$8, amount=coalesce($5,amount), currency=$6, rate=$7, edited=true WHERE id=$1 RETURNING *`,
+      place=$8, amount=coalesce($5,amount), currency=$6, rate=$7, edited=true,
+      meta = CASE WHEN $9::jsonb IS NULL THEN meta ELSE coalesce(meta,'{}'::jsonb) || $9::jsonb END WHERE id=$1 RETURNING *`,
     [req.params.id, b.date || null, b.category || null, b.description ?? null, b.amount != null ? num(b.amount) : null, c.currency, c.rate,
-      b.place !== undefined ? ((b.place || '').trim() || null) : cur.place])).rows[0];
+      b.place !== undefined ? ((b.place || '').trim() || null) : cur.place,
+      rifare ? JSON.stringify({ cambio_da: c.fonte || null, cambio_da_data: c.data || null }) : null])).rows[0];
   res.json(row);
 }));
 // Ripristina il calcolo automatico di una spesa gasolio modificata

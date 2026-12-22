@@ -433,6 +433,12 @@ export async function migrate() {
   --
   -- Nullo vuol dire mai chiesto, e si riparte dall'inizio del viaggio.
   ALTER TABLE trips ADD COLUMN IF NOT EXISTS carlock_chiesto_fino_a TIMESTAMPTZ;
+  -- Il cambio a cui si sono comprati i contanti: comprate le sterline allo
+  -- sportello, quello e' il cambio del viaggio e la Banca Centrale Europea non
+  -- c'entra piu'. Vuoto vuol dire che i conti usano la BCE, come prima.
+  ALTER TABLE trips ADD COLUMN IF NOT EXISTS cambio_mio NUMERIC(12,6);
+  ALTER TABLE trips ADD COLUMN IF NOT EXISTS cambio_mio_valuta TEXT;
+  ALTER TABLE trips ADD COLUMN IF NOT EXISTS cambio_mio_data DATE;
   -- Il traghetto e' prenotato? Il campeggio ha risposto? Finche' no, la riga
   -- porta il suo bollino: e' la roba che fa saltare un viaggio.
   ALTER TABLE legs  ADD COLUMN IF NOT EXISTS da_confermare BOOLEAN NOT NULL DEFAULT false;
