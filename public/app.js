@@ -2855,12 +2855,45 @@ function dateForm(trip, dopo) {
 // le sue tappe sono teoriche. Senza data di partenza non matura mai -- non si
 // sa quando quei km diventano veri, e sceglierla noi sarebbe inventarla.
 //
-// **La stessa regola vive in `src/routes/trips.js`** (`SOLO_VIAGGI_MATURI`),
-// in SQL, per i km del riepilogo. Se cambia una, va cambiata l'altra:
-// `test/pianificati-maturano.test.js` le tiene insieme.
+// Dal 22/12/2026 questa regola riguarda i **viaggi**, non le righe: i riquadri
+// «Viaggi» e «Giorni in viaggio», che non si possono spezzare a meta'. I
+// chilometri e le spese maturano riga per riga, in SQL
+// (`src/lib/viaggi-maturi.js`), e la pagina li riceve gia' maturi.
 const pianificatoMaturo = (stato, da, oggi) => {
   if (stato !== 'bozza') return true;
   return !!da && da <= oggi;
+};
+
+// I quattro riquadri di «I tuoi viaggi», e quello che e' rimasto fuori.
+//
+// Nella stessa fila convivono due misure diverse. «Viaggi» e «Giorni in
+// viaggio» contano **viaggi**: un viaggio e' uno o nessuno, non mezzo, e la
+// regola resta quella della partenza. «Km in camper» e «Spesa totale» contano
+// **righe**, e quei numeri arrivano gia' maturi dal database.
+//
+// Qui si sommano e basta: rifare il confronto delle date nel browser darebbe,
+// a cavallo della mezzanotte, un numero diverso da quello del database -- il
+// telefono sta in Italia e Postgres su Railway, e non sono lo stesso giorno.
+// Cosi' la riga «cosa e' rimasto fuori» e il riquadro non possono smentirsi.
+const totaliDeiRiquadri = (viaggi, oggi) => {
+  const lista = Array.isArray(viaggi) ? viaggi : [];
+  const somma = f => lista.reduce((a, t) => a + (+f(t) || 0), 0);
+  const uno = (x, n) => +x.toFixed(n);
+  const fatti = lista.filter(t => pianificatoMaturo(t.status, t.start_date ? iso(t.start_date) : null, oggi));
+  const km = somma(t => t.km_maturi), spesa = somma(t => t.total_maturo);
+  const strada = somma(t => t.strada_matura);
+  return {
+    viaggi: fatti.length,
+    giorni: fatti.reduce((a, t) => a + giorniViaggio(t), 0),
+    km: uno(km, 1),
+    km_fuori: uno(somma(t => t.km) - km, 1),
+    // Senza data di partenza non e' «un giorno che deve arrivare», e' «un
+    // giorno che non si sa»: va detto con parole diverse.
+    km_senza_data: uno(lista.filter(t => !t.start_date).reduce((a, t) => a + (+t.km || 0), 0), 1),
+    spesa: uno(spesa, 2),
+    spesa_fuori: uno(somma(t => t.total) - spesa, 2),
+    al_km: km ? strada / km : null,
+  };
 };
 
 // I giorni di un viaggio, da mettere in una tendina. Il numero da solo non
@@ -2955,23 +2988,27 @@ async function viewTrips() {
     if (!perAnno.has(anno)) perAnno.set(anno, []);
     perAnno.get(anno).push(t);
   });
-  // Chilometri, giorni e conteggio sono di quel che si e' fatto: un viaggio
-  // che deve ancora partire entra nei riquadri il giorno che parte. La spesa
-  // no -- una caparra pagata a dicembre e' uscita a dicembre, e nasconderla
-  // sbaglierebbe dalla parte che rassicura.
-  const oggiIso = iso(new Date());
-  const fatti = trips.filter(t => pianificatoMaturo(t.status, t.start_date ? iso(t.start_date) : null, oggiIso));
-  const totKm = fatti.reduce((a, t) => a + t.km, 0), totSp = trips.reduce((a, t) => a + t.total, 0);
-  const totStrada = trips.reduce((a, t) => a + (t.strada || 0), 0);
-  const totGg = fatti.reduce((a, t) => a + giorniViaggio(t), 0);
+  // I riquadri contano quel che si e' gia' fatto e gia' pagato, riga per riga:
+  // una tappa dal giorno in cui e' datata, una spesa dalla data che porta. Una
+  // caparra pagata a dicembre e' uscita a dicembre, e nasconderla sbaglierebbe
+  // dalla parte che rassicura; i chilometri di maggio aspettano maggio.
+  const tot = totaliDeiRiquadri(trips, iso(new Date()));
+  // Quello che manca va detto, non lasciato indovinare: un totale che tace
+  // quello che ha escluso e' un totale di cui non ci si puo' fidare.
+  const fuori = !tot.km_fuori && !tot.spesa_fuori ? '' : `<div class="small muted" style="margin:-10px 0 18px">\u{1F557} Non ancora nei totali: ${[
+    tot.km_fuori ? num(tot.km_fuori, 0) + ' km' : '',
+    tot.spesa_fuori ? eur(tot.spesa_fuori) : '',
+  ].filter(Boolean).join(' e ')} di viaggi che devono ancora arrivare: entrano da soli, ognuno il giorno suo.${
+    tot.km_senza_data ? ` Di quei chilometri ${num(tot.km_senza_data, 0)} sono di viaggi senza data di partenza, e quelli aspettano che tu la scelga.` : ''}</div>`;
   $('#app').innerHTML = layout(`
     <div class="row between" style="margin-bottom:16px"><h1>I tuoi viaggi</h1><div class="row"><button class="btn" id="carlock">📡 Importa CarLock</button><button class="btn primary" id="new">＋ Nuovo viaggio</button></div></div>
     <div class="tiles" style="margin-bottom:18px">
-      <div class="tile accent"><div class="label">Viaggi</div><div class="value">${fatti.length}</div><div class="sub">${open.length ? open.length + ' in corso' : 'nessuno in corso'}</div></div>
-      <div class="tile"><div class="label">Giorni in viaggio</div><div class="value">${num(totGg, 0)}</div><div class="sub">${fatti.length ? num(totGg / fatti.length, 1) + ' a viaggio' : ''}</div></div>
-      <div class="tile"><div class="label">Km in camper</div><div class="value">${num(totKm, 0)}</div><div class="sub">~${num(totKm / (settings.vehicle?.km_per_liter || 10), 0)} litri</div></div>
-      <div class="tile"><div class="label">Spesa totale</div><div class="value">${eur(totSp)}</div><div class="sub" title="Gasolio e pedaggi divisi per i chilometri fatti in camper">${totKm ? eur(totStrada / totKm) + '/km di strada' : ''}</div></div>
+      <div class="tile accent"><div class="label">Viaggi</div><div class="value">${tot.viaggi}</div><div class="sub">${open.length ? open.length + ' in corso' : 'nessuno in corso'}</div></div>
+      <div class="tile"><div class="label">Giorni in viaggio</div><div class="value">${num(tot.giorni, 0)}</div><div class="sub">${tot.viaggi ? num(tot.giorni / tot.viaggi, 1) + ' a viaggio' : ''}</div></div>
+      <div class="tile"><div class="label">Km in camper</div><div class="value">${num(tot.km, 0)}</div><div class="sub">~${num(tot.km / (settings.vehicle?.km_per_liter || 10), 0)} litri</div></div>
+      <div class="tile"><div class="label">Spesa totale</div><div class="value">${eur(tot.spesa)}</div><div class="sub" title="Gasolio e pedaggi divisi per i chilometri fatti in camper">${tot.al_km != null ? eur(tot.al_km) + '/km di strada' : ''}</div></div>
     </div>
+    ${fuori}
     ${open.length ? `<div class="section"><div class="anno">In corso</div><div class="viaggi">${open.map(card).join('')}</div></div>` : ''}
     ${bozze.length ? `<div class="section"><a class="anno come-link" href="#/pianificati">\ud83e\udded ${bozze.length} viagg${bozze.length === 1 ? 'io che stiamo preparando' : 'i che stiamo preparando'} \u00b7 <span>stanno di l\u00e0, in Pianificati</span></a></div>` : ''}
     ${closed.length

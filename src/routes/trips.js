@@ -19,7 +19,7 @@ import { VALUTE, valutaValida, cambioPerSpesa } from '../lib/cambi.js';
 import { requireAuth } from './auth.js';
 import { materialiDi } from './materiali.js';
 import { meteoDelGiorno } from '../lib/meteo.js';
-import { SOLO_VIAGGI_MATURI } from '../lib/viaggi-maturi.js';
+import { SOLO_TAPPE_MATURE, SOLO_SPESE_MATURE } from '../lib/viaggi-maturi.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -526,6 +526,16 @@ export async function elencoViaggi() {
       -- Quanto e' costato muoversi: il resto e' spesa della vacanza, non della strada
       (SELECT coalesce(sum(amount * rate),0)::float FROM expenses WHERE trip_id=t.id AND category IN ('gasolio','pedaggi')) AS strada,
       (SELECT coalesce(sum(amount * rate),0)::float FROM expenses WHERE trip_id=t.id) AS total,
+      -- Gli stessi tre numeri, contando le sole righe mature: quello che si e'
+      -- gia' guidato e gia' pagato. I riquadri di «I tuoi viaggi» usano questi,
+      -- le schede dei viaggi quelli interi -- dentro un viaggio l'itinerario e'
+      -- l'itinerario, e dire quanto sara' lungo e' il suo mestiere.
+      (SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'),0)::float FROM legs
+        WHERE trip_id=t.id AND ${SOLO_TAPPE_MATURE}) AS km_maturi,
+      (SELECT coalesce(sum(amount * rate),0)::float FROM expenses
+        WHERE trip_id=t.id AND ${SOLO_SPESE_MATURE}) AS total_maturo,
+      (SELECT coalesce(sum(amount * rate),0)::float FROM expenses
+        WHERE trip_id=t.id AND category IN ('gasolio','pedaggi') AND ${SOLO_SPESE_MATURE}) AS strada_matura,
       (SELECT count(*)::int FROM legs WHERE trip_id=t.id) AS n_legs,
       (SELECT count(*)::int FROM photos WHERE trip_id=t.id) AS n_photos,
       (SELECT count(*)::int FROM workouts WHERE trip_id=t.id AND meta->'copiato_da' IS NULL) AS n_workouts,
@@ -2082,7 +2092,7 @@ router.get('/summary', wrap(async (req, res) => {
   // «Km in camper» vuol dire in camper: i chilometri di un traghetto o di un
   // volo non si guidano, e sommati qui facevano credere di aver fatto mezza
   // Europa al volante. Le tappe invece si contano tutte: sono tappe lo stesso.
-  const km = (await q(`SELECT to_char(date_trunc('${group}', coalesce(date, created_at::date)), 'YYYY-MM-DD') AS period,
+  const km = (await q(`SELECT to_char(date_trunc('${group}', date), 'YYYY-MM-DD') AS period,
       coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'), 0)::float AS km,
       -- km_tutti finisce sulla pagina come «km con altri mezzi», accanto ai
       -- km in camper: sono i mezzi su cui ci si fa portare, traghetti e voli.
@@ -2091,8 +2101,8 @@ router.get('/summary', wrap(async (req, res) => {
       coalesce(sum(distance_km) FILTER (WHERE mezzo IS NULL OR mezzo NOT IN ('bici','piedi')), 0)::float AS km_tutti,
       coalesce(sum(distance_km) FILTER (WHERE mezzo IN ('bici','piedi')), 0)::float AS km_muscoli,
       count(*)::int AS legs
-    FROM legs WHERE coalesce(date, created_at::date) BETWEEN $1 AND $2${tripCond}
-      AND ${SOLO_VIAGGI_MATURI} GROUP BY 1 ORDER BY 1`, params)).rows;
+    FROM legs WHERE date BETWEEN $1 AND $2${tripCond}
+      AND ${SOLO_TAPPE_MATURE} GROUP BY 1 ORDER BY 1`, params)).rows;
   // Gli allenamenti si possono restringere a un atleta: con piu' atleti in casa, e
   // con le copie di uno stesso giro su entrambi, sommarli gonfierebbe i totali
   const atleta = req.query.user_id ? +req.query.user_id : null;
