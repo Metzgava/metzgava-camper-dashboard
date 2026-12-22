@@ -161,6 +161,57 @@ const tastoVaiA = (tipo, id, cosa = 'questo punto') => {
 // riempie `mappaDelViaggio`; finche' non c'e' nessuna mappa il tasto non fa
 // niente invece di rompersi.
 let portamiSullaMappa = null;
+// La mappa viva, per rimisurarla quando la sua scheda torna visibile.
+let mappaViaggioViva = null;
+
+// Le cinque schede dentro un viaggio. La pagina era un rotolo - trenta giorni
+// di Scozia fanno 28 tappe, 90 soste, 30 giornate di diario - e la mappa, che
+// e' la cosa che si guarda di piu', era schiacciata in mezzo alla colonna.
+// Niente va tolto: va solo smesso di mostrarlo tutto insieme.
+const SCHEDE = {
+  mappa: ['\ud83d\uddfa\ufe0f', 'Mappa'],
+  giro: ['\ud83e\udded', 'Il giro'],
+  conti: ['\ud83d\udcb6', 'Conti'],
+  diario: ['\ud83d\udcd3', 'Diario'],
+  utile: ['\ud83d\udcce', 'Utile'],
+};
+
+// Quale scheda chiede l'indirizzo. Un indirizzo vecchio - mandato a qualcuno,
+// messo fra i preferiti - non deve aprire una pagina vuota: apre Il giro, che
+// e' quello che si guarda piu' spesso.
+//
+// hasOwnProperty e non SCHEDE[nome]: «constructor» e «toString» sono proprieta'
+// di qualunque oggetto, e #/trip/38/constructor aprirebbe una scheda che non c'e'.
+const schedaDallHash = h => {
+  const m = String(h || '').match(/^#\/trip\/\d+\/([a-z]+)/);
+  return m && Object.prototype.hasOwnProperty.call(SCHEDE, m[1]) ? m[1] : 'giro';
+};
+
+// Nella sua scheda la mappa prende l'altezza che resta sotto i riquadri. Non e'
+// un numero fisso: quanti riquadri ci siano dipende dal viaggio - uno senza
+// allenamenti ne ha due di meno - e su un telefono occupano piu' righe.
+function adattaAltezzaMappa() {
+  const el = $('#map');
+  if (!el || el.closest('[data-scheda]')?.hidden) return;
+  const sotto = $('.tabbar')?.getBoundingClientRect().height || 0;
+  const alta = window.innerHeight - el.getBoundingClientRect().top - sotto - 16;
+  el.style.height = Math.max(320, Math.round(alta)) + 'px';
+}
+
+// Cambiare scheda **non ridisegna la pagina**: ridisegnare vorrebbe dire rifare
+// la mappa da capo, e un tocco su una linguetta costerebbe una chiamata al
+// server e una mappa nuova. Si mostra e si nasconde, e l'indirizzo si riscrive
+// con replaceState, che non fa scattare hashchange.
+function apriScheda(tripId, nome) {
+  const quale = Object.prototype.hasOwnProperty.call(SCHEDE, nome) ? nome : 'giro';
+  $$('[data-scheda]').forEach(x => { x.hidden = x.dataset.scheda !== quale; });
+  $$('[data-scheda-vai]').forEach(b => b.classList.toggle('active', b.dataset.schedaVai === quale));
+  history.replaceState(null, '', '#/trip/' + tripId + '/' + quale);
+  // Leaflet misura il contenitore nel momento in cui disegna: in una scheda
+  // nascosta quella misura e' zero, e passando alla mappa resterebbe un
+  // quadratino grigio finche' qualcuno non ridimensiona la finestra.
+  if (quale === 'mappa') { adattaAltezzaMappa(); mappaViaggioViva?.invalidateSize(); }
+}
 
 const conIlCamper = tappe => (tappe || []).filter(l => !A_MUSCOLI.has(mezzoDi(l)));
 
@@ -3801,6 +3852,8 @@ async function viewTrip(id) {
   const atletiDelViaggio = atletiDi(workouts);
   const trattoDi = nome => trattoFra(nome, atletiDelViaggio);
   const closed = trip.status === 'closed';
+  const scheda = schedaDallHash(location.hash);
+  const nascosta = k => (k === scheda ? '' : 'hidden');
   const catRows = totals.by_category.map(c => `<span><i class="dot" style="display:inline-block;background:${catColor(c.category)}"></i>${catLabel(c.category)} <b>${eur(c.total)}</b></span>`).join('');
   // Il tempo in strada di una tappa: dall'orario di partenza a quello di
   // arrivo. Dentro ci sono anche le soste, quindi non e' tempo di guida.
@@ -4013,9 +4066,13 @@ async function viewTrip(id) {
         : ''}
       <div class="tile"><div class="label">Allenamenti</div><div class="value">${workouts.length}</div><div class="sub">${atletiDelViaggio.length > 1 ? atletiDelViaggio.map(n => `${esc(n)} ${workouts.filter(w => w.athlete === n).length}`).join(' \u00b7 ') + '<br>' : ''}${perDisciplina(workouts).map(r => `<span class="riga-disciplina">${sportIco(r.sport)} ${esc(r.sport)} ${r.n}${r.km == null ? '' : ` \u00b7 ${num(r.km)} km`}</span>`).join('')}${workouts.some(w => w.calories) ? `<div>${num(workouts.reduce((a, w) => a + (w.calories || 0), 0), 0)} kcal</div>` : ''}</div></div>
     </div>
-    <div class="card pad-0"><div id="map" class="map tall"></div>
-      ${legendaViaggio(d)}</div>
-    <div class="grid due" style="margin-top:14px">
+    <nav class="schede-viaggio">${Object.entries(SCHEDE).map(([k, [ico, nome]]) =>
+      `<button type="button" class="scheda${k === scheda ? ' active' : ''}" data-scheda-vai="${k}"><span class="ico">${ico}</span>${nome}</button>`).join('')}</nav>
+    <section data-scheda="mappa" ${nascosta('mappa')}>
+      <div class="card pad-0"><div id="map" class="map tall"></div>
+        ${legendaViaggio(d)}</div>
+    </section>
+    <section data-scheda="giro" class="grid due" style="margin-top:14px" ${nascosta('giro')}>
       ${carlockTroppoVecchio(trip, legs, Date.now(), d.carlock_mesi_storico ?? 3) ? `<div class="small muted" id="carlock-vecchio" style="margin-bottom:10px">
         \ud83d\udce1 CarLock tiene ${d.carlock_mesi_storico} mesi di storico: i tragitti di questi giorni non ci sono pi\u00f9.
         Se hai il file dei tracciati, \u00ab\ud83d\udccd Tracciati veri\u00bb funziona ancora.</div>` : ''}
@@ -4037,6 +4094,8 @@ async function viewTrip(id) {
             .map(x => `<a class="p4n-punto" href="${p4n(x.lat, x.lon)}" target="_blank" rel="noopener">\ud83c\udd7f\ufe0f ${esc(String(x.n).split(',')[0])}</a>`).join(' ')}</div></div>`; })() : ''}
         <div class="list" id="soste">${soste.length ? soste.map(s => sostaRiga(s, fotoSosta.get(s.id), trip.cover_photo_id)).join('') : '<div class="empty">Nessuna sosta segnata. Cercale alle destinazioni, oppure aggiungile a mano: sosta, infratto, area sosta, camping, appartamento o quello che \u00e8, con i giorni, il costo e un giudizio a stelle.</div>'}</div></div>
 
+    </section>
+    <section data-scheda="diario" class="grid due" style="margin-top:14px" ${nascosta('diario')}>
       ${(() => {
         // Il diario: una riga per giornata, dall'inizio alla fine del viaggio.
         // Dove si era lo sa gia' l'app - la tappa o la sosta di quel giorno -
@@ -4080,23 +4139,29 @@ async function viewTrip(id) {
           <div class="small muted" style="padding:0 16px 10px">Le ${quante(seq.quante)} si sistemano da sole: il giorno dall\u2019ora dello scatto, il luogo dal GPS o dalla sosta, l\u2019allenamento dall\u2019essere state scattate mentre lo facevate. Tocca una foto per aprirla, o \u00ab\u25b6 Carosello\u00bb per vederle scorrere.</div>
           <div id="sequenze-corpo"></div></div>`;
       })()}
+    </section>
+    <section data-scheda="utile" class="grid due" style="margin-top:14px" ${nascosta('utile')}>
       <div class="card pad-0" style="grid-column:1/-1" id="materiali"><div class="row between" style="padding:14px 16px 6px"><h2>\ud83d\udcce Info e dati utili</h2>
         <div class="row"><button class="btn sm" id="m-nota">\uff0b Nota</button><button class="btn sm" id="m-link">\uff0b Link</button><button class="btn sm primary" id="m-file">\uff0b File</button>
           <input type="file" id="m-input" multiple hidden></div></div>
         <div class="list">${materiali.length ? materiali.map(rigaMateriale).join('')
           : `<div class="empty">Qui sta il materiale con cui si prepara il viaggio: appunti, indirizzi di siti, il pdf del traghetto, la pagina di una rivista fotografata. Quando si parte \u00e8 tutto in un posto solo.</div>`}</div></div>
 
+    </section>
+    <section data-scheda="conti" class="grid due" style="margin-top:14px" ${nascosta('conti')}>
       <div class="card pad-0" style="grid-column:1/-1"><div class="row between" style="padding:14px 16px 6px"><h2>Spese</h2><button class="btn primary sm" id="addex">＋ Spesa</button></div>
         ${catRows ? `<div class="legend" style="padding:0 16px 10px">${catRows}</div>` : ''}
         <div class="table-wrap"><table class="ex-table"><thead><tr><th>Data</th><th>Categoria</th><th>Descrizione</th><th class="num">Importo</th><th></th></tr></thead><tbody>${expenses.length ? expenses.map(exRow).join('') : '<tr><td colspan="5" class="empty">Nessuna spesa</td></tr>'}</tbody></table></div></div>
-    </div>
-    <div class="grid cols-2" style="margin-top:14px">
+    </section>
+    <section data-scheda="diario" class="grid cols-2" style="margin-top:14px" ${nascosta('diario')}>
       <div class="card"><div class="row between"><h2>Foto</h2><div class="row">${photos.length > 1 ? '<button class="btn sm primary" data-guarda-tutte title="Le foto del viaggio una dopo l\u2019altra, da sole">\u25b6 Guarda tutte</button>' : ''}${fotoViaggio.length ? '<button class="btn sm" id="selfoto">\u2611\ufe0f Seleziona</button>' : ''}${SU_MAC ? '<a class="btn sm" id="apri-foto" href="photos://" title="Apre l\u2019app Foto: da l\u00ec trascina gli scatti qui dentro">\ud83c\udf3a App Foto</a>' : ''}<label class="btn sm" title="Foto e filmati">\ud83d\udcf7 Carica<input type="file" id="ph" accept="image/*,video/*" multiple hidden></label></div></div>
         <div class="card barra-selezione" id="barra-foto" hidden style="margin-top:10px;padding:10px 12px">
           <div class="row between"><div><b id="quante-foto">0</b> selezionate</div>
           <div class="row"><button class="btn danger sm" id="elimina-foto">\ud83d\uddd1 Elimina</button><button class="btn sm" id="annulla-foto">Annulla</button></div></div></div>
         ${SU_MAC ? `<div class="small muted" style="margin-top:10px">Trascina gli scatti dall\u2019app Foto o dal Finder in un punto qualsiasi di questa pagina, oppure copiali e incollali con \u2318V.</div>` : ''}
         <div class="photos${fotoViaggio.length ? '' : ' empty-grid'}" style="margin-top:12px" id="photos">${fotoViaggio.map(p => `<figure data-foto="${p.id}" class="${eVideo(p) ? 'e-video' : ''}">${facciaMedia(p, ` ${datiLente(p)} title="Tocca per ${eVideo(p) ? 'guardarlo' : 'ingrandire'}"`)}${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ''}${stellaCopertina(p, trip.cover_photo_id)}<button class="del" data-del-ph="${p.id}">\u2715</button></figure>`).join('') || `<div class="muted small">Nessuna foto${photos.length ? ' oltre a quelle delle soste' : ''}. Le foto con GPS vengono posizionate sulla mappa.</div>`}</div></div>
+    </section>
+    <section data-scheda="utile" class="grid cols-2" style="margin-top:14px" ${nascosta('utile')}>
       ${atletiDelViaggio.length ? atletiDelViaggio.map(nome => {
         const suoi = workouts.filter(w => w.athlete === nome);
         const km = suoi.reduce((a, w) => a + (w.distance_m || 0), 0) / 1000;
@@ -4104,10 +4169,12 @@ async function viewTrip(id) {
           <div class="small muted"><i class="segno-atleta" style="border-top-style:${trattoDi(nome)[1]}"></i> ${suoi.length} ${suoi.length === 1 ? 'uscita' : 'uscite'}${km >= 0.1 ? ` \u00b7 ${num(km)} km` : ''}</div></div>
           <div class="list">${suoi.map(w => `<a class="item" href="#/allenamento/${w.id}"><div class="sport-ico">${sportIco(w.sport)}</div><div class="grow"><div class="title">${esc(w.name || w.sport || 'Allenamento')}</div><div class="meta">${fdt(w.started_at)} \u00b7 ${num((w.distance_m || 0) / 1000)} km \u00b7 ${dur(w.duration_s)}${w.elevation_up_m ? ' \u00b7 \u26f0\ufe0f ' + w.elevation_up_m + ' m' : ''}${w.hr_avg ? ' \u00b7 \u2764\ufe0f ' + w.hr_avg : ''}${w.calories ? ' \u00b7 \ud83d\udd25 ' + w.calories : ''}</div></div>${w.track?.length > 1 ? `<button class="btn ghost icon rivedi-uno" data-rivedi-uno="${w.id}" title="Rivedi questo percorso sulla mappa">\u25b6</button>` : ''}${tastoVaiA('allenamento', w.id, w.name || w.sport || 'questa uscita')}</a>`).join('')}</div></div>`;
       }).join('') : '<div class="card pad-0"><div style="padding:14px 16px 6px"><h2>Allenamenti del viaggio</h2></div><div class="empty">Gli allenamenti nelle date del viaggio compaiono qui automaticamente.</div></div>'}
-    </div>`, trip.title);
+    </section>`, trip.title);
 
   // La mappa, la legenda e i tasti per rivedere: gli stessi che vede l\u2019ospite
-  mappaDelViaggio($('#map'), d);
+  mappaViaggioViva = mappaDelViaggio($('#map'), d);
+  $$('[data-scheda-vai]').forEach(b => b.onclick = () => apriScheda(id, b.dataset.schedaVai));
+  apriScheda(id, scheda);
 
   // Azioni
   $('#edit')?.addEventListener('click', () => tripForm(trip));
@@ -4532,7 +4599,10 @@ async function viewTrip(id) {
   // arrivava mai in fondo. Si riprova quando il filmato e' finito.
   if (legs.some(l => !l.pois)) {
     const fraPoco = () => setTimeout(() => {
-      if (location.hash !== '#/trip/' + id) return;
+      // L'indirizzo porta anche la scheda aperta (#/trip/38/mappa): un
+      // confronto esatto con #/trip/<id> non combacerebbe mai piu'. E non
+      // basta startsWith: #/trip/380 comincia come #/trip/38.
+      if (!new RegExp('^#/trip/' + id + '(/|$)').test(location.hash || '')) return;
       if (document.body.classList.contains('corsa-in-corso')) return fraPoco();
       render();
     }, 12000);

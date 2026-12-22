@@ -937,3 +937,26 @@ input[type=checkbox], input[type=radio] { width: auto; }
    confrontano, messe in fila si sommano a occhio in un totale che non vuol
    dire niente. */
 .tile .riga-disciplina { display: block; white-space: nowrap; }
+
+/* ---- Le cinque schede dentro un viaggio ----
+   La pagina del viaggio era un rotolo. Adesso si tocca, non si scorre. Le
+   linguette stanno sotto i riquadri coi numeri, che restano sempre visibili
+   perche' non appartengono a una scheda sola: sono il colpo d'occhio.
+   Si guardano come i filtri della pianificazione (.chip), che sono la stessa
+   cosa vista dall'utente: scegliere cosa si sta guardando. */
+.schede-viaggio { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 14px;
+  padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.schede-viaggio::-webkit-scrollbar { display: none; }
+.schede-viaggio .scheda { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 15px; border-radius: 999px; border: 1px solid transparent;
+  background: var(--surface-2); color: var(--text); font: inherit; font-size: 14px;
+  font-weight: 600; cursor: pointer; white-space: nowrap; }
+.schede-viaggio .scheda:hover { border-color: var(--line); }
+.schede-viaggio .scheda.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.schede-viaggio .scheda .ico { font-size: 16px; }
+/* Nella sua scheda la mappa prende l'altezza che resta sotto i riquadri: il
+   numero preciso lo mette adattaAltezzaMappa, che sa quanto le sta sopra e
+   quanto le sta sotto. Questo e' quel che si vede finche' quel conto non e'
+   stato fatto - e quel che resta se il programma non gira. */
+section[data-scheda="mappa"] .map.tall { height: 62vh; min-height: 320px; }
+@media (max-width: 800px) { section[data-scheda="mappa"] .map.tall { height: 58vh; min-height: 300px; } }
