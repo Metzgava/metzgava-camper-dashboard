@@ -93,6 +93,25 @@ async function spesePerSosteGiaScritte() {
   return r.rowCount;
 }
 
+// Le riserve che erano gia' scritte, riconosciute dalla frase con cui sono
+// nate: «Alternativa vicina, se il posto principale e' pieno.». In produzione
+// sono 66 righe su 110.
+//
+// **Gira una volta sola**, e il segno di esserci gia' passata sta in
+// `settings`. Senza quel segno, uno che toglie la spunta a una riserva se la
+// ritroverebbe al riavvio successivo: un comando che si disfa da solo non e'
+// un comando. L'INSERT con ON CONFLICT e' anche la serratura: scrive una riga
+// la prima volta e zero tutte le altre, quindi il controllo e' l'INSERT stesso
+// e non serve rileggere niente.
+async function riserveDalMotivo() {
+  const segno = await q(`INSERT INTO settings(key, value) VALUES('riserve_dal_motivo', 'true')
+    ON CONFLICT (key) DO NOTHING`);
+  if (!segno.rowCount) return 0;
+  const r = await q(`UPDATE stops SET alternativa = true WHERE motivo LIKE 'Alternativa vicina%'`);
+  if (r.rowCount) console.log(`soste: ${r.rowCount} segnate come riserve dalla frase del motivo`);
+  return r.rowCount;
+}
+
 // Le categorie di spesa stanno nelle impostazioni, e quelle di un archivio gia'
 // avviato l'INSERT iniziale non le tocca. Le nuove si infilano qui, una volta
 // sola, accanto a quella a cui somigliano: chi ha riordinato le sue se le ritrova
@@ -418,6 +437,13 @@ export async function migrate() {
   -- porta il suo bollino: e' la roba che fa saltare un viaggio.
   ALTER TABLE legs  ADD COLUMN IF NOT EXISTS da_confermare BOOLEAN NOT NULL DEFAULT false;
   ALTER TABLE stops ADD COLUMN IF NOT EXISTS da_confermare BOOLEAN NOT NULL DEFAULT false;
+
+  -- Una sosta e' il posto scelto per quella notte, oppure una riserva vicina
+  -- tenuta da parte nel caso il posto scelto sia pieno. Finora le due si
+  -- distinguevano **solo dalla frase** scritta in motivo: prosa, che basta
+  -- riscrivere perche' la fisarmonica delle soste e il filmato del viaggio
+  -- smettano di distinguerle. Adesso e' un dato.
+  ALTER TABLE stops ADD COLUMN IF NOT EXISTS alternativa BOOLEAN NOT NULL DEFAULT false;
 
   -- Quanto si pensa che costera'. Non sono spese: una spesa e' una cosa gia'
   -- successa, questa e' un'ipotesi, e le due non vanno mai sommate.
@@ -787,4 +813,5 @@ export async function migrate() {
   // a vedere un posto, e si paga a ore.
   await categorieNuove(['parcheggio'], 'area_sosta');
   await spesePerSosteGiaScritte();
+  await riserveDalMotivo();
 }
