@@ -701,7 +701,10 @@ router.get('/trips/:id/soste', wrap(async (req, res) => {
 // Un'ora deve esistere davvero: 25:99 passava il controllo sulla forma
 // I tipi di sosta. «altro» porta con se' il nome scritto a mano, gli altri no:
 // se si cambia tipo, l'etichetta libera se ne va con lui.
-const TIPI_SOSTA = ['sosta', 'infratto', 'area_sosta', 'camping', 'appartamento', 'altro'];
+// «da_vedere» e' un punto d'interesse, non un posto dove si dorme: senza
+// averlo qui il server rispondeva 200 e salvava «area sosta», cioe' diceva di
+// aver salvato una cosa diversa da quella che gli era stata chiesta.
+const TIPI_SOSTA = ['sosta', 'infratto', 'area_sosta', 'camping', 'appartamento', 'da_vedere', 'altro'];
 const tipoSosta = v => TIPI_SOSTA.includes(String(v || '')) ? String(v) : 'area_sosta';
 
 const oraValida = v => {

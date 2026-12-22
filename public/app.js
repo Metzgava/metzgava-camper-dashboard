@@ -4816,8 +4816,22 @@ const TIPI_SOSTA = {
   area_sosta: ['\ud83c\udd7f\ufe0f', 'Area sosta'],
   camping: ['\u26fa', 'Camping'],
   appartamento: ['\ud83c\udfe0', 'Appartamento'],
+  // Un punto d'interesse: un castello, una spiaggia, un faro. Non ci si dorme,
+  // e il filtro «\ud83d\udc40 da vedere» della pianificazione lo cercava gia' senza
+  // che ci fosse un tipo da dargli: finiva per forza sotto «Altro».
+  da_vedere: ['\ud83d\udc40', 'Da vedere'],
   altro: ['\ud83d\udccd', 'Altro'],
 };
+
+// Quali campi ha senso chiedere per un tipo di sosta. Un castello non si
+// prenota per due notti, e una scheda che chiede le notti di un castello
+// invita a scriverci dentro un numero che non vuol dire niente.
+//
+// Un tipo che non si conosce chiede tutto: nascondere i campi di una cosa che
+// non si sa che cos'e' vorrebbe dire perdere quello che ci si era scritto.
+const campiSosta = kind => kind === 'da_vedere'
+  ? { notti: false, orari: false, costo: false }
+  : { notti: true, orari: true, costo: true };
 const tipoIco = k => (TIPI_SOSTA[k] || TIPI_SOSTA.altro)[0];
 const tipoNome = s => s.kind === 'altro' && s.kind_label ? s.kind_label : (TIPI_SOSTA[s.kind] || TIPI_SOSTA.altro)[1];
 
@@ -4990,27 +5004,29 @@ function sostaForm(trip, s = null, preimpostato = null) {
     <div><label class="f">Posto</label><input id="luogo" required value="${esc(s?.name || preimpostato?.name || '')}" placeholder="Cerca area sosta, campeggio, paese\u2026" autocomplete="off"></div>
     <div><label class="f">Tipo</label><select name="kind" id="tipo">${Object.entries(TIPI_SOSTA).map(([k, [ico, nome]]) => `<option value="${k}" ${k === (s?.kind || 'area_sosta') ? 'selected' : ''}>${ico} ${nome}</option>`).join('')}</select></div>
     <div id="riga-altro" ${s?.kind === 'altro' ? '' : 'hidden'}><label class="f">Che cos\u2019\u00e8</label><input name="kind_label" value="${esc(s?.kind_label || '')}" placeholder="Es. agriturismo, parcheggio del rifugio, casa di amici"></div>
-    <div class="form-grid">
+    <div class="form-grid" id="riga-orari">
       <div><label class="f">Arrivo</label><input type="date" name="from_date" value="${s?.from_date ? iso(s.from_date) : (trip.start_date ? iso(trip.start_date) : '')}"></div>
       <div><label class="f">Ora</label><input type="time" name="arrival_time" value="${esc(s?.arrival_time || '')}"></div>
       <div><label class="f">Partenza</label><input type="date" name="to_date" value="${s?.to_date ? iso(s.to_date) : ''}"></div>
       <div><label class="f">Ora</label><input type="time" name="departure_time" value="${esc(s?.departure_time || '')}"></div>
     </div>
-    <div class="row" style="gap:10px;align-items:flex-end">
+    <div class="row" id="riga-notti" style="gap:10px;align-items:flex-end">
       <div class="field w-sm"><label class="f">Notti</label><input type="number" min="0" max="120" id="notti" value="${notti(s?.from_date, s?.to_date) || ''}" placeholder="0"></div>
       <div class="grow small muted" id="quanti-giorni"></div>
     </div>
     <div><label class="f">Gradimento</label>
       <div class="stelle-scelta" id="stelle">${[1, 2, 3, 4, 5].map(stella).join('')}
         <button type="button" class="btn ghost sm" data-stella="0" title="Togli il giudizio" style="margin-left:8px">\u2715</button></div></div>
-    <div class="form-grid">
-      <div><label class="f">Costo</label><input type="text" inputmode="decimal" name="cost" value="${s?.cost ?? ''}" placeholder="Es. 18,50"></div>
-      <div><label class="f">Valuta</label>${scegliValuta('currency', s?.currency)}</div>
-    </div>
-    <div class="small muted" style="margin-top:-4px">Il costo entra da solo fra le spese del viaggio, e si aggiorna se lo cambi. Dalle spese lo puoi togliere quando vuoi.</div>
+    <div id="riga-costo">
+      <div class="form-grid">
+        <div><label class="f">Costo</label><input type="text" inputmode="decimal" name="cost" value="${s?.cost ?? ''}" placeholder="Es. 18,50"></div>
+        <div><label class="f">Valuta</label>${scegliValuta('currency', s?.currency)}</div>
+      </div>
+      <div class="small muted" style="margin-top:4px">Il costo entra da solo fra le spese del viaggio, e si aggiorna se lo cambi. Dalle spese lo puoi togliere quando vuoi.</div></div>
     <div><label class="f">Numero park4night</label><input name="p4n_id" inputmode="numeric" value="${esc(s?.p4n_id || '')}" placeholder="Es. 277443"></div>
     <div class="small muted" style="margin-top:-4px">È il numero della scheda del posto; va bene anche incollare l’indirizzo intero. Da quello il collegamento qui sotto si rifa’ da sé e apre il posto, non la ricerca intorno.</div>
     <div><label class="f">Collegamento</label><input name="link" value="${esc(s?.link || preimpostato?.park4night || '')}" placeholder="park4night, sito del campeggio, qualunque indirizzo"></div>
+    <div class="small muted" id="riga-da-vedere" hidden style="margin-top:-4px">Un posto da vedere, non dove si dorme: niente notti, niente costo — se ce n’erano, salvando si tolgono. Il collegamento qui sopra apre il sito, il tasto \ud83d\uddfa\ufe0f le indicazioni.</div>
     <div><label class="f">Perch\u00e9 ci si \u00e8 fermati</label><input name="motivo" maxlength="120" value="${esc(s?.motivo || '')}" placeholder="Es. pranzo, visita al castello, gasolio, riposo">
       <div class="small muted" style="margin-top:4px">Di una sosta in itinere \u00e8 la cosa che si dimentica per prima, ed \u00e8 quella che fra un anno spiega la deviazione.</div></div>
     <label class="riga-scelta"><input type="checkbox" name="alternativa" ${s?.alternativa ? 'checked' : ''}> \ud83d\udd04 Riserva: un\u2019alternativa vicina, non il posto scelto
@@ -5025,9 +5041,18 @@ function sostaForm(trip, s = null, preimpostato = null) {
       geoInput($('#luogo', el), r => luogo = r);
       // Il nome scritto a mano serve solo ad «altro»: altrimenti sta nascosto
       const tipo = $('#tipo', el);
-      const mostraAltro = () => { $('#riga-altro', el).hidden = tipo.value !== 'altro'; };
-      tipo.onchange = mostraAltro;
-      mostraAltro();
+      // La stessa funzione accorcia la scheda: per «\ud83d\udc40 Da vedere» spariscono
+      // date, orari, notti e costo, e compare la riga che dice perche'.
+      const secondoIlTipo = () => {
+        $('#riga-altro', el).hidden = tipo.value !== 'altro';
+        const c = campiSosta(tipo.value);
+        $('#riga-orari', el).hidden = !c.orari;
+        $('#riga-notti', el).hidden = !c.notti;
+        $('#riga-costo', el).hidden = !c.costo;
+        $('#riga-da-vedere', el).hidden = tipo.value !== 'da_vedere';
+      };
+      tipo.onchange = secondoIlTipo;
+      secondoIlTipo();
 
       // Date e notti dicono la stessa cosa: chi tocca l'una aggiorna l'altra
       const dal = $('[name=from_date]', el), al = $('[name=to_date]', el), quante = $('#notti', el);
@@ -5052,6 +5077,13 @@ function sostaForm(trip, s = null, preimpostato = null) {
       $('#f', el).onsubmit = safe(async e => {
         e.preventDefault();
         const fd = Object.fromEntries(new FormData(e.target));
+        // Un campo nascosto si spedisce lo stesso: un camping da 18 euro
+        // convertito in «da vedere» si portava dietro i suoi 18 euro, che
+        // restavano fra le spese del viaggio mentre la scheda diceva «niente
+        // costo». Quello che la scheda non chiede piu', non lo manda piu'.
+        const campi = campiSosta(fd.kind);
+        if (!campi.orari) { fd.from_date = ''; fd.to_date = ''; fd.arrival_time = ''; fd.departure_time = ''; }
+        if (!campi.costo) { fd.cost = ''; }
         const corpo = { ...fd, stars: stelle || '', name: $('#luogo', el).value.trim() || luogo?.name,
           lat: luogo?.lat ?? s?.lat ?? null, lon: luogo?.lon ?? s?.lon ?? null,
           // Una spunta tolta non compare affatto in FormData, e il PUT fonde
