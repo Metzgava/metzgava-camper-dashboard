@@ -53,8 +53,62 @@ test('in Pianificati ogni tappa ha la sua casella', () => {
   const j = app.indexOf('const percorsi =', i);
   assert.ok(i > 0 && j > i, 'la sezione del giro non si trova piu\u2019');
   const pezzo = app.slice(i, j);
-  assert.ok(/data-scelta="legs:\$\{l\.id\}/.test(pezzo), 'la casella non porta l\u2019id della tappa');
+  assert.ok(/data-tappa-scelta="legs:\$\{l\.id\}/.test(pezzo), 'la casella non porta l\u2019id della tappa');
   assert.ok(/\$\{spuntaScelta\(l\)\}/.test(pezzo), 'la riga della tappa non la disegna');
   assert.ok(/l\.scelta === false \? '' : 'checked'/.test(pezzo),
     'la casella non riflette quello che c\u2019\u00e8 nel database');
+});
+
+// Trovato dalla revisione finale, premendo il tasto sul server locale: ogni
+// clic sulla casella mostrava un toast rosso con «invalid input syntax for
+// type integer: "legs"». L'attributo data-scelta era gia' occupato dai tasti
+// delle varianti di strada, nella stessa pagina, e $$ interroga tutto il
+// documento: il loro onclick finiva anche sulle caselle nuove e partiva per
+// primo. La scrittura giusta andava comunque a buon fine, ma chi la provava
+// vedeva un errore di Postgres grezzo e non aveva modo di sapere che aveva
+// funzionato.
+// Non basta che due ganci cerchino lo stesso attributo: due righe che
+// accendono la stessa cosa sullo stesso gruppo vanno bene (data-scheda-vai lo
+// fa apposta). Quello che non va bene e' che l'attributo della casella sia
+// anche di qualcun altro: li' il gancio dell'altro le arriva addosso.
+test('la casella della tappa ha un attributo tutto suo', () => {
+  const scritti = [...app.matchAll(/data-tappa-scelta=/g)].length;
+  assert.equal(scritti, 1, 'l\u2019attributo della casella lo scrive anche qualcun altro');
+  const cercati = [...app.matchAll(/\[data-tappa-scelta\]/g)].length;
+  assert.equal(cercati, 1, 'piu\u2019 di un gancio cerca la casella della tappa');
+  assert.ok(!/data-scelta="legs:/.test(app),
+    'la casella usa ancora data-scelta, che e\u2019 dei tasti delle varianti di strada');
+  // E le varianti restano padrone del loro: se un giorno la casella tornasse
+  // li' dentro, il loro gancio la ritroverebbe.
+  const i = app.indexOf("$$('[data-scelta]')");
+  assert.ok(i > 0, 'il gancio delle varianti di strada non si trova piu\u2019');
+  assert.ok(/percorsi/.test(app.slice(i, i + 220)),
+    'data-scelta non e\u2019 piu\u2019 quello dei percorsi: ricontrolla chi altro lo usa');
+});
+
+// Trovato dalla revisione finale: mettendo da parte una tappa, la riga sopra
+// l'elenco passava da «7 tappe · 77 km» a «7 tappe · 58 km». Stesso numero di
+// tappe, diciannove chilometri in meno, nessuna parola -- che e' proprio
+// l'anti-obiettivo scritto nel disegno: «un totale piu' piccolo senza che
+// nessuno dica perche' non si puo' nemmeno mettere in dubbio». La casella
+// vuota li' accanto e' un indizio, non una spiegazione.
+//
+// Il server il numero lo contava gia' (messe_da_parte), e non lo leggeva
+// nessuno.
+test('un totale piu\u2019 piccolo dice da quante tappe in meno viene', () => {
+  const i = app.indexOf('const sezioneGiro');
+  const j = app.indexOf('<div id="mappa-giro"', i);
+  assert.ok(i > 0 && j > i, 'l\u2019intestazione del giro non si trova piu\u2019');
+  const pezzo = app.slice(i, j);
+  assert.ok(/legs\.length === 1 \? 'a' : 'e'/.test(pezzo),
+    'la riga che conta le tappe non si trova piu\u2019');
+  assert.ok(/messe_da_parte/.test(pezzo),
+    'il numero delle tappe messe da parte lo conta il server e non lo legge nessuno');
+});
+
+test('il riquadro dei chilometri del giro dice lo stesso', () => {
+  const i = app.indexOf("riquadro('Km del giro'");
+  assert.ok(i > 0, 'il riquadro dei chilometri non si trova piu\u2019');
+  assert.ok(/messe_da_parte/.test(app.slice(i, i + 320)),
+    'il riquadro cala senza dire perche\u2019');
 });

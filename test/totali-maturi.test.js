@@ -29,23 +29,85 @@ const { totaliDeiRiquadri } = esegui(app, ['totaliDeiRiquadri'], {
 
 test('i chilometri di un pianificato senza date non entrano nel totale', () => {
   const r = totaliDeiRiquadri([
-    { status: 'bozza', start_date: null, km: 4329, km_maturi: 0, total: 101.62, total_maturo: 101.62, strada: 0, strada_matura: 0 },
-    { status: 'closed', start_date: '2026-10-01', km: 1200, km_maturi: 1200, total: 800, total_maturo: 800, strada: 300, strada_matura: 300 },
+    { status: 'bozza', start_date: null, km: 4329, km_maturi: 0, km_senza_data: 4329, total: 101.62, total_maturo: 101.62, strada: 0, strada_matura: 0 },
+    { status: 'closed', start_date: '2026-10-01', km: 1200, km_maturi: 1200, km_senza_data: 0, total: 800, total_maturo: 800, strada: 300, strada_matura: 300 },
   ], '2026-12-22');
   assert.equal(r.km, 1200);
   assert.equal(r.km_fuori, 4329);
-  assert.equal(r.km_senza_data, 4329, 'senza data di partenza non e\u2019 «un giorno futuro», e\u2019 «un giorno che non si sa»');
+  assert.equal(r.km_senza_data, 4329, 'senza data non e\u2019 «un giorno futuro», e\u2019 «un giorno che non si sa»');
 });
 
 test('una spesa gia\u2019 uscita conta anche se il viaggio deve partire', () => {
   // L'acconto DFDS di 101,62 EUR: nasconderlo sbaglierebbe dalla parte che
   // rassicura.
   const r = totaliDeiRiquadri([
-    { status: 'bozza', start_date: '2027-05-08', km: 4329, km_maturi: 0, total: 101.62, total_maturo: 101.62, strada: 0, strada_matura: 0 },
+    { status: 'bozza', start_date: '2027-05-08', km: 4329, km_maturi: 0, km_senza_data: 0, total: 101.62, total_maturo: 101.62, strada: 0, strada_matura: 0 },
   ], '2026-12-22');
   assert.equal(r.spesa, 101.62);
   assert.equal(r.spesa_fuori, 0);
-  assert.equal(r.km_senza_data, 0, 'questo viaggio una data di partenza ce l\u2019ha');
+  assert.equal(r.km_senza_data, 0, 'qui le tappe una data ce l\u2019hanno');
+});
+
+// Trovato dalla revisione finale, sul database di prova, e il risultato era
+// **esattamente rovesciato**. Il numero si contava dalla data di partenza del
+// **viaggio**, ma il disegno parlava delle **tappe**: «Una tappa senza data si
+// conta a parte e si dice con parole sue: non e' un giorno futuro, e' un
+// giorno che non si sa».
+//
+// Le due cose non coincidono mai, e in produzione nemmeno: la Scozia ha una
+// data di partenza e ventotto tappe senza data. I suoi 4.329 km finivano sotto
+// «entrano da soli, ognuno il giorno suo» -- che e' falso, non entreranno mai
+// finche' le tappe non hanno una data -- e il ramo scritto apposta per loro
+// non sarebbe comparso mai.
+test('i chilometri senza data sono quelli delle tappe, non dei viaggi', () => {
+  // Lofoten: la data di partenza c'e', le due tappe no. Ebridi: nessuna data
+  // di partenza, ma le tappe sono datate e matureranno da sole.
+  const r = totaliDeiRiquadri([
+    { status: 'bozza', start_date: '2027-07-04', km: 449.1, km_maturi: 0, km_senza_data: 449.1, total: 0, total_maturo: 0, strada: 0, strada_matura: 0 },
+    { status: 'bozza', start_date: null, km: 76.5, km_maturi: 0, km_senza_data: 0, total: 0, total_maturo: 0, strada: 0, strada_matura: 0 },
+  ], '2026-12-22');
+  assert.equal(r.km_fuori, 525.6);
+  assert.equal(r.km_senza_data, 449.1,
+    'i chilometri che aspettano una data sono quelli di Lofoten, non quelli delle Ebridi');
+});
+
+test('quello che aspetta una data non puo\u2019 essere piu\u2019 di quello che e\u2019 rimasto fuori', () => {
+  // Prima, un viaggio concluso senza data di partenza portava tutti i suoi
+  // chilometri qui dentro pur essendo maturo: la pagina diceva «non ancora nei
+  // totali: 100 km... di quei chilometri 1200 aspettano una data».
+  const r = totaliDeiRiquadri([
+    { status: 'closed', start_date: null, km: 1200, km_maturi: 1200, km_senza_data: 0, total: 0, total_maturo: 0, strada: 0, strada_matura: 0 },
+    { status: 'bozza', start_date: '2027-05-08', km: 100, km_maturi: 0, km_senza_data: 100, total: 0, total_maturo: 0, strada: 0, strada_matura: 0 },
+  ], '2026-12-22');
+  assert.equal(r.km_fuori, 100);
+  assert.ok(r.km_senza_data <= r.km_fuori,
+    `${r.km_senza_data} km aspettano una data ma fuori dai totali ce ne sono solo ${r.km_fuori}`);
+});
+
+test('il numero arriva dal database, non si rifa\u2019 nel browser', () => {
+  const i = app.indexOf('const totaliDeiRiquadri');
+  const corpo = app.slice(i, app.indexOf('\n};', i));
+  const riga = corpo.split('\n').find(l => /km_senza_data:/.test(l));
+  assert.ok(riga, 'il campo non si somma piu\u2019');
+  assert.ok(/somma\(/.test(riga), 'non si somma come gli altri numeri del database');
+  assert.ok(!/start_date/.test(riga),
+    'i chilometri senza data si contano ancora dalla data di partenza del viaggio');
+  // start_date resta, ma per i riquadri «Viaggi» e «Giorni»: quelli contano
+  // viaggi, e la regola della partenza e' la loro.
+  assert.ok(/start_date/.test(corpo), 'i riquadri dei viaggi non guardano piu\u2019 la partenza');
+});
+
+test('la rotta chiede al database i chilometri senza data', () => {
+  const rotte = sorgente('src/routes/trips.js');
+  const i = rotte.indexOf('AS km_senza_data');
+  assert.ok(i > 0, 'elencoViaggi non chiede i chilometri delle tappe senza data');
+  // La sottoquery intera: dentro ce n'e' un'altra, quella del viaggio
+  // concluso, quindi non basta risalire all'ultima parentesi aperta.
+  const sotto = rotte.slice(i - 420, i);
+  assert.ok(/date IS NULL/.test(sotto), 'non guarda le tappe senza data');
+  assert.ok(/SOLO_TAPPE_SCELTE/.test(sotto), 'conta anche le tappe messe da parte');
+  assert.ok(/closed/.test(sotto),
+    'dentro un viaggio concluso una tappa senza data e\u2019 gia\u2019 matura: non aspetta niente');
 });
 
 test('l\u2019euro al chilometro usa due numeri della stessa misura', () => {

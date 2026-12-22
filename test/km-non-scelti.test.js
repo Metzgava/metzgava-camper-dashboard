@@ -21,13 +21,53 @@ import { tappaScelta } from '../src/lib/tappe.js';
 
 const app = sorgente('public/app.js');
 
+// La domanda vera di questa prova e' «**ogni** somma passa dalla regola?», e
+// per rispondere bisogna guardare le somme una per una.
+//
+// La prima versione chiedeva soltanto che il frammento comparisse **da
+// qualche parte nel file**: trips.js lo nomina cinque volte, quindi restava
+// verde anche con una somma scoperta -- ed era scoperta davvero, quella del
+// riepilogo per periodo, trovata dalla revisione finale. Una prova che vede
+// una citazione invece di una condizione non prova niente.
+const sommeDiKm = src => {
+  const fuori = [];
+  for (let i = src.indexOf('sum(distance_km'); i >= 0; i = src.indexOf('sum(distance_km', i + 1)) {
+    // La query a cui la somma appartiene: se sta dentro una sottoquery fra
+    // parentesi, si chiude con la sua; se no, finisce col pezzo di SQL.
+    const apre = src.lastIndexOf('(SELECT', i);
+    const inizio = apre >= 0 && src.slice(apre, i).indexOf('`') < 0 ? apre : src.lastIndexOf('`', i);
+    let fine = src.indexOf('`', i);
+    if (inizio === apre) {
+      let liv = 0;
+      for (let j = apre; j < src.length; j++) {
+        if (src[j] === '(') liv++;
+        else if (src[j] === ')' && --liv === 0) { fine = j; break; }
+      }
+    }
+    fuori.push(src.slice(inizio, fine));
+  }
+  return fuori;
+};
+
 test('ogni somma di chilometri passa dalla regola della scelta', () => {
   // Due pagine che sommano in due modi danno due numeri, e uno dei due e' falso.
   for (const f of ['src/routes/trips.js', 'src/routes/pianifica.js']) {
-    const src = sorgente(f);
-    assert.ok(/sum\(distance_km\)|distance_km, mezzo FROM legs|distance_km/.test(src), f + ': non trovo piu\u2019 le somme');
-    assert.ok(/SOLO_TAPPE_SCELTE|tappaScelta/.test(src), f + ': le somme non passano dalla regola');
+    const somme = sommeDiKm(sorgente(f));
+    assert.ok(somme.length, f + ': non trovo piu\u2019 le somme');
+    const scoperte = somme.filter(s => !/SOLO_TAPPE_SCELTE/.test(s))
+      .map(s => s.replace(/\s+/g, ' ').slice(0, 90));
+    assert.deepEqual(scoperte, [], f + ': queste somme contano anche le tappe messe da parte');
   }
+});
+
+test('la prova si accorgerebbe di una somma scoperta', () => {
+  // Il guardiano guardato: tolta la regola da una somma, la prova deve
+  // accorgersene. Senza questo, basta una regex troppo larga per tornare
+  // verdi senza garantire niente.
+  const finto = 'q(`SELECT coalesce(sum(distance_km),0) FROM legs WHERE trip_id=$1`)';
+  const somme = sommeDiKm(finto);
+  assert.equal(somme.length, 1, 'la somma non si trova nemmeno');
+  assert.ok(!/SOLO_TAPPE_SCELTE/.test(somme[0]), 'una somma senza regola passerebbe per buona');
 });
 
 test('una tappa messa da parte resta fuori anche a viaggio concluso', () => {
@@ -88,4 +128,25 @@ test('il filmato salta le tappe messe da parte', () => {
   assert.ok(i > 0 && j > i, 'tratteDelFilmato non si trova piu\u2019');
   assert.ok(/tappaScelta/.test(app.slice(i, j)),
     'il filmato si fermerebbe su una strada che non si e\u2019 scelta');
+});
+
+// Trovato dalla revisione finale, sulla tappa 5 del database di prova (un
+// traghetto da 180,50 EUR): mettendola da parte i suoi chilometri sparivano
+// dal viaggio, ma i 180,50 EUR restavano nel totale. Due traghetti messi a
+// confronto per lo stesso giorno sono proprio il caso: i chilometri ne
+// contavano uno, il totale li sommava tutti e due.
+//
+// Il disegno nominava «il gasolio e i pedaggi automatici», ma la tariffa e'
+// della stessa famiglia -- spesa automatica della tappa, stessa salvaguardia
+// «edited» -- e lasciarla dentro da' un totale che nessuno sa spiegare.
+test('anche la tariffa se ne va, e con la stessa salvaguardia', () => {
+  const rotte = sorgente('src/routes/trips.js');
+  const i = rotte.indexOf('async function syncTariffaSpesa');
+  const j = rotte.indexOf('\n}', i);
+  assert.ok(i > 0 && j > i, 'la tariffa automatica non si trova piu\u2019');
+  const corpo = rotte.slice(i, j);
+  assert.ok(/tappaScelta\(leg\)/.test(corpo),
+    'la tariffa resta nel totale anche quando la tappa e\u2019 messa da parte');
+  assert.ok(/!ex\.edited|NOT edited/.test(corpo),
+    'una tariffa corretta a mano e\u2019 un importo pagato davvero: non si cancella');
 });

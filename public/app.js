@@ -1927,14 +1927,15 @@ async function viewPianifica(id) {
   // La spunta: «è questa quella scelta?». Vuota, la tappa resta scritta ma esce
   // dai conti, dal totale in mappa e dal filmato: così si tengono due strade
   // per lo stesso giorno senza che il totale le sommi tutte e due.
-  const spuntaScelta = l => `<label class="spunta-scelta" title="${l.scelta === false ? 'Messa da parte: i suoi chilometri non contano' : 'È la tappa scelta'}"><input type="checkbox" data-scelta="legs:${l.id}" ${l.scelta === false ? '' : 'checked'}></label>`;
+  const spuntaScelta = l => `<label class="spunta-scelta" title="${l.scelta === false ? 'Messa da parte: i suoi chilometri non contano' : 'È la tappa scelta'}"><input type="checkbox" aria-label="\u00c8 questa la tappa scelta" data-tappa-scelta="legs:${l.id}" ${l.scelta === false ? '' : 'checked'}></label>`;
   const numerati = legs.filter(l => l.giorno).length + soste.filter(x => x.giorno).length;
 
   const sezioneGiro = `<div class="card pad-0" style="grid-column:1/-1">
     <div class="row between" style="padding:14px 16px 6px;gap:8px;flex-wrap:wrap"><h2>🧭 Il giro</h2>
       <div class="row" style="gap:6px">
         ${numerati ? `<button class="btn sm primary" id="fissa-partenza">✅ Fissa la partenza</button>` : ''}
-        <span class="small muted">${legs.length ? `${legs.length} tapp${legs.length === 1 ? 'a' : 'e'} · ${num(numeri.km)} km` : 'ancora da disegnare'}</span></div></div>
+        <span class="small muted">${legs.length ? `${legs.length} tapp${legs.length === 1 ? 'a' : 'e'}${
+          numeri.messe_da_parte ? `, ${numeri.messe_da_parte} da parte` : ''} · ${num(numeri.km)} km` : 'ancora da disegnare'}</span></div></div>
     <div id="mappa-giro" class="mappa-giro"></div>
     <div class="small muted" style="padding:8px 16px 0">Quello che è in mappa fa il totale. Le strade che stai ancora confrontando si vedono tratteggiate${numeri.fuori_mappa ? `: ne hai ${numeri.fuori_mappa}` : ''}.</div>
     <div class="list">${legs.map(l => `<div class="item"><div class="item-main"><div class="grow">
@@ -2053,7 +2054,12 @@ async function viewPianifica(id) {
     </div>
 
     <div class="tiles" style="margin-bottom:12px">
-      ${riquadro('Km del giro', `${num(numeri.km)} km`, numeri.minuti ? `${dur(numeri.minuti * 60)} di guida` : '', numeri.km ? null : 'nessuna tappa ancora')}
+      ${riquadro('Km del giro', `${num(numeri.km)} km`, [
+        numeri.minuti ? `${dur(numeri.minuti * 60)} di guida` : '',
+        // Un totale che cala deve dire da dove: senza questa riga il riquadro
+        // perdeva chilometri e nessuno poteva nemmeno dubitarne.
+        numeri.messe_da_parte ? `${numeri.messe_da_parte} tapp${numeri.messe_da_parte === 1 ? 'a' : 'e'} fuori dal conto` : '',
+      ].filter(Boolean).join(' · '), numeri.km ? null : 'nessuna tappa ancora')}
       ${riquadro('Notti', numeri.notti ?? '', numeri.notti ? `${numeri.notti + 1} giorni` : '', numeri.notti ? null : 'dimmi quante')}
       ${riquadro('Posti scelti', viste.filter(p => p.stato === 'scelto').length, `su ${viste.length} in lavagna ${taglio}`, viste.length ? null : 'lavagna vuota')}
       ${riquadro('Ipotesi di spesa', eur(totaleVisto), `${calcolato ? `${eur(calcolato)} calcolati ` : ''}${taglio}`, totaleVisto ? null : 'ancora niente')}
@@ -2457,9 +2463,16 @@ function ganciPianifica(id, d) {
 
   ganciLavagna(id, d.proposte, rifai);
 
-  // La spunta «è questa quella scelta» su una tappa
-  $$('[data-scelta]').forEach(c => c.onchange = safe(async () => {
-    const [dove, quale] = c.dataset.scelta.split(':');
+  // La spunta «è questa quella scelta» su una tappa.
+  //
+  // L'attributo non e' data-scelta, che nella stessa pagina appartiene gia' ai
+  // tasti delle varianti di strada: $$ interroga tutto il documento, e il loro
+  // onclick finiva anche su queste caselle, partendo per primo e spedendo
+  // «legs» dove la rotta dei percorsi si aspetta un numero. La scrittura
+  // giusta andava a buon fine lo stesso, ma a ogni clic compariva un errore di
+  // Postgres grezzo, e chi provava la spunta non sapeva che aveva funzionato.
+  $$('[data-tappa-scelta]').forEach(c => c.onchange = safe(async () => {
+    const [dove, quale] = c.dataset.tappaScelta.split(':');
     await api(`/${dove}/${quale}/scelta`, { method: 'PUT', body: { scelta: c.checked } });
     rifai();
   }));
@@ -2910,9 +2923,13 @@ const totaliDeiRiquadri = (viaggi, oggi) => {
     giorni: fatti.reduce((a, t) => a + giorniViaggio(t), 0),
     km: uno(km, 1),
     km_fuori: uno(somma(t => t.km) - km, 1),
-    // Senza data di partenza non e' «un giorno che deve arrivare», e' «un
-    // giorno che non si sa»: va detto con parole diverse.
-    km_senza_data: uno(lista.filter(t => !t.start_date).reduce((a, t) => a + (+t.km || 0), 0), 1),
+    // Una tappa senza data non e' «un giorno che deve arrivare», e' «un giorno
+    // che non si sa»: va detto con parole diverse. Il numero lo conta il
+    // database come gli altri -- contarlo qui dalla data di partenza del
+    // **viaggio** rispondeva a un'altra domanda, e sul vero rispondeva
+    // all'incontrario: un viaggio con la partenza fissata e le tappe ancora da
+    // datare finiva sotto «entrano da soli, ognuno il giorno suo».
+    km_senza_data: uno(somma(t => t.km_senza_data), 1),
     spesa: uno(spesa, 2),
     spesa_fuori: uno(somma(t => t.total) - spesa, 2),
     al_km: km ? strada / km : null,
@@ -3022,7 +3039,7 @@ async function viewTrips() {
     tot.km_fuori ? num(tot.km_fuori, 0) + ' km' : '',
     tot.spesa_fuori ? eur(tot.spesa_fuori) : '',
   ].filter(Boolean).join(' e ')} di viaggi che devono ancora arrivare: entrano da soli, ognuno il giorno suo.${
-    tot.km_senza_data ? ` Di quei chilometri ${num(tot.km_senza_data, 0)} sono di viaggi senza data di partenza, e quelli aspettano che tu la scelga.` : ''}</div>`;
+    tot.km_senza_data ? ` Di quei chilometri ${num(tot.km_senza_data, 0)} sono di tappe che una data non ce l\u2019hanno, e quelle non entreranno da sole: aspettano che tu dica quando.` : ''}</div>`;
   $('#app').innerHTML = layout(`
     <div class="row between" style="margin-bottom:16px"><h1>I tuoi viaggi</h1><div class="row"><button class="btn" id="carlock">📡 Importa CarLock</button><button class="btn primary" id="new">＋ Nuovo viaggio</button></div></div>
     <div class="tiles" style="margin-bottom:18px">

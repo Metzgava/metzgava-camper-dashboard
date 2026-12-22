@@ -115,7 +115,11 @@ async function syncTariffaSpesa(legId) {
   const categoria = MEZZI[mezzoValido(leg.mezzo)].categoria;
   const ex = (await q(`SELECT * FROM expenses WHERE leg_id=$1 AND auto=true AND category NOT IN ('gasolio','pedaggi')`, [legId])).rows[0];
   const importo = num(leg.tariffa);
-  if (!categoria || leg.senza_tariffa || !(importo > 0)) {
+  // Messa da parte, la tappa esce dai conti con tutto quello che le appartiene:
+  // altrimenti due traghetti messi a confronto per lo stesso giorno darebbero
+  // un chilometraggio di uno e una spesa di tutti e due. La salvaguardia e'
+  // quella del gasolio: un importo corretto a mano e' stato pagato davvero.
+  if (!categoria || !tappaScelta(leg) || leg.senza_tariffa || !(importo > 0)) {
     if (ex && !ex.edited) await q('DELETE FROM expenses WHERE id=$1', [ex.id]);
     return;
   }
@@ -548,6 +552,15 @@ export async function elencoViaggi() {
         WHERE trip_id=t.id AND ${SOLO_SPESE_MATURE}) AS total_maturo,
       (SELECT coalesce(sum(amount * rate),0)::float FROM expenses
         WHERE trip_id=t.id AND category IN ('gasolio','pedaggi') AND ${SOLO_SPESE_MATURE}) AS strada_matura,
+      -- Di quelli rimasti fuori, i chilometri che non aspettano un giorno che
+      -- arriva: aspettano che qualcuno dica quale. Una tappa senza data non
+      -- maturera' mai da sola, e dirle «entra il giorno suo» sarebbe una
+      -- promessa che nessuno mantiene. Dentro un viaggio concluso invece e'
+      -- gia' matura -- il viaggio e' finito, quei chilometri si sono fatti --
+      -- e infatti non e' rimasta fuori da niente.
+      (SELECT coalesce(sum(distance_km) FILTER (WHERE mezzo='camper'),0)::float FROM legs
+        WHERE trip_id=t.id AND ${SOLO_TAPPE_SCELTE} AND date IS NULL
+          AND NOT EXISTS (SELECT 1 FROM trips ct WHERE ct.id=t.id AND ct.status='closed')) AS km_senza_data,
       (SELECT count(*)::int FROM legs WHERE trip_id=t.id) AS n_legs,
       (SELECT count(*)::int FROM photos WHERE trip_id=t.id) AS n_photos,
       (SELECT count(*)::int FROM workouts WHERE trip_id=t.id AND meta->'copiato_da' IS NULL) AS n_workouts,
@@ -2144,6 +2157,10 @@ router.get('/summary', wrap(async (req, res) => {
       coalesce(sum(distance_km) FILTER (WHERE mezzo IN ('bici','piedi')), 0)::float AS km_muscoli,
       count(*)::int AS legs
     FROM legs WHERE date BETWEEN $1 AND $2${tripCond}
+      -- Anche qui: una tappa messa da parte non conta da nessuna parte. Senza
+      -- questa riga lo stesso ottobre valeva 358 km nei riquadri e 476 nella
+      -- pagina dei Numeri, e nessuna delle due pagine diceva perche'.
+      AND ${SOLO_TAPPE_SCELTE}
       AND ${SOLO_TAPPE_MATURE} GROUP BY 1 ORDER BY 1`, params)).rows;
   // Gli allenamenti si possono restringere a un atleta: con piu' atleti in casa, e
   // con le copie di uno stesso giro su entrambi, sommarli gonfierebbe i totali
