@@ -126,12 +126,12 @@ Il valore va nel corpo della richiesta come gli altri campi della scheda.
 Run: `TZ=UTC node --test test/soste-alternative.test.js`
 Expected: PASS, 4 prove.
 
-- [ ] **Step 9: Tutte le prove**
+- [ ] **Step 8: Tutte le prove**
 
 Run: `TZ=UTC node --test "test/*.test.js"`
 Expected: PASS, 578 prove, 0 fail.
 
-- [ ] **Step 10: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
 git add test/soste-alternative.test.js src/lib/db.js src/routes/trips.js public/app.js
@@ -412,12 +412,12 @@ Nella chiamata a `riproduci`, `soste: soloCamper ? soste.filter(x => !x.alternat
 Run: `TZ=UTC node --test test/soste-a-fisarmonica.test.js`
 Expected: PASS, 8 prove.
 
-- [ ] **Step 8: Tutte le prove**
+- [ ] **Step 9: Tutte le prove**
 
 Run: `TZ=UTC node --test "test/*.test.js" && node --check public/app.js`
 Expected: PASS, 593 prove, 0 fail.
 
-- [ ] **Step 9: Commit**
+- [ ] **Step 10: Commit**
 
 ```bash
 git add test/soste-a-fisarmonica.test.js public/app.js public/style.css
