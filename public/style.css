@@ -1375,3 +1375,32 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
    un'osservazione e la media degli anni passati si leggono uguali, e una media
    di maggio diventa «domani piove». */
 .meteo-detto { margin-top: 2px; }
+
+/* ---------- La riga schiacciata ----------
+   **Lo scroll infinito dell'iPhone.** Su un viaggio di 29 giorni con 98
+   soste, aprire «Tappe e soste» a 375 px dava una sezione alta 20.099 px:
+   venticinque schermate. Non era la lunghezza dell'elenco - era l'altezza
+   della singola riga, 371 px.
+
+   Due regole giuste che insieme sbagliano:
+     .item .item-main { flex: 1; min-width: 0; }   <- base zero
+     .item.sosta      { flex-wrap: wrap; }         <- la riga va a capo
+   `flex: 1` vuol dire base zero: quando si decide dove spezzare la riga, il
+   nome del posto dichiara di volere zero spazio, cosi' la fila dei tasti
+   resta sulla prima riga coi suoi 236 px pieni e al nome ne restano 31. A
+   31 px «Posto 1 del giorno 1» va a capo quasi una lettera per riga: 264 px
+   di altezza per scrivere un nome.
+
+   Una base vera manda i tasti sotto invece di schiacciare il nome. Dove lo
+   spazio c'e' davvero - una finestra larga, non una colonna del banco - la
+   base non si vede: 220 + 236 ci stanno, e la riga resta una riga sola. */
+.item.sosta .item-main { flex-basis: 220px; }
+.item.sosta .item-actions { margin-left: auto; }
+
+/* **Il banco stringe a 214 px quello che la finestra credeva largo 442.**
+   `.grid.due` torna a una colonna sotto gli 800 px *di finestra*. Nel banco
+   la colonna di fianco alla mappa e' larga 442 px anche con la finestra a
+   1194: la media query non scatta, le due colonne restano, e ogni riga
+   finisce larga 186 px - meno che su un telefono. La colonna del banco non
+   e' mai larga abbastanza per due: qui una sola, sempre. */
+.banco-lato .grid.due { grid-template-columns: minmax(0, 1fr); }

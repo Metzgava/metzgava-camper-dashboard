@@ -4933,7 +4933,7 @@ async function viewTrip(id) {
           <button class="btn sm primary" id="carlock-rubinetto">Guarda</button>
         </div></div>` : ''}
       <div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>Tappe</h2>${`<div class="row">${legs.some(l => !l.external_id) ? '<button class="btn sm" id="sostituisci" title="Al posto del percorso previsto, quello davvero percorso">\ud83d\udce1 Sostituisci con CarLock</button>' : '<button class="btn sm" id="carlock">\ud83d\udce1 Importa CarLock</button>'}<button class="btn sm" id="riordina" title="Rimette le tappe in fila per data e ora">\u2195\ufe0f In ordine di data</button><button class="btn sm" id="tracciati" title="Il percorso davvero registrato dal tracker, per i giorni di questo viaggio">\ud83d\udccd Tracciati veri</button><button class="btn sm" id="damaps" title="Incolla un itinerario di Google Maps">\ud83d\uddfa\ufe0f Da Maps</button><button class="btn primary sm" id="addleg">\uff0b Tappa</button></div>`}</div>
-        <div id="legs">${legs.length ? legs.map(legRow).join('') : '<div class="empty">Aggiungi la prima tappa: la distanza stradale e il costo del gasolio vengono calcolati automaticamente.</div>'}</div></div>
+        <div id="legs">${legs.length ? aScaglioni(legs.map(legRow), 'tappe', trip.id, 'tappe') : '<div class="empty">Aggiungi la prima tappa: la distanza stradale e il costo del gasolio vengono calcolati automaticamente.</div>'}</div></div>
       <div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>\ud83c\udd7f\ufe0f Dove dormiamo o dove ci fermiamo</h2>${'<div class="row"><button class="btn sm" id="cercasoste" title="Aree sosta e campeggi alle destinazioni delle tappe">\ud83d\udd0e Alle destinazioni</button><button class="btn primary sm" id="addsosta">\uff0b Sosta</button></div>'}</div>
         ${conIlCamper(legs).length ? (() => { const gomma = conIlCamper(legs); return `<div class="small muted" style="padding:0 16px 10px">
           <a class="btn sm" href="${mapsIndicazioni({ lat: gomma[0].from_lat, lon: gomma[0].from_lon }, { lat: gomma[gomma.length - 1].to_lat, lon: gomma[gomma.length - 1].to_lon }, gomma.slice(0, -1).map(l => ({ lat: l.to_lat, lon: l.to_lon })))}" target="_blank" rel="noopener">\ud83d\uddfa\ufe0f Tutto il percorso su Maps</a>
@@ -4942,7 +4942,7 @@ async function viewTrip(id) {
           ${[{ n: gomma[0].from_name, lat: gomma[0].from_lat, lon: gomma[0].from_lon }, ...gomma.map(l => ({ n: l.to_name, lat: l.to_lat, lon: l.to_lon }))]
             .filter(x => x.lat != null)
             .map(x => `<a class="p4n-punto" href="${p4n(x.lat, x.lon)}" target="_blank" rel="noopener">\ud83c\udd7f\ufe0f ${esc(String(x.n).split(',')[0])}</a>`).join(' ')}</div></div>`; })() : ''}
-        <div class="list" id="soste">${soste.length ? raggruppaSoste(soste).map(g => {
+        <div class="list" id="soste">${soste.length ? aScaglioni(raggruppaSoste(soste).map(g => {
           const riga = x => sostaRiga(x, fotoSosta.get(x.id), trip.cover_photo_id);
           // Senza un principale non c'e' niente dietro cui nascondersi: le
           // righe restano in chiaro, perche' nasconderle le farebbe sparire.
@@ -4952,7 +4952,7 @@ async function viewTrip(id) {
           const n = g.alternative.length;
           return riga(g.principale) + `<details class="riserve" data-riserve="${chiave}" ${eraAperto(trip.id, chiave) ? 'open' : ''}>
             <summary>altre ${n} qui vicino</summary>${g.alternative.map(riga).join('')}</details>`;
-        }).join('') : '<div class="empty">Nessuna sosta segnata. Cercale alle destinazioni, oppure aggiungile a mano: sosta, infratto, area sosta, camping, appartamento o quello che \u00e8, con i giorni, il costo e un giudizio a stelle.</div>'}</div></div>
+        }), 'soste', trip.id, 'soste') : '<div class="empty">Nessuna sosta segnata. Cercale alle destinazioni, oppure aggiungile a mano: sosta, infratto, area sosta, camping, appartamento o quello che \u00e8, con i giorni, il costo e un giudizio a stelle.</div>'}</div></div>
 
     </div></details>
     <details class="card sezione" data-tendina="spese" ${tendinaAperta === 'spese' ? ' open' : ''}><summary><span class="ico">${TENDINE.spese[0]}</span><b>${TENDINE.spese[1]}</b><span class="small muted">${cartellinoTendina(expenses.length + (d.budget?.voci?.length || 0))}</span></summary><div class="sezione-corpo grid due">
@@ -5647,6 +5647,23 @@ const ricordaAperto = (tripId, chiave, aperto) => {
     localStorage.setItem(k, JSON.stringify(tutte));
   } catch { /* finestra privata: pazienza */ }
 };
+// **Lo scroll infinito dell'iPhone.** Un viaggio di 29 giorni apriva «Tappe e
+// soste» su ventuno schermate di telefono: 29 tappe e 24 gruppi di soste,
+// tutti in chiaro insieme. Le prime otto restano fuori, il resto va dietro la
+// stessa linguetta delle riserve.
+//
+// Due cose la rendono onesta invece che furba: dice **quante** ne tiene, cosi'
+// non sparisce niente di nascosto; e si **ricorda** di essere stata aperta,
+// cosi' chi li vuole tutti li apre una volta sola e non a ogni visita.
+const A_SCAGLIONI = 8;
+function aScaglioni(righe, chiave, tripId, cosa) {
+  if (righe.length <= A_SCAGLIONI) return righe.join('');
+  const resto = righe.length - A_SCAGLIONI;
+  return righe.slice(0, A_SCAGLIONI).join('')
+    + `<details class="riserve altre-righe" data-riserve="${chiave}"${eraAperto(tripId, chiave) ? ' open' : ''}>`
+    + `<summary>altre ${resto} ${esc(cosa)}</summary>${righe.slice(A_SCAGLIONI).join('')}</details>`;
+}
+
 
 const sostaRiga = (s, foto = [], copertina = null) => {
   const n = notti(s.from_date, s.to_date);
