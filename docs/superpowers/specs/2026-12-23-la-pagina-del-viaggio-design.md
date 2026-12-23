@@ -96,10 +96,37 @@ L'app i mezzi 🚲 e 🥾 li gestisce già (`MEZZI` in `public/app.js`), ma **il
 ne ha nessuno**: la cella avrà il posto pronto e niente da metterci finché non vengono
 creati. Crearli non fa parte di questo lavoro.
 
+**Una sosta vale una notte.** Misurato sul viaggio 38: undici giorni su ventinove non
+hanno un posto scelto, e **nessuna delle 98 soste ha una data**, quindi l'app non saprebbe
+dire se una sosta copre una notte o tre. Il proprietario ha deciso che quei buchi sono
+buchi veri, da riempire uno per uno (lavoro a parte, non di questo disegno). Quindi **non
+serve una colonna «notti»**: una sosta, una notte, e l'avviso del popup e' legittimo ogni
+volta che una notte non ha un posto.
+
+Con due eccezioni, che sono mie e vanno controllate, perche' altrimenti l'avviso grida dove
+non c'e' niente che non va:
+
+- **l'ultimo giorno del viaggio** non chiede un posto per la notte: si torna a casa;
+- **un giorno la cui traversata in traghetto scavalca la notte** non lo chiede: si dorme in
+  nave. (Il giorno 5 del viaggio 38 e' esattamente questo: IJmuiden - Newcastle, partenza
+  alle 17:30, arrivo alle 9:15.)
+
 **Le date.** Un viaggio in pianificazione tiene i numeri dei giorni, non le date: le tratte
-del viaggio 38 hanno `giorno`, non `date`. Il calendario ricava la data da `trips.start_date`
-più il numero del giorno. Conseguenza da scrivere in chiaro nell'interfaccia: **spostando la
-partenza si rimescola tutto il calendario**.
+del viaggio 38 hanno `giorno`, non `date`. Finche' la partenza non e' fissata il calendario
+ricava la data da `trips.start_date` piu' il numero del giorno; **una volta fissata valgono
+le date vere** (`legs.date`, `stops.from_date`), che sono quelle a cui e' attaccato tutto il
+resto.
+
+Spostando la partenza si rimescola **il programma** - tappe e soste, che sono intenzioni.
+**Non si sposta quel che e' gia' un fatto**: le spese, le pagine del diario, le foto e gli
+allenamenti restano sulla loro data vera. Una nota scritta la sera del 12 maggio parla di
+quella sera, non del «settimo giorno», e seguire lo spostamento vorrebbe dire riscrivere la
+storia. L'interfaccia lo dice quando la partenza si sposta.
+
+Se un viaggio **non ha ancora una data di partenza** - e' uno stato normale e voluto,
+`trips.quando_circa` e' testo apposta - il calendario **non si disegna**: al suo posto una
+fascia che dice perche' e il tasto per fissare la partenza. Non si inventano giorni della
+settimana, e non si costruisce una seconda forma di calendario.
 
 La prova del contrasto del 21/12/2026 va estesa a questi dieci sfondi (cinque chiari e
 cinque scuri), e le va aggiunto il controllo della luminosità in discesa.
@@ -129,10 +156,43 @@ vedere, Spese del giorno, Link e documenti, Note. Una tendina vuota si vede ed �
 In fondo due collegamenti: **il percorso del giorno su Google Maps**, e «vedi solo questo
 giorno sulla mappa».
 
+**I documenti restano tutti insieme** nella tendina «Info e link» della pagina, e non si
+attaccano al giorno: e' una decisione del proprietario, presa sapendo che cosi' il pdf del
+traghetto non comparira' nel popup del 12 maggio. Nel popup di un giorno arrivano solo i
+link che il giorno possiede davvero, cioe' quelli delle sue soste (`stops.link`, il
+`p4n_id`). Niente colonna nuova su `materiali`.
+
+**Le tappe messe da parte** (`legs.scelta = false`) si vedono nel popup, marcate «messa da
+parte», e non entrano nei conti ne' nel colore della cella. Nasconderle farebbe sparire il
+fatto che per quel giorno si sta ancora decidendo; mostrarle come la strada vera sarebbe
+falso. Decisione mia, da controllare.
+
 **Sull'iPad le tendine nascono già aperte**, perché c'è spazio: stessa struttura, nessuna
 seconda interfaccia.
 
-### 4. Il tempo
+### 4. Che cosa trasloca dalla pianificazione
+
+`#/pianifica/:id` resta una pagina sua, ma **una parte si sposta** qui. La linea che
+divide: la pianificazione e' il banco da lavoro di prima della partenza, dove si confrontano
+strade che non si faranno; questa pagina e' il viaggio come sara'.
+
+**Traslocano:**
+
+- **le tappe e le soste** (il «giro») - diventano la prima tendina;
+- **il budget** - diventa la tendina «Spese e budget» insieme alle spese vere. Oggi
+  `GET /trips/:id` **non lo restituisce** (sta solo nel carico della pianificazione), quindi
+  va allargato: senza, la tendina direbbe «0» su un viaggio che ha otto voci di preventivo;
+- **le varianti di percorso** di un giorno (rapido, panoramico) - vanno dentro il popup di
+  quel giorno, che e' dove si guardano.
+
+**Restano nella pianificazione:** le ipotesi (viaggi interi alternativi), le strade
+possibili non ancora assegnate a un giorno, la lavagna, le liste e la cassetta degli
+attrezzi.
+
+Questa divisione e' mia, su indicazione del proprietario che «una parte trasloca»: va
+controllata.
+
+### 5. Il tempo
 
 Questa è la parte dove è più facile mentire senza accorgersene, quindi le regole sono
 strette. **Nessuna previsione esiste oltre i 7-16 giorni**, e il viaggio parte fra cinque
@@ -171,8 +231,26 @@ servizio che l'app già interroga. La licenza dei dati chiede l'attribuzione: va
 preso_at` e non sa dire **che cosa** sta tenendo. Dal momento in cui conterrà previsioni,
 medie e osservazioni insieme, una previsione salvata oggi potrebbe essere riletta domani
 come «il tempo che ha fatto», che è esattamente l'errore che rassicura. Serve una colonna
-che dica di che tipo è la riga, e la regola che un'osservazione non viene mai soprascritta
-da una previsione.
+che dica di che tipo e' la riga - osservazione, previsione, media - e la **chiave primaria
+va allargata** a `(lat, lon, giorno, tipo)`: con quella di oggi la previsione letta l'8
+maggio e l'osservazione che arriva dopo sarebbero la stessa riga, e la seconda cancellerebbe
+la prima senza che nessuno se ne accorga.
+
+Le regole: **un'osservazione non viene mai soprascritta** da una previsione o da una media;
+una previsione si riscrive solo con una previsione piu' recente; e quando si apre un giorno
+gia' passato che ha solo una previsione, si va a prendere l'osservazione nell'archivio e si
+aggiunge. Serve perche' oggi il meteo si legge solo quando qualcuno apre la pagina: di un
+giorno in cui nessuno l'ha aperta, l'osservazione non nasce da sola.
+
+### 6. Quel che non ha ancora un giorno
+
+Una tappa o una sosta puo' non avere un numero di giorno: un GPX appena caricato nasce
+cosi', e un giro komoot pure. Un calendario che disegna solo le settimane del viaggio non ha
+una cella dove metterle, e la pagina nuova e' l'unica che c'e': se sparissero, sparirebbero
+in silenzio.
+
+Sotto il calendario c'e' quindi una **fascia «da collocare»** con quel che non ha un giorno,
+e da li' si puo' dargliene uno. Se non c'e' niente, la fascia non compare.
 
 ## Che cosa questo lavoro non fa
 
@@ -182,8 +260,12 @@ da una previsione.
   il posto dove si vedranno.
 - **Non ripara i dati del viaggio 38** — le cinque riserve del giorno 25 marcate come
   scelte, i giorni 15 e 21 col nome di un altro giorno, i due posti scelti del giorno 13, il
-  traghetto del giorno 16 che non torna con la tratta. Il calendario e il popup li **fanno
-  vedere**, che è già molto; sistemarli è una decisione del proprietario.
+  traghetto del giorno 16 che non torna con la tratta, e i **nove giorni senza un posto per
+  la notte** (5, 6, 8, 10, 11, 16, 18, 20, 23, 26, 29, meno la notte in nave e il rientro).
+  Il calendario e il popup li **fanno vedere**, che è già molto. Riempire i nove buchi è un
+  lavoro a parte, già concordato col proprietario: sceglie chi costruisce, lui cambia dopo
+  se non gli va.
+- **Non attacca i documenti ai giorni.** Decisione del proprietario: restano tutti insieme.
 - **Non fa una seconda interfaccia per il telefono.** Una sola, che si comporta diversamente
   dove serve.
 - **Non cambia i riquadri dei conti** in cima, né i conti che ci stanno dentro.
@@ -275,5 +357,15 @@ maggio» non si può scambiare per una previsione.
 3. La scala dei colori è mia: il proprietario l'ha guardata sui bozzetti, accanto alla sua
    e accanto alle stesse due senza colore, e ha scelto questa. Le **soglie** restano le sue.
 4. Sull'iPad le tendine del popup **nascono aperte**; sul telefono chiuse.
-5. La tabella `meteo` deve dire di che tipo è ogni riga, e un'osservazione non si
-   soprascrive mai con una previsione.
+5. La tabella `meteo` deve dire di che tipo è ogni riga, la chiave si allarga al tipo, e
+   un'osservazione non si soprascrive mai con una previsione.
+6. **Fissata la partenza comandano le date vere**, e quel che è già un fatto — spese,
+   diario, foto, allenamenti — non si sposta quando la partenza si sposta.
+7. **L'avviso «manca un posto per stanotte» tace** l'ultimo giorno del viaggio e nei giorni
+   in cui il traghetto scavalca la notte.
+8. **Senza data di partenza il calendario non si disegna**, e lo dice: niente seconda forma
+   da costruire.
+9. **Che cosa trasloca dalla pianificazione** e che cosa ci resta (capitolo 4).
+10. **Le tappe messe da parte si vedono nel popup**, marcate, e non entrano nei conti.
+11. Le tappe e le soste **senza giorno** vanno in una fascia «da collocare» sotto il
+    calendario, invece di sparire.
