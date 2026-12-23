@@ -627,6 +627,12 @@ function apriGiorno(n, giorni, d) {
       <div class="giorno-piede">
         ${maps ? '<a class="btn sm" target="_blank" rel="noopener" href="' + maps + '">\ud83d\uddfa\ufe0f Il percorso su Google Maps</a>' : ''}
         <button type="button" class="btn sm ghost" data-solo-giorno="${g.n}">\ud83d\udc41\ufe0f Solo questo giorno sulla mappa</button>
+        <!-- Dal calendario si entra in un giorno, e ci si deve poter tornare:
+             chiuso il popup si resta dove si era, che sulla pagina della
+             pianificazione puo' essere lontano dal calendario. Se in pagina
+             un calendario non c'e', questo tasto se ne va invece di restare
+             li' a non fare niente. -->
+        <button type="button" class="btn sm ghost" data-al-calendario>\ud83d\udcc5 Torna al calendario</button>
       </div>
     </div>`;
 
@@ -647,6 +653,14 @@ function apriGiorno(n, giorni, d) {
       via();
       soloIlGiornoSullaMappa?.(g);
     });
+    const alCalendario = bg.querySelector('[data-al-calendario]');
+    if (alCalendario) {
+      if (!document.querySelector('.calendario')) alCalendario.remove();
+      else alCalendario.addEventListener('click', () => {
+        via();
+        document.querySelector('.calendario')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+    }
     // Stessa funzione della mappa della pagina: un disegno a parte prima o
     // poi mostrerebbe una strada diversa da quella che si vede di la'. Le
     // tratte sono quelle **scelte** di questo giorno e le soste quelle di

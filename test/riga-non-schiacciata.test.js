@@ -633,3 +633,37 @@ test('«Le ipotesi» si apre e si chiude, e si ricorda la chiusura', () => {
   assert.match(f.slice(0, f.indexOf('\nasync function ', 10)), /ricordaAperto\([^)]*ipotesi-chiusa/,
     'la sezione prometterebbe un ricordo che nessuno scrive');
 });
+
+
+// ---------- La testa del popup, e la strada per tornare indietro ----------
+// Sul telefono la fascia colorata in cima al popup non arrivava ai bordi:
+// misurata a 375, era larga 287 con 44 px di bianco per lato. La causa sta
+// nel modale, che e' una colonna con `align-items: center`: un figlio senza
+// larghezza propria si stringe sul contenuto e si mette in mezzo. Il corpo
+// sotto invece era largo 375, e la fascia sembrava sbordare.
+test('la fascia in cima al popup prende tutta la larghezza', () => {
+  const r = fettaDi(css, '.giorno-testa {', 600);
+  assert.match(r, /align-self:\s*stretch/,
+    'dentro un modale centrato la fascia si stringe sul suo contenuto');
+});
+
+// Dal calendario si entra in un giorno, e si deve poterci tornare. Chiuso
+// il popup si resta dove si era, che sulla pagina della pianificazione puo'
+// essere lontano dal calendario.
+test('dal popup si torna al calendario', () => {
+  const f = dichiarazione(app, 'apriGiorno');
+  assert.match(f, /data-al-calendario/, 'manca il modo di tornare al calendario');
+  assert.match(f, /\.calendario['"]\)\?\.scrollIntoView|querySelector\('\.calendario'\)\?\.scrollIntoView/,
+    'il tasto non riporta al calendario');
+});
+
+// **Un tasto che non fa niente e' peggio di un tasto che non c'e'.** Il
+// popup si apre anche da dove un calendario non c'e': li' il tasto sparisce
+// invece di restare li' a non fare niente.
+test('senza calendario in pagina il tasto non resta a vuoto', () => {
+  const f = dichiarazione(app, 'apriGiorno');
+  const i = f.indexOf('data-al-calendario');
+  const dopo = f.slice(i);
+  assert.match(dopo, /remove\(\)/,
+    'senza calendario il tasto resterebbe in pagina a non fare niente');
+});

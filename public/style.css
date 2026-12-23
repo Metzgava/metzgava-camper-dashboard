@@ -1377,6 +1377,11 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
 .giorno-testa {
   display: flex; align-items: center; gap: 10px;
   padding: 14px 16px; border-radius: 14px 14px 0 0;
+  /* Il modale e' una colonna con `align-items: center`: senza questa riga la
+     fascia si stringe sul proprio contenuto e si mette in mezzo. Misurata
+     sul telefono a 375: larga 287, con 44 px di bianco per lato, mentre il
+     corpo sotto era largo tutto. Sembrava sbordare. */
+  align-self: stretch;
 }
 .giorno-testa .giorno-km { font-size: 13px; }
 /* La ✕ eredita il colore della fascia, se no su uno sfondo scuro sparisce. */
