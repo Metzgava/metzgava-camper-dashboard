@@ -47,6 +47,35 @@ export const SOLO_SPESE_MATURE = `(
     OR ${inUnViaggioConcluso('expenses')}
   )`;
 
+// **Che data mettere su una spesa che nasce da sola.**
+//
+// Le spese automatiche di una tappa (gasolio, pedaggi, biglietto del mezzo,
+// importo scritto a mano) nascono dentro `trips.js`, e `expenses.date` non
+// ammette il nulla: una data va messa per forza. Dicevano `leg.date || oggi`,
+// e le tappe di un viaggio in preparazione **non hanno `date`**: hanno il
+// numero del giorno. La spesa nasceva datata oggi, oggi e' maturo, e quei
+// soldi entravano nei totali per un viaggio non ancora partito.
+//
+// L'ordine e' quello del calendario, che per la stessa tappa deve dire lo
+// stesso giorno: la data se c'e', altrimenti la partenza piu' i giorni
+// passati, altrimenti la partenza -- la prima data onesta che il viaggio
+// possiede.
+//
+// Resta `oggi` dove non c'e' niente da cui contare: un viaggio in corso, dove
+// una tappa senza data la si sta guidando adesso, e un viaggio senza nessuna
+// data, dove inventarne una sarebbe peggio.
+export const dataDellaSpesa = (tappa, viaggio, oggi = new Date()) => {
+  const soloData = d => new Date(d).toISOString().slice(0, 10);
+  if (tappa?.date) return soloData(tappa.date);
+  const partenza = viaggio?.start_date;
+  if (!partenza) return soloData(oggi);
+  if (viaggio?.status && viaggio.status !== 'bozza' && !Number.isInteger(tappa?.giorno)) return soloData(oggi);
+  const g = Number.isInteger(tappa?.giorno) ? tappa.giorno : 1;
+  const d = new Date(soloData(partenza) + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + g - 1);
+  return soloData(d);
+};
+
 // La tappa scelta: quella che si e' deciso di fare, fra le strade che si stanno
 // ancora confrontando per quel giorno.
 //

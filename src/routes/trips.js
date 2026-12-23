@@ -20,7 +20,7 @@ import { VALUTE, valutaValida, cambioPerSpesa } from '../lib/cambi.js';
 import { requireAuth } from './auth.js';
 import { materialiDi } from './materiali.js';
 import { meteoDelGiorno } from '../lib/meteo.js';
-import { SOLO_TAPPE_MATURE, SOLO_SPESE_MATURE, SOLO_TAPPE_SCELTE } from '../lib/viaggi-maturi.js';
+import { SOLO_TAPPE_MATURE, SOLO_SPESE_MATURE, dataDellaSpesa, SOLO_TAPPE_SCELTE } from '../lib/viaggi-maturi.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -111,7 +111,7 @@ const numeriAltimetrici = (b, cur) => ({
 // tariffa diventano una spesa del viaggio, come il gasolio per il camper.
 // Condizioni e sconti restano sulla tappa: servono a chi parte, non ai conti.
 async function syncTariffaSpesa(legId) {
-  const leg = (await q('SELECT * FROM legs WHERE id=$1', [legId])).rows[0];
+  const leg = (await q('SELECT l.*, t.status AS trip_status, t.start_date AS trip_start FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
   if (!leg) return;
   const categoria = MEZZI[mezzoValido(leg.mezzo)].categoria;
   const ex = (await q(`SELECT * FROM expenses WHERE leg_id=$1 AND auto=true AND category NOT IN ('gasolio','pedaggi')`, [legId])).rows[0];
@@ -131,7 +131,7 @@ async function syncTariffaSpesa(legId) {
   if (!ex) {
     await q(`INSERT INTO expenses(trip_id,leg_id,date,category,description,amount,currency,rate,auto,meta)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9)`,
-      [leg.trip_id, legId, leg.date || new Date(), categoria, `${chi} \u00b7 ${dove}`, importo, c.currency, c.rate ?? 1, meta]);
+      [leg.trip_id, legId, dataDellaSpesa(leg, { start_date: leg.trip_start, status: leg.trip_status }), categoria, `${chi} \u00b7 ${dove}`, importo, c.currency, c.rate ?? 1, meta]);
   } else if (!ex.edited) {
     await q(`UPDATE expenses SET category=$2, description=$3, amount=$4, currency=$5, rate=$6, meta=$7, date=COALESCE($8,date) WHERE id=$1`,
       [ex.id, categoria, `${chi} \u00b7 ${dove}`, importo, c.currency, c.rate ?? 1, meta, leg.date]);
@@ -147,7 +147,7 @@ const cambioDelViaggio = async tripId => {
 
 // Ricalcola la spesa gasolio automatica di una tappa (se non modificata a mano)
 async function syncFuelExpense(legId) {
-  const leg = (await q('SELECT l.*, t.fuel_price AS trip_fuel_price, t.km_per_liter, t.status AS trip_status FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
+  const leg = (await q('SELECT l.*, t.fuel_price AS trip_fuel_price, t.km_per_liter, t.status AS trip_status, t.start_date AS trip_start FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
   if (!leg) return;
   // Una tappa messa da parte non ha chilometri che contano, e quindi non ha
   // gasolio: la stima se ne va con loro. Quella corretta a mano resta, perche'
@@ -186,7 +186,7 @@ async function syncFuelExpense(legId) {
   const desc = `Gasolio ${leg.from_name.split(',')[0]} → ${leg.to_name.split(',')[0]} (${num(leg.distance_km)} km, ${liters.toFixed(1)} l × ${price} €/l)`;
   const ex = (await q(`SELECT * FROM expenses WHERE leg_id=$1 AND category='gasolio' AND auto=true`, [legId])).rows[0];
   if (!ex) await q('INSERT INTO expenses(trip_id,leg_id,date,category,description,amount,auto,meta) VALUES($1,$2,$3,$4,$5,$6,true,$7)',
-    [leg.trip_id, legId, leg.date || new Date(), 'gasolio', desc, amount, meta]);
+    [leg.trip_id, legId, dataDellaSpesa(leg, { start_date: leg.trip_start, status: leg.trip_status }), 'gasolio', desc, amount, meta]);
   else if (!ex.edited) await q('UPDATE expenses SET amount=$2,description=$3,meta=$4,date=COALESCE($5,date) WHERE id=$1', [ex.id, amount, desc, meta, leg.date]);
 }
 
@@ -195,7 +195,7 @@ async function syncFuelExpense(legId) {
 // chilometrica - e sommati in un numero solo non dicevano piu' quale dei due
 // pesa. Il costo della tappa resta la somma dei due.
 export async function syncTollExpense(legId) {
-  const leg = (await q('SELECT * FROM legs WHERE id=$1', [legId])).rows[0];
+  const leg = (await q('SELECT l.*, t.status AS trip_status, t.start_date AS trip_start FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
   if (!leg) return;
   const ex = (await q(`SELECT * FROM expenses WHERE leg_id=$1 AND category='pedaggi' AND auto=true`, [legId])).rows[0];
   const km = num(leg.pedaggio_km);
@@ -211,7 +211,7 @@ export async function syncTollExpense(legId) {
   const meta = { pedaggio_km: km, toll_per_km: tariffa, stimato: true };
   const desc = `Pedaggi ${leg.from_name.split(',')[0]} \u2192 ${leg.to_name.split(',')[0]} (${km} km di autostrada \u00d7 ${tariffa} \u20ac/km, stima)`;
   if (!ex) await q(`INSERT INTO expenses(trip_id,leg_id,date,category,description,amount,auto,meta)
-      VALUES($1,$2,$3,'pedaggi',$4,$5,true,$6)`, [leg.trip_id, legId, leg.date || new Date(), desc, amount, meta]);
+      VALUES($1,$2,$3,'pedaggi',$4,$5,true,$6)`, [leg.trip_id, legId, dataDellaSpesa(leg, { start_date: leg.trip_start, status: leg.trip_status }), desc, amount, meta]);
   else if (!ex.edited) await q('UPDATE expenses SET amount=$2,description=$3,meta=$4,date=COALESCE($5,date) WHERE id=$1', [ex.id, amount, desc, meta, leg.date]);
 }
 
@@ -224,7 +224,7 @@ export const costiTappa = async legId => { await syncFuelExpense(legId); await s
 // rimette in moto il calcolo.
 async function costoAMano(legId, categoria, valore) {
   if (valore === undefined) return;
-  const leg = (await q('SELECT * FROM legs WHERE id=$1', [legId])).rows[0];
+  const leg = (await q('SELECT l.*, t.status AS trip_status, t.start_date AS trip_start FROM legs l JOIN trips t ON t.id=l.trip_id WHERE l.id=$1', [legId])).rows[0];
   if (!leg) return;
   const ex = (await q('SELECT * FROM expenses WHERE leg_id=$1 AND category=$2 AND auto=true', [legId, categoria])).rows[0];
   if (valore === null || String(valore).trim() === '') {
@@ -244,7 +244,7 @@ async function costoAMano(legId, categoria, valore) {
   if (ex) await q('UPDATE expenses SET amount=$2, description=$3, edited=true WHERE id=$1', [ex.id, importo, descr]);
   else await q(`INSERT INTO expenses(trip_id,leg_id,date,category,description,amount,auto,edited)
       VALUES($1,$2,$3,$4,$5,$6,true,true)`,
-    [leg.trip_id, legId, leg.date || new Date(), categoria, descr, importo]);
+    [leg.trip_id, legId, dataDellaSpesa(leg, { start_date: leg.trip_start, status: leg.trip_status }), categoria, descr, importo]);
 }
 
 // Quanto e' durata una tappa dall'uscita al ritorno, orari alla mano. Vale solo

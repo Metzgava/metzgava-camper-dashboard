@@ -15,7 +15,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sorgente, esegui } from './sorgente.js';
-import { SOLO_TAPPE_MATURE, SOLO_SPESE_MATURE } from '../src/lib/viaggi-maturi.js';
+import { SOLO_TAPPE_MATURE, SOLO_SPESE_MATURE, dataDellaSpesa } from '../src/lib/viaggi-maturi.js';
 
 const app = sorgente('public/app.js');
 
@@ -170,4 +170,65 @@ test('i frammenti SQL parlano dei campi giusti e del confronto giusto', () => {
     assert.ok(/'closed'/.test(sql), nome + ': manca l\u2019uscita di sicurezza dei viaggi conclusi');
   }
   assert.ok(/legs\.date IS NOT NULL/.test(SOLO_TAPPE_MATURE), 'una tappa senza data deve restare fuori');
+});
+
+// ---- La data di una spesa nata da sola ----
+
+test('la spesa di una tappa senza data prende il giorno del viaggio, non oggi', () => {
+  // **Trovato il 23/12/2026 toccando una tappa del viaggio in preparazione.**
+  // Le tappe di un viaggio che si sta preparando non hanno `date`: hanno il
+  // numero del giorno. Le quattro scritture automatiche di `trips.js`
+  // dicevano `leg.date || new Date()`, e `expenses.date` non ammette il nulla:
+  // la spesa nasceva **datata oggi**.
+  //
+  // Oggi e' una data matura (`expenses.date <= CURRENT_DATE`), quindi quei
+  // soldi entravano nei totali all'istante, per un viaggio che non e' ancora
+  // partito. Sul database di prova: una tappa di «Lofoten 2027» toccata il
+  // 23/12/2026 ha fatto comparire 18,90 EUR di pedaggi nella spesa totale.
+  // E' l'errore che rassicura al contrario -- dice speso quel che non si e'
+  // ancora speso -- e contraddice la regola chiesta il 22/12.
+  const oggi = new Date('2026-12-23T12:00:00Z');
+  const viaggio = { start_date: '2027-05-08', status: 'bozza' };
+
+  // Ha la sua data: quella, e basta.
+  assert.equal(dataDellaSpesa({ date: '2027-05-10' }, viaggio, oggi), '2027-05-10');
+
+  // Ha solo il giorno: si conta dalla partenza, come fa il calendario.
+  assert.equal(dataDellaSpesa({ giorno: 1 }, viaggio, oggi), '2027-05-08');
+  assert.equal(dataDellaSpesa({ giorno: 2 }, viaggio, oggi), '2027-05-09');
+  assert.equal(dataDellaSpesa({ giorno: 29 }, viaggio, oggi), '2027-06-05');
+
+  // Non ha ne' l'una ne' l'altro: il giorno della partenza e' la prima data
+  // onesta che il viaggio possiede. Non matura finche' il viaggio non parte.
+  assert.equal(dataDellaSpesa({}, viaggio, oggi), '2027-05-08');
+
+  // In nessuno di questi casi esce la data di oggi.
+  for (const tappa of [{ date: '2027-05-10' }, { giorno: 2 }, {}]) {
+    assert.notEqual(dataDellaSpesa(tappa, viaggio, oggi), '2026-12-23');
+  }
+});
+
+test('su un viaggio in corso o senza date la spesa resta datata oggi', () => {
+  const oggi = new Date('2026-12-23T12:00:00Z');
+  // Un viaggio in corso: una tappa senza data la si sta guidando adesso, e
+  // oggi e' la risposta giusta -- non un'invenzione.
+  assert.equal(dataDellaSpesa({}, { start_date: '2026-12-20', status: 'open' }, oggi), '2026-12-23');
+  // Un viaggio senza nessuna data (i giri in bici delle Ebridi non ne hanno):
+  // non c'e' niente da cui contare. Resta oggi, ed e' una lacuna nota.
+  assert.equal(dataDellaSpesa({ giorno: 3 }, { start_date: null, status: 'bozza' }, oggi), '2026-12-23');
+});
+
+test('le quattro scritture automatiche non datano piu\u0300 a oggi', () => {
+  // La regola sta in un file che si prova senza database; questa prova guarda
+  // che le rotte la **usino**, perche' una regola giusta che nessuno chiama
+  // non corregge niente.
+  const src = sorgente('src/routes/trips.js');
+  assert.ok(!/leg\.date \|\| new Date\(\)/.test(src),
+    'una spesa automatica si data ancora a oggi');
+  assert.equal((src.match(/dataDellaSpesa\(leg,/g) || []).length, 4,
+    'le scritture automatiche di una tappa sono quattro: gasolio, pedaggi, biglietto, importo a mano');
+  // Senza la partenza del viaggio la regola non puo' contare i giorni: le
+  // letture della tappa devono portarsela dietro.
+  assert.equal((src.match(/t\.start_date AS trip_start/g) || []).length, 4,
+    'una lettura della tappa non porta la partenza del viaggio');
 });
