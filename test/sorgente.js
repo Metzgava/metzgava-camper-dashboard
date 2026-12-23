@@ -109,3 +109,53 @@ export const fettaDi = (src, ancora, quanto = 3000) => {
   assert.ok(i >= 0, 'nel sorgente non c\u2019e\u2019: ' + ancora);
   return src.slice(i, i + quanto);
 };
+
+// --- il contrasto, e la tavolozza da cui si pesca -------------------------
+//
+// Stavano dentro `contrasto.test.js`, che e' stato il primo ad averne bisogno.
+// Da qui li usa anche `calendario-colori.test.js`: le stesse WCAG, lo stesso
+// conto, una copia sola. Un conto del contrasto duplicato e' un conto che
+// prima o poi diverge, e la prova che diverge e' quella che smette di
+// proteggere senza dirlo.
+const canale = v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+
+export const rgb = hex => {
+  const h = String(hex).trim().replace('#', '');
+  const p = h.length === 3 ? [...h].map(c => c + c) : [h.slice(0, 2), h.slice(2, 4), h.slice(4, 6)];
+  return p.map(x => parseInt(x, 16));
+};
+
+export const luminanza = hex => {
+  const [r, g, b] = rgb(hex);
+  return 0.2126 * canale(r) + 0.7152 * canale(g) + 0.0722 * canale(b);
+};
+
+export const contrasto = (a, b) => {
+  const [x, y] = [luminanza(a), luminanza(b)].sort((p, q) => q - p);
+  return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
+};
+
+// `color-mix(in srgb, X p%, transparent)` steso su un fondo: la trasparenza
+// lascia passare quello che sta sotto.
+export const mescola = (sopra, sotto, perc) => {
+  const [a, b] = [rgb(sopra), rgb(sotto)];
+  const p = perc / 100;
+  return '#' + a.map((v, i) => Math.round(v * p + b[i] * (1 - p)).toString(16).padStart(2, '0')).join('');
+};
+
+const dentroIlBlocco = (testo, da) => {
+  const i = testo.indexOf(da);
+  assert.ok(i >= 0, 'non trovo il blocco ' + da);
+  return testo.slice(i, testo.indexOf('}', i));
+};
+
+const leggiColori = blocco => Object.fromEntries(
+  [...blocco.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b/g)].map(m => [m[1], m[2]]));
+
+// **Le due tavolozze del foglio di stile.** Quella scura eredita dalla chiara
+// quel che non riscrive, esattamente come fa il browser.
+export function tavolozze(css) {
+  const chiaro = leggiColori(dentroIlBlocco(css, ':root {'));
+  const scuro = { ...chiaro, ...leggiColori(dentroIlBlocco(css, '@media (prefers-color-scheme: dark) {\n  :root {')) };
+  return { chiaro, scuro };
+}

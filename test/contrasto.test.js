@@ -14,41 +14,13 @@
 // sono quelle che cadono per prime alla prossima tinta.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sorgente } from './sorgente.js';
+import { sorgente, contrasto, mescola, tavolozze } from './sorgente.js';
 
 const css = sorgente('public/style.css');
 
-// --- il conto delle WCAG -------------------------------------------------
-const canale = v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-const rgb = hex => {
-  const h = hex.trim().replace('#', '');
-  const p = h.length === 3 ? [...h].map(c => c + c) : [h.slice(0, 2), h.slice(2, 4), h.slice(4, 6)];
-  return p.map(x => parseInt(x, 16));
-};
-const luminanza = hex => { const [r, g, b] = rgb(hex); return 0.2126 * canale(r) + 0.7152 * canale(g) + 0.0722 * canale(b); };
-const contrasto = (a, b) => {
-  const [x, y] = [luminanza(a), luminanza(b)].sort((p, q) => q - p);
-  return Math.round(((x + 0.05) / (y + 0.05)) * 100) / 100;
-};
-// `color-mix(in srgb, X p%, transparent)` steso su un fondo: la trasparenza
-// lascia passare quello che sta sotto.
-const mescola = (sopra, sotto, perc) => {
-  const [a, b] = [rgb(sopra), rgb(sotto)];
-  const p = perc / 100;
-  return '#' + a.map((v, i) => Math.round(v * p + b[i] * (1 - p)).toString(16).padStart(2, '0')).join('');
-};
-
-// --- la tavolozza, letta dal foglio di stile -----------------------------
-const dentro = (testo, da) => {
-  const i = testo.indexOf(da);
-  assert.ok(i >= 0, 'non trovo il blocco ' + da);
-  return testo.slice(i, testo.indexOf('}', i));
-};
-const leggi = blocco => Object.fromEntries(
-  [...blocco.matchAll(/(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\b/g)].map(m => [m[1], m[2]]));
-
-const chiaro = leggi(dentro(css, ':root {'));
-const scuro = { ...chiaro, ...leggi(dentro(css, '@media (prefers-color-scheme: dark) {\n  :root {')) };
+// --- il conto delle WCAG, e la tavolozza ---------------------------------
+// Stanno in `sorgente.js`, perche' ora li usa anche `calendario-colori.test.js`.
+const { chiaro, scuro } = tavolozze(css);
 const temi = { chiaro, scuro };
 
 // --- le coppie da misurare ------------------------------------------------

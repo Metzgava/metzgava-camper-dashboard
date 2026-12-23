@@ -18,10 +18,30 @@
   --radius: 16px; --shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
   --c1:#0f766e; --c2:#f59e0b; --c3:#6366f1; --c4:#ec4899; --c5:#22c55e; --c6:#0ea5e9; --c7:#a855f7; --c8:#ef4444; --c9:#64748b; --c10:#84cc16;
   --c11:#be123c; --c12:#92400e; --c13:#1e3a8a; --c14:#9d174d; --c15:#4d7c0f;
+
+  /* La scala della fatica del giorno: una tinta sola, dal chiaro allo scuro.
+     Una quantita' ordinata vuole una sfumatura, non cinque colori diversi --
+     cosi' la fila di celle si legge come una scala anche senza leggere i
+     numeri, e si legge ancora in bianco e nero. Rosso e ambra restano fuori:
+     sono riservati ad «attenzione» e «da confermare», e riusarli qui vorrebbe
+     dire che un giorno di 600 km segnala un guasto. */
+  --fascia-0:#effcfa; --fascia-0-testo:#14181d;
+  --fascia-1:#c3f3ec; --fascia-1-testo:#14181d;
+  --fascia-2:#6fd8ca; --fascia-2-testo:#14181d;
+  --fascia-3:#0f766e; --fascia-3-testo:#ffffff;
+  --fascia-4:#0d3f3b; --fascia-4-testo:#ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#0e1216; --surface:#171c22; --surface-2:#1f262e; --text:#eaeef2; --muted:#a0abba; --line:#28313b;
-    --warn-testo:#fbbf24; --ok-testo:#4ade80; --danger-testo:#fca5a5; --su-accento:#0b1114; --accent:#2dd4bf; --accent-2:#14b8a6; --accent-soft:#123d39; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35); }
+    --warn-testo:#fbbf24; --ok-testo:#4ade80; --danger-testo:#fca5a5; --su-accento:#0b1114; --accent:#2dd4bf; --accent-2:#14b8a6; --accent-soft:#123d39; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35);
+    /* Al buio la scala si rovescia: parte scura e si fa chiara. Non e' il
+       ribaltamento di quella sopra, e' una seconda scala scelta e misurata --
+       ribaltare avrebbe messo una fila di celle bianche su una pagina nera. */
+    --fascia-0:#1c2a2c; --fascia-0-testo:#eaeef2;
+    --fascia-1:#17514b; --fascia-1-testo:#eaeef2;
+    --fascia-2:#0f8e81; --fascia-2-testo:#0b1114;
+    --fascia-3:#2dd4bf; --fascia-3-testo:#0b1114;
+    --fascia-4:#99f6e4; --fascia-4-testo:#0b1114; }
 }
 * { box-sizing: border-box; }
 /* Una classe che dichiara display vince su [hidden], che e' solo una regola del
@@ -1176,3 +1196,14 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
 /* La forbice del ritaglio sta su una copertina larga quanto la scheda: li' un
    bersaglio da 38 non copre niente che serva vedere. */
 @media (pointer: coarse) { .copertina .ritaglia { min-height: 38px; min-width: 38px; } }
+
+/* --- le celle del calendario, per fascia di chilometri -------------------- */
+.fascia-0, .fascia-1, .fascia-2, .fascia-3, .fascia-4 { color: var(--f-testo); background: var(--f-sfondo); }
+.fascia-0 { --f-sfondo: var(--fascia-0); --f-testo: var(--fascia-0-testo); }
+.fascia-1 { --f-sfondo: var(--fascia-1); --f-testo: var(--fascia-1-testo); }
+.fascia-2 { --f-sfondo: var(--fascia-2); --f-testo: var(--fascia-2-testo); }
+.fascia-3 { --f-sfondo: var(--fascia-3); --f-testo: var(--fascia-3-testo); }
+.fascia-4 { --f-sfondo: var(--fascia-4); --f-testo: var(--fascia-4-testo); }
+/* La fascia piu' bassa e' quasi bianca come la pagina: senza un bordo la cella
+   sparirebbe, e un giorno fermo sembrerebbe un giorno che non c'e'. */
+.fascia-0 { box-shadow: inset 0 0 0 1px var(--line); }

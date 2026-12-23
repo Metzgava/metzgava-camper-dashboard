@@ -110,6 +110,28 @@ const MEZZI = { camper: ['\ud83d\ude90', 'In camper'], traghetto: ['\u26f4\ufe0f
   aereo: ['\u2708\ufe0f', 'Aereo'], treno: ['\ud83d\ude86', 'Treno'], bus: ['\ud83d\ude8c', 'Bus'],
   bici: ['\ud83d\udeb2', 'In bici'], piedi: ['\ud83e\udd7e', 'A piedi'] };
 const mezzoDi = l => MEZZI[l?.mezzo] ? l.mezzo : 'camper';
+
+// **Quanta strada si fa in un giorno, in cinque gradini.** Le soglie sono del
+// proprietario: oltre 500 km, da 300 a 500, da 100 a 300, da 20 a 100, meno di
+// 20. Servono al calendario per dare a ogni cella il suo colore, e contano
+// **solo i chilometri in camper**: un giorno di traghetto non e' un giorno di
+// guida, e tingerlo di scuro direbbe che si e' faticato quando invece si e'
+// stati a bordo.
+//
+// `null` quando il numero non c'e'. Non e' pignoleria: `0` vuol dire «il
+// camper non si e' mosso», che e' uno zero che si conosce, mentre `null` vuol
+// dire «non lo so». Facendoli finire nella stessa fascia, un giorno di cui non
+// sappiamo niente si colorerebbe come un giorno di riposo -- l'errore che
+// rassicura, che e' sempre il verso peggiore in cui sbagliare.
+const fasciaKm = km => {
+  const n = typeof km === 'number' ? km : (km === '' || km === null || km === undefined ? NaN : Number(km));
+  if (!Number.isFinite(n)) return null;
+  if (n > 500) return 4;
+  if (n >= 300) return 3;
+  if (n >= 100) return 2;
+  if (n >= 20) return 1;
+  return 0;
+};
 const inCamper = l => mezzoDi(l) === 'camper';
 // Chi si muove a muscoli: stesso elenco che sta sul server, perche' i conti
 // si fanno li' e il disegno si fa qui. Serve a dargli un colore e uno strato
