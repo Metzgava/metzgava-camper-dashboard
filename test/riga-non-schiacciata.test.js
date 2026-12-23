@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sorgente, mediaDi, dichiarazione, esegui } from './sorgente.js';
+import { sorgente, mediaDi, dichiarazione, esegui, fettaDi } from './sorgente.js';
 
 const css = sorgente('public/style.css');
 
@@ -249,4 +249,90 @@ test('la pagina del viaggio tiene l\u2019ordine: riquadri, mappa, calendario', (
   const riquadri = corpo.indexOf('totals');
   assert.ok(riquadri > 0 && riquadri < banco,
     'i riquadri non vengono prima del banco che contiene mappa e calendario');
+});
+
+// ---------- La pianificazione, 17 schermate ----------
+// Passata in rassegna l'app a 375 px, tutte le pagine stanno fra 1 e 4,9
+// schermate tranne una: `#/pianifica/N` su un viaggio di 29 giorni, **17**.
+// Dentro, «🧭 Il giro» da solo vale 10.082 px su 13.804, e di quelli 6.761
+// sono le **98 soste tutte in chiaro**, una sotto l'altra.
+//
+// Stessa cura della pagina del viaggio: le prime otto fuori, il resto dietro
+// la linguetta che dice quante sono e si ricorda di essere stata aperta.
+// Non tocco il **modo** in cui le alternative si presentano qui: e' la
+// pagina dove le si confronta, e nasconderle dietro «altre N qui vicino»
+// sarebbe una decisione sua, non mia.
+test('anche «Il giro» della pianificazione esce a scaglioni', () => {
+  const i = app.indexOf('<div class="banco-lista">');
+  assert.ok(i > 0, 'non trovo la lista del giro nella pianificazione');
+  const corpo = app.slice(i, i + 2600);
+  assert.match(corpo, /aScaglioni\(legs\.map/,
+    'le tappe del giro escono ancora tutte insieme');
+  assert.match(corpo, /aScaglioni\(soste\.map/,
+    'le 98 soste del giro escono ancora tutte insieme: 6.761 px, otto schermate');
+  const chiavi = [...corpo.matchAll(/aScaglioni\([^,]+,\s*'([^']+)'/g)].map(m => m[1]);
+  assert.equal(new Set(chiavi).size, chiavi.length,
+    `le due linguette condividono la chiave (${chiavi.join(', ')}): aprirne una aprirebbe l\u2019altra`);
+  for (const k of chiavi) {
+    assert.ok(!['tappe', 'soste'].includes(k),
+      `la chiave «${k}» e\u2019 la stessa della pagina del viaggio: le due pagine si ricorderebbero a vicenda`);
+  }
+});
+
+// La linguetta promette di ricordarsi: la promessa vale solo se qualcuno
+// scrive il ricordo. Nella pagina del viaggio il cablaggio c'era gia'; qui
+// no, e la linguetta si sarebbe riaperta da chiusa a ogni visita mentendo
+// sul proprio comportamento.
+test('anche nella pianificazione la linguetta si ricorda', () => {
+  const i = app.indexOf('async function viewPianifica(');
+  // Non `\n}`: dentro i template literal ci sono graffe in colonna zero, e
+  // la fetta finirebbe prima di arrivare ai gestori.
+  const corpo = app.slice(i, app.indexOf('\nasync function ', i + 10));
+  assert.match(corpo, /\[data-riserve\][^]*ricordaAperto/,
+    'nella pianificazione nessuno scrive il ricordo: la linguetta si richiude a ogni visita');
+});
+
+// **Questa prova esiste per un errore che la prova di sopra non vedeva.**
+// Al primo colpo avevo lasciato il `.join('')` dentro la chiamata, cosi'
+// `aScaglioni` riceveva **il testo gia' incollato** invece delle righe:
+// `righe.length` contava i caratteri e `righe.slice(0,8).join` non era una
+// funzione. La pagina della pianificazione restava **bianca**, e la prova
+// di sopra - che cerca solo la chiamata - era verde lo stesso.
+test('ad aScaglioni vanno le righe, non il testo gia\u2019 incollato', () => {
+  for (const m of app.matchAll(/aScaglioni\(([^]*?),\s*'[^']+',\s*[^,]+,\s*'[^']+'\)/g)) {
+    assert.ok(!/\.join\(''\)\s*$/.test(m[1].trim()),
+      `aScaglioni riceve una stringa, non un elenco: ${m[1].trim().slice(-40)}`);
+  }
+  const quante = [...app.matchAll(/aScaglioni\(/g)].length;
+  assert.ok(quante >= 4, `mi aspetto almeno quattro usi, ne trovo ${quante}`);
+});
+
+// ---------- I giorni sotto il nome sbagliato ----------
+// Misurato sul viaggio corto a 375 px: l'intestazione «lun mar mer...» ha
+// sette colonne uguali da 40,1 px, il calendario sotto ne ha sette storte
+// (44 / 30,5 / 30,5 / 44 / 44 / 44 / 44). Il giorno 1 cadeva a x=152, fra
+// «mer» (122) e «gio» (167).
+//
+// Causa: tutte e due dichiarano `repeat(7, 1fr)`, ma `1fr` e' `minmax(auto,
+// 1fr)` e il minimo automatico e' il contenuto. `.giorno` chiede
+// `min-width: 44px`, cosi' le colonne che contengono una cella si allargano
+// a 44 e le altre si stringono; l'intestazione, che non ha quel minimo,
+// resta a 40,1. Le due griglie non possono piu' combaciare.
+//
+// **E' l'errore nella direzione che rassicura**: il calendario sembra a
+// posto e dice il giorno della settimana sbagliato.
+test('l\u2019intestazione e i giorni stanno sulle stesse colonne', () => {
+  const r = fettaDi(css, '.calendario-testa, .calendario {', 400);
+  assert.match(r, /grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)/,
+    '`1fr` da solo lascia che il contenuto allarghi la colonna: le due griglie si sfasano');
+  // Ancora unica: in questo foglio c'e' un altro `.giorno {`, nel grafico
+  // del peso, e arriva prima.
+  const g = fettaDi(css, 'min-height: 54px', 200);
+  assert.match(g, /min-width:\s*0/,
+    '`.giorno` impone ancora una larghezza minima: e\u2019 lei che storce le colonne');
+  // Il dito resta servito: sotto i 420 px si stringono bordo e spazi, cosi'
+  // la cella torna sopra i 44 px **senza** rompere l'allineamento.
+  const stretto = mediaDi(css, '.calendario-testa, .calendario { padding: 0 4px;');
+  assert.match(stretto, /max-width:\s*420px/,
+    'senza stringere il bordo sul telefono la cella scende a 40 px: sotto la misura del dito');
 });

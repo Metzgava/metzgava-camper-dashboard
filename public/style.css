@@ -1280,14 +1280,19 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
    starci dentro il giorno, i chilometri e i segni. Col dito la cella e' il
    bersaglio, quindi non scende sotto i 44 px per lato. */
 .calendario-testa, .calendario {
-  display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px;
   padding: 0 16px;
 }
 .calendario-testa { padding-bottom: 4px; color: var(--muted); font-size: 12px; text-align: center; }
 .calendario { padding-bottom: 14px; }
 .giorno {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  min-height: 54px; min-width: 44px; padding: 6px 2px;
+  /* Niente `min-width` qui: con `1fr` il minimo automatico e' il contenuto,
+     e una cella che chiede 44 px allarga la sua colonna mentre
+     l'intestazione dei nomi - che quel minimo non ce l'ha - resta stretta.
+     Le due griglie si sfasavano e i giorni cadevano sotto il nome
+     sbagliato. La misura del dito la da' la griglia, qui sotto. */
+  min-height: 54px; min-width: 0; padding: 6px 2px;
   border: 0; border-radius: 10px; cursor: pointer; font: inherit;
   /* Il colore arriva da .fascia-N, che porta sfondo e colore del testo
      insieme: qui non si tocca, se no una delle due resterebbe indietro. */
@@ -1454,4 +1459,11 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
      foglio di stile vedeva le regole giuste e taceva: l'ha preso la misura
      sulla pagina. */
   .step, .step .grow { min-width: 0; }
+}
+
+/* Sul telefono sette colonne da 44 px piu' gli spazi non ci stanno dentro
+   il bordo da 16: si stringono bordo e spazi, e la cella torna sopra la
+   misura del dito (44,4 px a 375) **restando** allineata ai nomi. */
+@media (max-width: 420px) {
+  .calendario-testa, .calendario { padding: 0 4px; gap: 4px; }
 }

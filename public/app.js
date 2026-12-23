@@ -2430,15 +2430,15 @@ async function viewPianifica(id) {
     <div class="small muted" style="padding:8px 16px 0">Quello che è in mappa fa il totale. Le strade che stai ancora confrontando si vedono tratteggiate${numeri.fuori_mappa ? `: ne hai ${numeri.fuori_mappa}` : ''}.</div>
     </div>
     <div class="banco-lista">
-    <div class="list">${legs.map(l => `<div class="item"><div class="item-main"><div class="grow">
+    <div class="list">${aScaglioni(legs.map(l => `<div class="item"><div class="item-main"><div class="grow">
         <div class="title">${esc(capiTratta(l))}${l.percorso_id ? ' <span class="small muted">🛣️ da una strada</span>' : ''}</div>
         <div class="meta">${[quando(l.date, l.giorno), l.distance_km ? `${num(l.distance_km)} km` : null].filter(Boolean).join(' · ')}</div></div></div>
-      <div class="item-actions">${spuntaScelta(l)}${tastoGiorno('legs', l)}<button class="btn ghost icon${l.da_confermare ? ' acceso' : ''}" data-conferma="legs:${l.id}" title="${l.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`).join('')
+      <div class="item-actions">${spuntaScelta(l)}${tastoGiorno('legs', l)}<button class="btn ghost icon${l.da_confermare ? ' acceso' : ''}" data-conferma="legs:${l.id}" title="${l.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`), 'giro-tappe', trip.id, 'tappe')
       || '<div class="empty">Nessuna tappa in mappa. Le tappe nascono dalle strade possibili qui sopra: scegli una variante e premi «🗺️ inserisci percorso su mappa». Da quel momento i suoi chilometri entrano nel totale.</div>'}</div>
-    ${soste.length ? `<div class="list">${soste.map(x => `<div class="item"><div class="item-main"><div class="grow">
+    ${soste.length ? `<div class="list">${aScaglioni(soste.map(x => `<div class="item"><div class="item-main"><div class="grow">
         <div class="title">${tipoIco(x.kind)} ${esc(x.name)}</div>
         <div class="meta">${[quando(x.from_date, x.giorno), x.motivo].filter(Boolean).join(' · ')}</div></div></div>
-      <div class="item-actions">${tastoGiorno('soste', x)}<button class="btn ghost icon${x.da_confermare ? ' acceso' : ''}" data-conferma="soste:${x.id}" title="${x.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`).join('')}</div>` : ''}
+      <div class="item-actions">${tastoGiorno('soste', x)}<button class="btn ghost icon${x.da_confermare ? ' acceso' : ''}" data-conferma="soste:${x.id}" title="${x.da_confermare ? 'Segnata da confermare' : 'Segna da confermare'}">📌</button></div></div>`), 'giro-soste', trip.id, 'soste')}</div>` : ''}
   </div></div>
   </div>`;
 
@@ -3079,6 +3079,10 @@ function ganciPianifica(id, d) {
   }));
 
   // Le strade possibili
+  // Le linguette «altre N» di questa pagina si ricordano di essere state
+  // aperte, come quelle della pagina del viaggio: senza questa riga
+  // prometterebbero un ricordo che nessuno scrive.
+  $$('[data-riserve]').forEach(x => x.ontoggle = () => ricordaAperto(id, x.dataset.riserve, x.open));
   $('#piu-strada').onclick = () => stradaForm(id, rifai);
   $$('[data-scelta]').forEach(b => b.onclick = safe(async () => {
     const [pid, chiave] = b.dataset.scelta.split(':');
