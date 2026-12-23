@@ -53,7 +53,7 @@ Open-Meteo (senza chiave), prove con `node --test`.
 
 ---
 
-## Compito 1: La fascia dei chilometri e i suoi dieci colori
+### Task 1: La fascia dei chilometri e i suoi dieci colori
 
 **File:**
 - Modifica: `public/app.js`, `public/style.css`
@@ -102,7 +102,7 @@ come un giorno fermo.
 
 ---
 
-## Compito 2: Le tendine al posto delle cinque schede
+### Task 2: Le tendine al posto delle cinque schede
 
 **File:**
 - Modifica: `public/app.js` (`SCHEDE`, `schedaDallHash`, `apriScheda`, `viewTrip` da 4152),
@@ -153,7 +153,7 @@ che dice perché.
 
 ---
 
-## Compito 3: Il calendario
+### Task 3: Il calendario
 
 **File:**
 - Modifica: `public/app.js`, `public/style.css`
@@ -211,7 +211,7 @@ che dice perché.
 
 ---
 
-## Compito 4: Il popup del giorno
+### Task 4: Il popup del giorno
 
 **File:**
 - Modifica: `public/app.js`, `public/style.css`
@@ -251,7 +251,7 @@ che dice perché.
 
 ---
 
-## Compito 5: Il meteo che guarda avanti, e che non dimentica
+### Task 5: Il meteo che guarda avanti, e che non dimentica
 
 **File:**
 - Modifica: `src/lib/db.js` (migrazione), `src/lib/meteo.js`, `src/routes/trips.js`,
@@ -294,7 +294,7 @@ che dice perché.
 
 ---
 
-## Compito 6: Il banco sull'iPad
+### Task 6: Il banco sull'iPad
 
 **File:**
 - Modifica: `public/app.js`, `public/style.css`
