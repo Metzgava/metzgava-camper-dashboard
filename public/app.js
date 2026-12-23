@@ -3474,13 +3474,21 @@ const coloreAtleta = (nome, i) => COLORI_ATLETA[String(nome || '').trim().toLowe
   || ['var(--c3)', 'var(--c4)', 'var(--c7)', 'var(--c10)'][i % 4];
 
 // Il menu ha una voce di allenamenti per atleta: con due persone in casa servono
-// due elenchi distinti, e le copie di uno stesso giro non devono mescolarsi
+// due elenchi distinti, e le copie di uno stesso giro non devono mescolarsi.
+//
+// La quarta casella, dove c'e', e' il **nome corto**: quello che va nella barra
+// in basso del telefono, dove di lettere ce ne stanno poche. «Allenamenti Metz»
+// e «Allenamenti Cate» sono le due voci piu' lunghe di sette e mandavano la
+// barra a scorrere di lato: le altre cinque restavano fuori dallo schermo, e
+// per arrivare a «Impostazioni» bisognava sapere che la barra si trascina.
+// Nella colonna del computer lo spazio c'e' e il nome lungo resta: accorciarlo
+// anche li' sarebbe pagare per un problema che li' non c'e'.
 const nav = () => [
   ['#/', '🚐', 'Viaggi'],
   // I viaggi da fare e quelli fatti sono due stanze diverse: in una si decide,
   // nell'altra si ricorda
   ['#/pianificati', '🧭', 'Pianificati'],
-  ...atleti.map((a, i) => [`#/allenamenti/${a.id}`, ICO_SCARPA(coloreAtleta(a.name, i)), `Allenamenti ${a.name}`]),
+  ...atleti.map((a, i) => [`#/allenamenti/${a.id}`, ICO_SCARPA(coloreAtleta(a.name, i)), `Allenamenti ${a.name}`, `All.${a.name}`]),
   ['#/cruscotto', '🎛️', 'Cruscotto'],
   ['#/riepiloghi', '📊', 'Riepiloghi'],
   ['#/impostazioni', '⚙️', 'Impostazioni'],
@@ -3491,7 +3499,7 @@ const nav = () => [
 function layout(content, dove = null) {
   const h = location.hash || '#/';
   const active = x => (x === '#/' ? (h === '#/' || h.startsWith('#/trip')) : h.startsWith(x)) ? 'active' : '';
-  const links = nav().map(([href, ico, l]) => `<a href="${href}" class="${active(href)}"><span class="ico">${ico}</span>${l}</a>`).join('');
+  const barra = corto => nav().map(([href, ico, l, c]) => `<a href="${href}" class="${active(href)}"><span class="ico">${ico}</span>${esc(corto && c ? c : l)}</a>`).join('');
   // In cima resta scritto dove sei, anche a meta' pagina. Le pagine sono
   // lunghe e il titolo scorre via dopo due dita: sul telefono la barra delle
   // sezioni sta in **basso** e mostra icone, sul computer la colonna di
@@ -3501,8 +3509,8 @@ function layout(content, dove = null) {
   // una seconda volta vorrebbe dire che un giorno i due diranno cose diverse.
   const qui = nav().find(([href]) => active(href)) || nav()[0];
   const fascia = `<div class="dove"><span class="ico">${qui[1]}</span>${esc(dove || qui[2])}</div>`;
-  return `<aside class="sidebar"><div class="brand"><img src="icon.svg?v=2" alt="">Camper</div><nav class="nav">${links}</nav><div class="user">${esc(user.name)}<br><a href="#" data-logout>Esci</a></div></aside>
-  <main>${fascia}${content}</main><nav class="tabbar">${links}</nav>`;
+  return `<aside class="sidebar"><div class="brand"><img src="icon.svg?v=2" alt="">Camper</div><nav class="nav">${barra(false)}</nav><div class="user">${esc(user.name)}<br><a href="#" data-logout>Esci</a></div></aside>
+  <main>${fascia}${content}</main><nav class="tabbar">${barra(true)}</nav>`;
 }
 
 // ---------- Auth ----------

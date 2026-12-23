@@ -381,3 +381,38 @@ test('la lavagna filtrata sul giorno lo dice e lo si puo\u2019 togliere', () => 
   assert.match(corpo, /\.open = false/, 'cambiando giorno la tendina non si richiude');
   assert.match(app, /lavagnaSulGiorno\(/, 'nessuno chiama la regola');
 });
+
+// ---- Compito 10: la barra in basso ha spazio per poche lettere ----
+
+// **Chiesto.** Nella barra in basso «Allenamenti Metz» e «Allenamenti Cate»
+// sono le due voci piu' lunghe di sette, e la barra scorre di lato per
+// contenerle: le altre cinque finiscono fuori dallo schermo e per arrivare a
+// «Impostazioni» bisogna sapere che la barra si trascina. Nella colonna del
+// computer lo spazio c'e', e li' «Allenamenti Metz» si legge meglio: la voce
+// porta due nomi, non uno solo accorciato per tutti.
+
+test('la barra in basso accorcia gli allenamenti, la colonna del computer no', () => {
+  const { nav } = esegui(app, ['COLORI_ATLETA', 'coloreAtleta', 'nav'], {
+    atleti: [{ id: 1, name: 'Metz' }, { id: 2, name: 'Cate' }],
+    ICO_SCARPA: () => '<svg></svg>',
+  });
+  const voci = nav();
+  const allenamenti = voci.filter(v => v[0].startsWith('#/allenamenti/'));
+  assert.equal(allenamenti.length, 2, 'gli atleti non sono due');
+  assert.deepEqual(allenamenti.map(v => v[2]), ['Allenamenti Metz', 'Allenamenti Cate']);
+  assert.deepEqual(allenamenti.map(v => v[3]), ['All.Metz', 'All.Cate']);
+  // Le altre voci sono gia' corte e non hanno un secondo nome: la barra usa
+  // quello lungo. Un nome corto uguale al lungo sarebbe una riga da tenere
+  // allineata a mano per sempre.
+  for (const v of voci.filter(v => !v[0].startsWith('#/allenamenti/')))
+    assert.equal(v[3], undefined, `«${v[2]}» ha un nome corto che non serve`);
+});
+
+test('il nome corto sta solo nella barra in basso', () => {
+  const f = app.slice(app.indexOf('function layout('));
+  const corpo = f.slice(0, f.indexOf('\n}'));
+  assert.match(corpo, /class="tabbar">\$\{barra\(true\)\}/, 'la barra in basso non chiede il nome corto');
+  assert.match(corpo, /class="nav">\$\{barra\(false\)\}/, 'la colonna del computer non chiede il nome lungo');
+  // La fascia in cima dice dove sei, e li' lo spazio c'e': nome lungo.
+  assert.match(corpo, /esc\(dove \|\| qui\[2\]\)/, 'la fascia in cima e\u0300 passata al nome corto');
+});
