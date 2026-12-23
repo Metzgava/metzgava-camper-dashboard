@@ -1271,3 +1271,31 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
   .giorno { min-height: 60px; }
   .calendario-testa, .calendario { gap: 5px; }
 }
+
+/* --- il popup di un giorno ------------------------------------------------ */
+.giorno-testa {
+  display: flex; align-items: center; gap: 10px;
+  padding: 14px 16px; border-radius: 14px 14px 0 0;
+}
+.giorno-testa .giorno-km { font-size: 13px; opacity: .85; }
+/* La ✕ eredita il colore della fascia, se no su uno sfondo scuro sparisce. */
+.giorno-testa .btn { margin-left: auto; color: inherit; border-color: currentColor; }
+.giorno-corpo { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+.giorno-dove { font-size: 14px; }
+.giorno-piede { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Una tappa messa da parte si vede, ma non si confonde con la strada vera:
+   sbiadirla e basta non basterebbe - la dicitura la dice a parole. */
+.item.messa-da-parte { opacity: .72; }
+.item.messa-da-parte > div { text-decoration: line-through; text-decoration-color: var(--muted); }
+.modal.giorno { padding: 0; max-width: 620px; width: 100%; }
+.modal.giorno .sezione { margin-top: 0; border: 1px solid var(--line); }
+/* Sul telefono il popup prende tutto lo schermo: un foglio centrato su 393 px
+   lascia margini che non servono a niente, e toglie righe a quel che si legge. */
+@media (max-width: 700px), (pointer: coarse) and (max-height: 560px) {
+  .modal.giorno {
+    max-width: none; width: 100%; height: 100dvh; max-height: 100dvh;
+    border-radius: 0; display: flex; flex-direction: column;
+  }
+  .modal.giorno .giorno-testa { border-radius: 0; position: sticky; top: 0; z-index: 2; }
+  .modal.giorno .giorno-corpo { overflow-y: auto; flex: 1; }
+}

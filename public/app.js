@@ -205,6 +205,12 @@ let portamiSullaMappa = null;
 // Lo stesso per «Solo questa». Ritorna false se quella cosa non ha niente da
 // disegnare, e chi chiama lo dice invece di lasciare una mappa vuota.
 let soloQuestoSullaMappa = null;
+// Lo stesso, ma per un giorno intero invece che per un punto solo: lo assegna
+// `viewTrip`, dove vivono la mappa e i suoi segnalibri.
+let soloIlGiornoSullaMappa = null;
+// Lo riempie il meteo. Finche' non c'e', il popup lascia il suo posto vuoto
+// invece di scrivere un tempo che non sa.
+let meteoNelPopup = null;
 
 // Una volta sola, qui al livello del file, e non dentro viewTrip: un
 // ascoltatore aggiunto li' si moltiplicherebbe a ogni ridisegno della pagina,
@@ -415,6 +421,126 @@ function calendarioDelViaggio(trip, giorni) {
 const FASCE_NOMI = ['meno di 20 km', 'da 20 a 100', 'da 100 a 300', 'da 300 a 500', 'oltre 500'];
 const legendaFasce = () => `<div class="calendario-legenda small muted">${FASCE_NOMI.map((t, i) =>
   `<span><i class="fascia-${i}"></i>${t}</span>`).join('')}</div>`;
+
+// **Le varianti di strada di un giorno.** Traslocano dalla pianificazione
+// dentro il popup, perche' e' li' che si guardano. Il legame non passa da
+// `percorsi.giorno_id`, che punta al giorno di un'ipotesi e non a un giorno
+// del calendario: passa da `legs.percorso_id`, cioe' dalla strada da cui
+// quella tappa e' nata. E' il legame che esiste davvero.
+function percorsiDelGiorno(g, percorsi) {
+  const id = new Set((g.tratte || []).map(t => t.percorso_id).filter(Boolean));
+  return (percorsi || []).filter(p => id.has(p.id));
+}
+
+// Una riga della strada del giorno. Le tappe **messe da parte** si vedono,
+// marcate: nasconderle farebbe sparire il fatto che per quel giorno si sta
+// ancora decidendo, e mostrarle come la strada vera sarebbe falso.
+function rigaTrattaDelGiorno(t) {
+  const fuori = t.scelta === false;
+  return `<div class="item${fuori ? ' messa-da-parte' : ''}">
+    <span>${MEZZO_ICONA[mezzoDi(t)] || MEZZI.camper[0]}</span>
+    <div style="flex:1">${esc(t.from_name || '?')} \u2192 ${esc(t.to_name || '?')}
+      ${fuori ? '<span class="small muted"> \u00b7 messa da parte</span>' : ''}</div>
+    <span class="small muted">${t.distance_km != null ? num(t.distance_km) + ' km' : '\u2014'}${t.duration_min ? ' \u00b7 ' + dur(t.duration_min * 60) : ''}</span>
+  </div>`;
+}
+
+// Il percorso del giorno su Google Maps: i punti delle sue tappe scelte, in
+// fila. Senza nemmeno due punti non c'e' un percorso da mostrare, e un link
+// che non porta da nessuna parte e' peggio di nessun link.
+function mapsDelGiorno(g) {
+  const punti = [];
+  for (const t of (g.tratte || []).filter(x => x.scelta !== false)) {
+    if (t.from_lat != null && t.from_lon != null) punti.push(t.from_lat + ',' + t.from_lon);
+    if (t.to_lat != null && t.to_lon != null) punti.push(t.to_lat + ',' + t.to_lon);
+  }
+  const unici = punti.filter((x, i) => x !== punti[i - 1]);
+  if (unici.length < 2) return null;
+  return 'https://www.google.com/maps/dir/' + unici.map(encodeURIComponent).join('/');
+}
+
+// **Il popup di un giorno.** In cima quel che si guarda sempre - il tempo, la
+// strada, dove si dorme - e sotto, in tendine col loro conto, tutto il resto.
+//
+// Le tendine nascono aperte solo dove c'e' spazio: su una tavoletta aprirle
+// una per una sarebbe lavoro inutile, su un telefono lasciarle aperte
+// rifarebbe il rotolo da cui si veniva.
+function apriGiorno(n, giorni, d) {
+  const g = (giorni || []).find(x => x.n === n);
+  if (!g) return;
+  const largo = typeof matchMedia === 'function' && matchMedia('(min-width: 1150px)').matches;
+  const ap = largo ? ' open' : '';
+  const soste = (d?.soste || []).filter(x => giornoDelViaggio(d.trip, x, 'from_date') === n);
+  const scelte = (g.tratte || []).filter(t => t.scelta !== false);
+  const vicine = soste.filter(x => x.alternativa);
+  const spese = (d?.expenses || []).filter(x => g.data && String(x.date).slice(0, 10) === g.data);
+  const varianti = percorsiDelGiorno(g, d?.percorsi);
+  const link = soste.filter(x => x.link || x.p4n_id);
+  const maps = mapsDelGiorno(g);
+  const nota = (d?.giornate || []).find(x => x.data === g.data);
+
+  const sezione = (chiave, ico, nome, quante, dentro) => quante || dentro
+    ? `<details class="sezione"${ap}><summary><span class="ico">${ico}</span><b>${nome}</b>
+      <span class="small muted">${cartellinoTendina(quante)}</span></summary>
+      <div class="sezione-corpo">${dentro}</div></details>`
+    : '';
+
+  const corpo = `<div class="giorno-testa fascia-${g.fascia ?? 0}">
+      <div><b>Giorno ${g.n}</b>${g.data ? ' \u00b7 ' + esc(fdate(g.data)) : ''}</div>
+      <div class="giorno-km">${g.km ? num(g.km) + ' km' : 'il camper sta fermo'}${g.muscoli ? ' \u00b7 ' + num(g.muscoli) + ' km a muscoli' : ''}</div>
+      <button type="button" class="btn icon ghost" data-chiudi title="Chiudi" aria-label="Chiudi">\u2715</button>
+    </div>
+    <div class="giorno-corpo">
+      <div class="giorno-meteo" data-meteo="${g.data || ''}"></div>
+      <div class="giorno-dove">${g.dove
+        ? '\ud83d\udecf\ufe0f <b>' + esc(g.dove) + '</b>'
+        : g.serveLetto
+          ? '\u26a0\ufe0f <b>Per questa notte non c\u2019\u00e8 ancora un posto scelto.</b>'
+            + (g.riserve ? ' <span class="small">Ci sono ' + g.riserve + ' riserve qui sotto fra cui scegliere.</span>'
+                        : ' <span class="small">E non ci sono nemmeno riserve.</span>')
+          : '<span class="muted">Per questa notte non serve un posto.</span>'}</div>
+      ${scelte.length || g.tratte.length
+        ? '<div class="list">' + g.tratte.map(rigaTrattaDelGiorno).join('') + '</div>'
+        : '<div class="small muted">Nessuna tratta in questo giorno.</div>'}
+      ${sezione('visite', '\ud83d\udccd', 'Visite e soste', soste.filter(x => !x.alternativa).length,
+        soste.filter(x => !x.alternativa).map(x => `<div class="item"><span>\ud83d\udccd</span>
+          <div style="flex:1">${esc(x.name || '?')}</div>${x.cost != null ? '<span class="small muted">' + eur(x.cost) + '</span>' : ''}</div>`).join(''))}
+      ${sezione('vicine', '\ud83d\udd0e', 'Le altre soste vicine', vicine.length,
+        vicine.map(x => `<div class="item"><span>\ud83d\udd0e</span><div style="flex:1">${esc(x.name || '?')}</div></div>`).join(''))}
+      ${sezione('spese', '\ud83d\udcb6', 'Spese del giorno', spese.length,
+        spese.map(x => `<div class="item"><div style="flex:1">${esc(x.category || x.note || 'spesa')}</div>
+          <span class="small muted">${eur(x.amount)}</span></div>`).join(''))}
+      ${sezione('strade', '\ud83d\udee3\ufe0f', 'Strade possibili', varianti.length,
+        varianti.map(v => `<div class="item"><div style="flex:1">${esc(v.nome || 'strada')}</div>
+          <span class="small muted">${esc(v.scelta || '')}</span></div>`).join(''))}
+      ${sezione('link', '\ud83d\udcce', 'Link del giorno', link.length,
+        link.map(x => `<div class="item"><div style="flex:1">${esc(x.name || '?')}</div>
+          ${x.link ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(x.link) + '">apri</a>' : ''}
+          ${x.p4n_id ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://park4night.com/it/place/' + encodeURIComponent(x.p4n_id) + '">park4night</a>' : ''}</div>`).join(''))}
+      ${nota && (nota.note || nota.stelle) ? sezione('diario', '\ud83d\udcd3', 'Diario del giorno', 1,
+        '<div class="small">' + esc(nota.note || '') + '</div>') : ''}
+      <div class="giorno-piede">
+        ${maps ? '<a class="btn sm" target="_blank" rel="noopener" href="' + maps + '">\ud83d\uddfa\ufe0f Il percorso su Google Maps</a>' : ''}
+        <button type="button" class="btn sm ghost" data-solo-giorno="${g.n}">\ud83d\udc41\ufe0f Solo questo giorno sulla mappa</button>
+      </div>
+    </div>`;
+
+  return modal(corpo, (bg, chiudi) => {
+    bg.querySelector('.modal')?.classList.add('giorno');
+    bg.querySelector('[data-chiudi]')?.addEventListener('click', chiudi);
+    // Esc: `modal` chiude gia' toccando fuori, ma non ascolta la tastiera.
+    // Chi apre un popup con le dita prova la \u2715, chi ha una tastiera prova Esc:
+    // mancarne uno vuol dire lasciare qualcuno chiuso dentro.
+    const tasto = e => { if (e.key === 'Escape') { chiudi(); document.removeEventListener('keydown', tasto); } };
+    document.addEventListener('keydown', tasto);
+    bg.querySelector('[data-solo-giorno]')?.addEventListener('click', () => {
+      chiudi();
+      document.removeEventListener('keydown', tasto);
+      soloIlGiornoSullaMappa?.(g);
+    });
+    meteoNelPopup?.(bg, g, d);
+  });
+}
 
 // **In che giorno del viaggio cade una cosa: il numero, o la data vera.**
 // Finche' la partenza non e' fissata un viaggio ha solo i numeri; una volta
@@ -4326,6 +4452,34 @@ function mappaDelViaggio(el, d, opz = {}) {
     return true;
   };
 
+  // **Tutto un giorno sulla mappa, non un punto solo.** Si prendono i
+  // segnalibri di tutte le tratte scelte di quel giorno e delle sue soste, e
+  // si accendono insieme. Se di quel giorno non c'e' niente di disegnabile si
+  // risponde di no invece di lasciare una mappa vuota senza dire perche': chi
+  // chiama lo dice a parole.
+  soloIlGiornoSullaMappa = g => {
+    const chiavi = [
+      ...(g.tratte || []).filter(t => t.scelta !== false).map(t => chiaveMappa('tappa', t.id)),
+      ...(g.sosta ? [chiaveMappa('sosta', g.sosta.id)] : []),
+    ].filter(Boolean);
+    const trovati = chiavi.map(k => segnalibri.get(k)).filter(b => b && b.oggetti?.length);
+    if (!trovati.length) {
+      toast('Questo giorno non ha ancora niente da mostrare sulla mappa', true);
+      return false;
+    }
+    solo = null;
+    voci.forEach(v => v.classList.remove('spento', 'acceso'));
+    Object.values(strati).forEach(x => map.removeLayer(x));
+    soloGruppo.clearLayers();
+    trovati.forEach(b => b.oggetti.forEach(o => soloGruppo.addLayer(o)));
+    document.body.classList.add('una-sola-in-mappa');
+    map.fitBounds(trovati.flatMap(b => b.punti), { padding: [40, 40], maxZoom: 15 });
+    adattaAltezzaMappa();
+    map.invalidateSize();
+    el.closest('.card')?.scrollIntoView({ block: 'start' });
+    return true;
+  };
+
   // «Solo questa»: spegne tutto il viaggio e lascia accesa una cosa sola, con
   // sotto i suoi numeri e, in chiaro, che il resto e' spento. Senza quella
   // riga i numeri della targa si leggerebbero come i numeri del viaggio: e'
@@ -4756,6 +4910,7 @@ async function viewTrip(id) {
   // L'evento toggle di <details> non risale: va attaccato a ciascuno, e
   // riattaccato a ogni disegno perche' la lista delle soste si rifa'.
   $$('[data-riserve]').forEach(x => x.ontoggle = () => ricordaAperto(id, x.dataset.riserve, x.open));
+  $$('[data-giorno]').forEach(b => b.onclick = () => apriGiorno(+b.dataset.giorno, giorniDelCalendario, d));
   if (tendinaAperta) apriTendina(id, tendinaAperta);
 
   // Azioni
