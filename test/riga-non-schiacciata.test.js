@@ -364,3 +364,64 @@ test('il nome del posto nella cella non eredita l\u2019intestazione dell\u2019ap
   assert.doesNotMatch(css, /\.giorno \.dove/,
     'restano regole appese al vecchio nome');
 });
+
+// ---------- Il calendario anche dove si pianifica ----------
+// Stava solo sulla pagina del viaggio perche' la richiesta di dicembre
+// descriveva quella pagina. Ma i giorni **sono** il piano: il colore dice i
+// chilometri di quel giorno, e serve mentre si decide, non dopo. La
+// pianificazione e' la pagina che si apre ogni volta.
+//
+// Va dopo «Il giro», che e' dove sta la mappa: cosi' anche li' l'ordine
+// resta riquadri, mappa, calendario.
+test('la pianificazione mostra il calendario, dopo «Il giro»', () => {
+  const i = app.indexOf('async function viewPianifica(');
+  const corpo = app.slice(i, app.indexOf('\nasync function ', i + 10));
+  const giro = corpo.indexOf('${sezioneGiro}');
+  const cal = corpo.indexOf('${calendarioQui}');
+  assert.ok(giro > 0, 'non trovo «Il giro» nella pagina');
+  assert.ok(cal > 0, 'la pianificazione non mostra il calendario');
+  assert.ok(cal > giro,
+    'il calendario viene prima della mappa del giro: l\u2019ordine e\u2019 riquadri, mappa, calendario');
+  assert.match(corpo, /calendarioDelViaggio\(trip,\s*giorniDelViaggio\(trip, legs, soste\)\)/,
+    'il calendario va costruito con gli stessi giorni della pagina del viaggio, non con un conto a parte');
+});
+
+// Un viaggio in preparazione spesso la data di partenza non ce l'ha ancora:
+// il calendario lo dice gia' da se' («arriva con la data di partenza», col
+// tasto per fissarla), e quella e' la ragione per cui si puo' mettere qui
+// senza inventare una settimana che nessuno ha deciso.
+test('senza data di partenza il calendario dice che manca, non la indovina', () => {
+  const f = dichiarazione(app, 'calendarioDelViaggio');
+  assert.match(f, /if \(!trip\?\.start_date\) return/,
+    'senza data il calendario proverebbe a disporre i giorni: inventerebbe i giorni della settimana');
+  assert.match(f, /partenzaForm|Fissa la partenza/,
+    'la fascia spiega come fare ma non da\u2019 il modo di farlo');
+});
+
+// Due significati per lo stesso attributo. Nel calendario la cella e'
+// `data-giorno="5"` (il numero del giorno); nella pianificazione
+// `data-giorno="legs:123"` e' il tasto «che giorno e' questa tappa?». Il
+// gestore della pianificazione prende **ogni** `[data-giorno]`: con il
+// calendario in pagina, toccare un giorno avrebbe aperto «Che giorno del
+// viaggio e'?» con dove="5" e quale=undefined.
+test('nella pianificazione i due «giorno» non si pestano i piedi', () => {
+  const i = app.indexOf('async function viewPianifica(');
+  const corpo = app.slice(i, app.indexOf('\nasync function ', i + 10));
+  assert.doesNotMatch(corpo, /\$\$\('\[data-giorno\]'\)/,
+    'il gestore prende ogni [data-giorno]: cattura anche le celle del calendario');
+  assert.match(app, /data-giorno-quale=/,
+    'il tasto «che giorno e\u2019 questa tappa?» deve avere un attributo suo');
+});
+
+// Il popup del giorno legge spese, giornate e percorsi. La pianificazione
+// non li carica: aprirlo con quello che ha in mano direbbe «nessuna spesa»
+// dove le spese non sono state nemmeno chieste - la bugia che rassicura.
+// Quindi la cella, da qui, si prende prima i dati veri del viaggio.
+test('dalla pianificazione il popup del giorno usa i dati veri', () => {
+  const i = app.indexOf('async function viewPianifica(');
+  const corpo = app.slice(i, app.indexOf('\nasync function ', i + 10));
+  const g = corpo.match(/\.calendario \[data-giorno\][^]{0,600}/);
+  assert.ok(g, 'le celle del calendario non hanno un gestore: sarebbero tasti che non fanno niente');
+  assert.match(g[0], /api\('\/trips\/' \+ id\)|api\(`\/trips\/\$\{id\}`\)/,
+    'il popup verrebbe aperto coi dati della pianificazione, che non portano le spese');
+});

@@ -2411,12 +2411,22 @@ async function viewPianifica(id) {
   // Il giorno di una tappa: una data vera se c'e', altrimenti il numero
   // teorico, altrimenti niente - e «niente» va detto, non lasciato in bianco.
   const quando = (data, giorno) => data ? fdate(data) : giorno ? `giorno ${giorno}` : 'giorno da decidere';
-  const tastoGiorno = (dove, x) => `<button class="btn ghost icon" data-giorno="${dove}:${x.id}" data-ora="${x.giorno || ''}" title="${x.giorno ? `È il giorno ${x.giorno}` : 'Metti il numero del giorno'}">${x.date || x.from_date ? '📅' : x.giorno ? `${x.giorno}°` : '📅'}</button>`;
+  const tastoGiorno = (dove, x) => `<button class="btn ghost icon" data-giorno-quale="${dove}:${x.id}" data-ora="${x.giorno || ''}" title="${x.giorno ? `È il giorno ${x.giorno}` : 'Metti il numero del giorno'}">${x.date || x.from_date ? '📅' : x.giorno ? `${x.giorno}°` : '📅'}</button>`;
   // La spunta: «è questa quella scelta?». Vuota, la tappa resta scritta ma esce
   // dai conti, dal totale in mappa e dal filmato: così si tengono due strade
   // per lo stesso giorno senza che il totale le sommi tutte e due.
   const spuntaScelta = l => `<label class="spunta-scelta" title="${l.scelta === false ? 'Messa da parte: i suoi chilometri non contano' : 'È la tappa scelta'}"><input type="checkbox" aria-label="\u00c8 questa la tappa scelta" data-tappa-scelta="legs:${l.id}" ${l.scelta === false ? '' : 'checked'}></label>`;
   const numerati = legs.filter(l => l.giorno).length + soste.filter(x => x.giorno).length;
+
+  // **Il calendario anche qui.** I giorni sono il piano: il colore dice i
+  // chilometri di quel giorno, e serve mentre si decide. Stessa funzione e
+  // stessi giorni della pagina del viaggio - non un conto a parte, che
+  // prima o poi direbbe un numero diverso dall'altra pagina.
+  // Senza data di partenza non inventa niente: dice che manca e offre il
+  // tasto per fissarla.
+  // Il contenitore e' una griglia e le sezioni vicine si prendono tutta la
+  // riga: senza questa fascia il calendario finirebbe in mezza colonna.
+  const calendarioQui = `<div style="grid-column:1/-1">${calendarioDelViaggio(trip, giorniDelViaggio(trip, legs, soste))}</div>`;
 
   const sezioneGiro = `<div class="card pad-0" style="grid-column:1/-1">
     <div class="row between" style="padding:14px 16px 6px;gap:8px;flex-wrap:wrap"><h2>🧭 Il giro</h2>
@@ -2584,6 +2594,7 @@ async function viewPianifica(id) {
     ${schedaLavagnaDentro(trip, viste, soste)}
     ${sezioneStrade}
     ${sezioneGiro}
+    ${calendarioQui}
     ${sezioneBudget}
     ${sezioneRoba}
     ${sezioneSapere}
@@ -3146,8 +3157,10 @@ function ganciPianifica(id, d) {
   // porta la sua data, cosi' «giorno 13» si sceglie senza contare dalla
   // partenza. Trenta voci come minimo, perche' un viaggio in costruzione non
   // ha ancora ne' date ne' tappe e la tendina sarebbe vuota.
-  $$('[data-giorno]').forEach(b => b.onclick = () => {
-    const [dove, quale] = b.dataset.giorno.split(':');
+  // `data-giorno-quale`, non `data-giorno`: quello e' il numero del giorno
+  // nella cella del calendario, che adesso sta in questa stessa pagina.
+  $$('[data-giorno-quale]').forEach(b => b.onclick = () => {
+    const [dove, quale] = b.dataset.giornoQuale.split(':');
     const voci = giorniPerTendina(d.trip, Math.max(d.numeri?.giorni_teorici || 0, giorniViaggio(d.trip), 30));
     const ora = b.dataset.ora || '';
     modal(`<h2>\ud83d\udcc5 Che giorno del viaggio è?</h2>
@@ -3210,6 +3223,13 @@ function ganciPianifica(id, d) {
   }));
 
   // ---- i giorni ----
+  $$('.calendario [data-giorno]').forEach(b => b.onclick = safe(async () => {
+    // Il popup legge spese, giornate e percorsi: roba che sta nel viaggio,
+    // non nella pianificazione. Se lo aprissimo con quello che abbiamo qui
+    // direbbe «nessuna spesa» dove le spese non le abbiamo nemmeno chieste.
+    const pieno = await api('/trips/' + id);
+    apriGiorno(+b.dataset.giorno, giorniDelViaggio(pieno.trip, pieno.legs, pieno.soste || []), pieno);
+  }));
   $$('[data-giorno-piu]').forEach(b => b.onclick = () => giornoForm(+b.dataset.giornoPiu, null, rifai));
   const giornoSuo = n => (d.ipotesi || []).flatMap(i => i.giorni || []).find(g => g.id === +n);
   $$('[data-giorno-cambia]').forEach(b => b.onclick = () => giornoForm(null, giornoSuo(b.dataset.giornoCambia), rifai));

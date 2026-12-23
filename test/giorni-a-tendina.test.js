@@ -46,7 +46,9 @@ test('il cambio dell\u2019ora non fa sparire un giorno', () => {
 });
 
 test('la tendina ha preso il posto della finestrella', () => {
-  const i = app.indexOf('data-giorno]');
+  // `data-giorno-quale`: da quando il calendario sta anche nella
+  // pianificazione, `data-giorno` da solo trova prima le sue celle.
+  const i = app.indexOf('data-giorno-quale]');
   const corpo = app.slice(i, i + 1200);
   assert.ok(!/promptDlg\('\u{1F4C5} Che giorno/u.test(corpo), 'si batte ancora un numero a mano');
   assert.match(corpo, /giorniPerTendina/, 'la tendina non usa l\u2019elenco dei giorni');
