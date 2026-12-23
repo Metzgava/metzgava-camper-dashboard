@@ -1055,6 +1055,11 @@ input[type=checkbox], input[type=radio] { width: auto; }
    `min-width: 0` una tabella o una riga lunga dentro una tendina la farebbe
    allargare oltre la sua meta', spingendo la mappa fuori. */
 .banco-lato { min-width: 0; }
+/* `scroll-margin-top: 52px` viveva fra le regole delle vecchie schede ed e'
+   morto con loro: ogni scrollIntoView verso la mappa - compreso quello di
+   «solo questo giorno», che e' l'azione nuova del popup - lasciava i primi
+   52 px di mappa sotto la fascia che resta appiccicata in cima. */
+.banco-viaggio { scroll-margin-top: 52px; }
 @media (min-width: 1150px) {
   /* **La colonna sta dentro una schermata.** Appiccicare una colonna piu' alta
      dello schermo non serve a niente: si ferma col bordo di sotto, e la mappa
@@ -1292,8 +1297,32 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
 .giorno .numero { font-weight: 600; font-size: 15px; line-height: 1.1; }
 /* I chilometri **scritti**: il colore da solo e' un codice da indovinare, e
    non dice niente a chi i colori non li distingue. */
-.giorno .km { font-size: 11px; opacity: .85; line-height: 1.1; }
+/* Niente opacity: si applica al testo sopra il suo stesso sfondo, e il
+   contrasto vero scendeva sotto il 4,5:1 su due fasce - proprio sulla riga
+   che sta li' perche' il colore non sia l'unica cosa che parla. */
+.giorno .km { font-size: 11px; line-height: 1.1; }
 .giorno .segni { font-size: 10px; line-height: 1; }
+/* **Il nome del posto, dentro la cella.** E' la ragione per cui questa forma
+   di calendario e' stata scelta al posto della striscia: ci sta dentro senza
+   aprire niente. Due righe al massimo, poi si taglia: un nome lungo che manda
+   a capo quattro volte sfonderebbe la griglia. */
+.giorno .dove {
+  font-size: 10px; line-height: 1.15; text-align: center; width: 100%;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; word-break: break-word;
+}
+/* Sul telefono il nome cade e restano numero e chilometri: in 44 px di cella
+   un nome a due righe non ci sta, e stringerlo lo renderebbe illeggibile. */
+@media (max-width: 700px) { .giorno .dove { display: none; } }
+
+/* **Un giorno di cui non si sa quanto si guida** non prende il colore del
+   riposo: prende il tratteggio del «non lo so», che non somiglia a nessuna
+   delle cinque fasce. */
+.fascia-ignota {
+  background: repeating-linear-gradient(135deg, var(--bg-2) 0 6px, var(--card) 6px 12px);
+  color: var(--fg); box-shadow: inset 0 0 0 1px var(--line);
+}
+
 .calendario-legenda {
   display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 0 16px 14px;
   align-items: center;
@@ -1314,7 +1343,7 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
   display: flex; align-items: center; gap: 10px;
   padding: 14px 16px; border-radius: 14px 14px 0 0;
 }
-.giorno-testa .giorno-km { font-size: 13px; opacity: .85; }
+.giorno-testa .giorno-km { font-size: 13px; }
 /* La ✕ eredita il colore della fascia, se no su uno sfondo scuro sparisce. */
 .giorno-testa .btn { margin-left: auto; color: inherit; border-color: currentColor; }
 .giorno-corpo { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }

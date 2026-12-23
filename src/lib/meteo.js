@@ -70,7 +70,13 @@ export function sorgenteMeteo(lat, lon, giorno, adesso = Date.now()) {
     // il tempo che ha fatto, non quello che si prevedeva.
     const base = uk ? 'https://api.open-meteo.com/v1/forecast?models=ukmo_seamless&'
                     : 'https://api.open-meteo.com/v1/forecast?';
-    return { tipo: distanza < 0 ? 'osservazione' : 'previsione',
+    // **Oggi non e' ancora un fatto.** Il confine stava a mezzogiorno UTC:
+    // dopo le 12 il giorno in corso risultava passato, e quel che torna
+    // dall'endpoint delle previsioni - che per oggi e' in buona parte
+    // previsione - veniva salvato come osservazione. E un'osservazione non si
+    // riscrive mai, quindi restava li' per sempre a dire «il tempo di quel
+    // giorno». Serve che il giorno sia finito, non che sia cominciato.
+    return { tipo: distanza < -1 ? 'osservazione' : 'previsione',
       url: `${base}latitude=${lat}&longitude=${lon}&start_date=${giorno}&end_date=${giorno}&${campi}` };
   }
   // Oltre l'orizzonte: la media di quel giorno negli anni passati. Non e' una
@@ -89,7 +95,11 @@ export function dettoMeteo(tipo, presoAt) {
   if (tipo === 'media') return 'di solito qui in questo periodo · non è una previsione';
   const q = presoAt ? new Date(presoAt) : null;
   const quando = q && Number.isFinite(q.getTime())
-    ? ' · letta ' + q.toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    ? ' · letta ' + q.toLocaleString('it-IT', { day: 'numeric', month: 'short',
+      // Il server gira con l'orologio su UTC: senza dire il fuso, l'ora
+      // della lettura arriva indietro di un'ora o due. La convenzione il
+      // progetto ce l'ha gia' (src/routes/workouts.js).
+      hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })
     : '';
   return 'previsione' + quando;
 }
@@ -127,7 +137,7 @@ export async function meteoDelGiorno(lat, lon, giorno) {
     return gia ? vestito(gia) : null;
   }
 
-  const riga = quale.tipo === 'media' ? mediaDegliAnni(d) : {
+  const riga = quale.tipo === 'media' ? mediaDegliAnni(d, g) : {
     codice: d?.daily?.weather_code?.[0] ?? null,
     tmin: d?.daily?.temperature_2m_min?.[0] ?? null,
     tmax: d?.daily?.temperature_2m_max?.[0] ?? null,
@@ -151,11 +161,23 @@ export async function meteoDelGiorno(lat, lon, giorno) {
 // La media dei maggi passati: non e' una previsione e non vuole somigliarci.
 // Il codice del tempo e' quello che ricorre di piu'; le temperature sono la
 // media. Se l'archivio non da' niente, niente.
-function mediaDegliAnni(d) {
+//
+// **Solo i giorni che combaciano.** L'archivio chiesto fra due date torna
+// tutti i giorni in mezzo: per il 15 maggio 2027 sono 1462 giorni, inverni
+// compresi. Mediarli tutti dava 7/12 gradi su Skye invece degli 8/16 dei soli
+// 15 maggio - quattro gradi di massima in meno, e l'icona presa dalla neve dei
+// giorni intorno. Chi legge «di solito qui in questo periodo» si attrezza per
+// quei numeri, quindi il verso dell'errore conta: a luglio in Grecia lo stesso
+// conto avrebbe detto piu' fresco del vero, cioe' il verso che rassicura.
+export function mediaDegliAnni(d, giorno) {
   const giorni = d?.daily;
-  const codici = (giorni?.weather_code || []).filter(x => x != null);
-  const min = (giorni?.temperature_2m_min || []).filter(x => x != null);
-  const max = (giorni?.temperature_2m_max || []).filter(x => x != null);
+  const quando = (giorni?.time || []);
+  const mg = String(giorno || '').slice(5);
+  const quali = quando.map((x, i) => String(x).slice(5) === mg ? i : -1).filter(i => i >= 0);
+  const prendi = campo => quali.map(i => (giorni?.[campo] || [])[i]).filter(x => x != null);
+  const codici = prendi('weather_code');
+  const min = prendi('temperature_2m_min');
+  const max = prendi('temperature_2m_max');
   if (!codici.length && !max.length) return null;
   const conti = new Map();
   for (const c of codici) conti.set(c, (conti.get(c) || 0) + 1);

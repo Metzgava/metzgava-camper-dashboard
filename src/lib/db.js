@@ -847,14 +847,28 @@ export async function migrate() {
     tmin REAL,
     tmax REAL,
     preso_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- Dichiarata **qui dentro**, non solo nell'ALTER piu' sotto: una chiave
+    -- primaria che nomina una colonna assente fa cadere il CREATE, e con tutto
+    -- il DDL in una transazione sola cade l'intera migrazione - su un database
+    -- nuovo non veniva creata nessuna tabella e il server usciva con 1. Si
+    -- vedeva solo partendo da vuoto, mai su un database che ce l'aveva gia'.
+    tipo TEXT NOT NULL DEFAULT 'osservazione',
     PRIMARY KEY (lat, lon, giorno, tipo)
   );
 
   ALTER TABLE meteo ADD COLUMN IF NOT EXISTS tipo TEXT NOT NULL DEFAULT 'osservazione';
   -- La chiave vecchia non comprende il tipo: finche' resta, scrivere una
   -- previsione su un punto-giorno che ha gia' un'osservazione la cancella.
-  ALTER TABLE meteo DROP CONSTRAINT IF EXISTS meteo_pkey;
-  ALTER TABLE meteo ADD PRIMARY KEY (lat, lon, giorno, tipo);
+  -- Solo se la chiave vecchia e' ancora quella a tre colonne: senza questa
+  -- guardia il vincolo veniva buttato e rifatto a ogni avvio, e ogni riavvio
+  -- ricostruiva l'indice prendendosi un lucchetto esclusivo sulla tabella.
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'meteo_pkey'
+               AND array_length(conkey, 1) = 3) THEN
+      ALTER TABLE meteo DROP CONSTRAINT meteo_pkey;
+      ALTER TABLE meteo ADD PRIMARY KEY (lat, lon, giorno, tipo);
+    END IF;
+  END $$;
 
   CREATE INDEX IF NOT EXISTS idx_expenses_trip ON expenses(trip_id);
   -- Serve a dire in fretta di che viaggio e' un file, quando a chiederlo e' un ospite

@@ -405,18 +405,56 @@ const conIlCamper = tappe => (tappe || []).filter(l => !A_MUSCOLI.has(mezzoDi(l)
 function daCollocare(trip, legs, soste) {
   const { tappe, fermate } = senzaGiorno(trip, legs, soste);
   if (!tappe.length && !fermate.length) return '';
+  // `dove` e' la strada della rotta che scrive il giorno: la stessa che usa la
+  // pianificazione (`/legs/<id>/giorno`, `/stops/<id>/giorno`).
   const voci = [
-    ...tappe.map(l => ({ che: 'tappa', nome: (l.from_name || '?') + ' \u2192 ' + (l.to_name || '?'),
+    ...tappe.map(l => ({ che: 'tappa', dove: 'legs', id: l.id,
+      nome: (l.from_name || '?') + ' \u2192 ' + (l.to_name || '?'),
       ico: MEZZO_ICONA[mezzoDi(l)] || MEZZI.camper[0] })),
-    ...fermate.map(x => ({ che: 'sosta', nome: x.name || '?', ico: '\ud83d\udccd' })),
+    ...fermate.map(x => ({ che: 'sosta', dove: 'stops', id: x.id, nome: x.name || '?', ico: '\ud83d\udccd' })),
   ];
   return `<div class="card" style="margin-top:14px;border-left:3px solid var(--warn)">
     <b>\ud83d\uddc2\ufe0f Da collocare</b>
     <div class="small muted" style="margin:4px 0 8px">Queste ${voci.length} cose non hanno ancora un giorno,
       quindi non stanno in nessuna cella del calendario.</div>
+    <!-- **E da qui si puo' dargliene uno.** Una fascia che dice «queste cose
+         non hanno un giorno» e non offre il modo di darglielo manda a cercare
+         altrove quel che poteva fare qui: il tasto sta accanto alla cosa. -->
     <div class="list">${voci.map(v => `<div class="item"><span>${v.ico}</span>
       <div style="flex:1">${esc(v.nome)}</div>
-      <span class="small muted">${v.che}</span></div>`).join('')}</div>
+      <span class="small muted">${v.che}</span>
+      <button type="button" class="btn sm ghost" data-dai-giorno="${v.dove}:${v.id}"
+        title="Dai un giorno a questa ${v.che}">\ud83d\udcc5 Dagli un giorno</button></div>`).join('')}</div>
+  </div>`;
+}
+
+// **Il preventivo, dentro la pagina del viaggio.** `budgetDi` tornava gia' al
+// browser ma non veniva disegnato da nessuna parte: sei query per niente, e la
+// tendina diceva «nessuna» anche con otto voci di preventivo dentro. Il
+// preventivo e' quel che si pensa di spendere, le spese sono quel che si e'
+// speso: stanno nella stessa tendina perche' si guardano insieme, ma separati
+// perche' confonderli vorrebbe dire credere di aver gia' pagato.
+//
+// Una voce senza importo si vede lo stesso, con la sua nota al posto del
+// numero: e' li' che sta scritto perche' non si sa ancora, e cancellarla
+// farebbe sparire la domanda insieme alla risposta mancante.
+function elencoBudget(budget) {
+  const voci = budget?.voci || [];
+  if (!voci.length) return '';
+  const totale = voci.reduce((a, v) => a + (Number(v.importo) || 0), 0);
+  const senzaNumero = voci.filter(v => v.importo == null).length;
+  return `<div class="card pad-0" style="margin-top:12px">
+    <div class="row between" style="padding:14px 16px 6px"><h2>\ud83e\uddfe Preventivo</h2>
+      <span class="small muted">quel che pensiamo di spendere</span></div>
+    <div class="list">${voci.map(v => `<div class="item">
+      <div style="flex:1">${esc(v.categoria || 'voce')}
+        ${v.calcolata ? '<span class="small muted">\u00b7 contata da s\u00e9</span>' : ''}
+        ${v.nota ? '<div class="small muted">' + esc(v.nota) + '</div>' : ''}</div>
+      <span class="small${v.importo == null ? ' muted' : ''}">${v.importo == null ? 'non si sa ancora' : eur(v.importo)}</span>
+    </div>`).join('')}</div>
+    <div class="row between" style="padding:10px 16px 14px">
+      <b>Totale preventivato</b><b>${eur(totale)}</b></div>
+    ${senzaNumero ? `<div class="small muted" style="padding:0 16px 14px">\u26a0\ufe0f ${senzaNumero} ${senzaNumero === 1 ? 'voce non ha' : 'voci non hanno'} ancora un importo: il totale e\u2019 piu\u2019 basso del vero.</div>` : ''}
   </div>`;
 }
 
@@ -426,6 +464,11 @@ function calendarioDelViaggio(trip, giorni) {
       <b>\ud83d\udcc5 Il calendario arriva con la data di partenza.</b>
       <div class="small muted" style="margin-top:6px">Questo viaggio ha ${esc(trip?.quando_circa || 'solo un periodo di massima')},
       e i giorni della settimana non si possono indovinare. Fissa la partenza e i ${giorni.length} giorni si dispongono da s\u00e9.</div>
+      <!-- Il tasto, non solo la spiegazione: una fascia che dice come fare e
+           non da' il modo di farlo manda a cercare altrove quel che poteva
+           offrire qui. La funzione partenzaForm esiste gia' ed e' riusabile. -->
+      <button type="button" class="btn sm primary" id="fissa-partenza-calendario"
+        style="margin-top:10px">\ud83d\udcc5 Fissa la partenza</button>
     </div></div>`;
   // Lunedi' e' la prima colonna: getUTCDay() da' 0 alla domenica.
   const colonnaDi = data => (new Date(data + 'T00:00:00Z').getUTCDay() + 6) % 7;
@@ -436,10 +479,18 @@ function calendarioDelViaggio(trip, giorni) {
     const segni = [...g.altri.map(m => MEZZO_ICONA[m] || ''),
       g.muscoli > 0 ? (g.tratte.some(t => mezzoDi(t) === 'bici') ? MEZZI.bici[0] : MEZZI.piedi[0]) : '',
       g.serveLetto ? '\u26a0\ufe0f' : ''].filter(Boolean).join('');
-    return `<button type="button" class="giorno fascia-${g.fascia ?? 0}" data-giorno="${g.n}"
+    // I chilometri: un numero quando c'e', «fermo» per uno zero conosciuto,
+    // «?» quando nessuna tappa dice quanto. Tre cose diverse, tre scritte.
+    const scrittaKm = g.km === null ? '?' : g.km ? num(g.km) + ' km' : 'fermo';
+    // **Il nome del posto in chiaro**, non solo nel suggerimento: col dito un
+    // `title` non esiste, e questa forma di calendario era stata scelta al
+    // posto della striscia proprio perche' «ci sta dentro il nome del posto
+    // senza aprire niente». Sul telefono cade, e resta il numero coi km.
+    return `<button type="button" class="giorno fascia-${g.fascia === null ? 'ignota' : g.fascia}" data-giorno="${g.n}"
       title="${esc('Giorno ' + g.n + (g.dove ? ' \u00b7 ' + g.dove : g.serveLetto ? ' \u00b7 manca un posto per la notte' : ''))}">
       <span class="numero">${Number(g.data.slice(8, 10))}</span>
-      <span class="km">${g.km ? num(g.km) + ' km' : '\u2014'}</span>
+      <span class="km">${scrittaKm}</span>
+      ${g.dove ? `<span class="dove">${esc(g.dove)}</span>` : ''}
       ${segni ? `<span class="segni">${segni}</span>` : ''}
     </button>`;
   }).join('');
@@ -515,11 +566,14 @@ function apriGiorno(n, giorni, d) {
   const maps = mapsDelGiorno(g);
   const nota = (d?.giornate || []).find(x => x.data === g.data);
 
-  const sezione = (chiave, ico, nome, quante, dentro) => quante || dentro
-    ? `<details class="sezione"${ap}><summary><span class="ico">${ico}</span><b>${nome}</b>
+  // **Una tendina vuota si vede, ed e' scritto che e' vuota.** Sparire e' il
+  // modo piu' veloce per far credere che una cosa non si possa fare: chi non
+  // vede «Spese del giorno» non pensa «non ce ne sono», pensa che le spese di
+  // un giorno non si possano guardare. Il cartellino dice «nessuna».
+  const sezione = (chiave, ico, nome, quante, dentro) =>
+    `<details class="sezione${quante ? '' : ' vuota'}"${quante ? ap : ''}><summary><span class="ico">${ico}</span><b>${nome}</b>
       <span class="small muted">${cartellinoTendina(quante)}</span></summary>
-      <div class="sezione-corpo">${dentro}</div></details>`
-    : '';
+      <div class="sezione-corpo">${quante ? dentro : '<div class="small muted">Niente in questo giorno.</div>'}</div></details>`;
 
   const corpo = `<div class="giorno-testa fascia-${g.fascia ?? 0}">
       <div><b>Giorno ${g.n}</b>${g.data ? ' \u00b7 ' + esc(fdate(g.data)) : ''}</div>
@@ -530,6 +584,14 @@ function apriGiorno(n, giorni, d) {
       <div class="giorno-meteo" data-meteo="${g.data || ''}"></div>
       <div class="giorno-dove">${g.dove
         ? '\ud83d\udecf\ufe0f <b>' + esc(g.dove) + '</b>'
+          // **Un letto in forse non si legge come un letto sicuro.** Tutto il
+          // resto dell'app mette questo cartellino accanto a una cosa da
+          // confermare; su quella che adesso e' la superficie principale
+          // mancava, e una sosta scelta ma incerta si leggeva come certa.
+          + (g.sosta?.da_confermare ? ' <span class="badge warn">da confermare</span>' : '')
+          + (g.sosta?.kind_label || g.sosta?.kind
+              ? ' <span class="small muted">\u00b7 ' + esc(g.sosta.kind_label || g.sosta.kind) + '</span>' : '')
+          + (g.sosta?.motivo ? '<div class="small muted" style="margin-top:3px">' + esc(g.sosta.motivo) + '</div>' : '')
         : g.serveLetto
           ? '\u26a0\ufe0f <b>Per questa notte non c\u2019\u00e8 ancora un posto scelto.</b>'
             + (g.riserve ? ' <span class="small">Ci sono ' + g.riserve + ' riserve qui sotto fra cui scegliere.</span>'
@@ -553,8 +615,8 @@ function apriGiorno(n, giorni, d) {
         link.map(x => `<div class="item"><div style="flex:1">${esc(x.name || '?')}</div>
           ${x.link ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="' + esc(x.link) + '">apri</a>' : ''}
           ${x.p4n_id ? '<a class="btn sm ghost" target="_blank" rel="noopener" href="https://park4night.com/it/place/' + encodeURIComponent(x.p4n_id) + '">park4night</a>' : ''}</div>`).join(''))}
-      ${nota && (nota.note || nota.stelle) ? sezione('diario', '\ud83d\udcd3', 'Diario del giorno', 1,
-        '<div class="small">' + esc(nota.note || '') + '</div>') : ''}
+      ${sezione('diario', '\ud83d\udcd3', 'Diario del giorno', nota && (nota.note || nota.stelle) ? 1 : 0,
+        '<div class="small">' + esc(nota?.note || '') + '</div>')}
       <div class="giorno-piede">
         ${maps ? '<a class="btn sm" target="_blank" rel="noopener" href="' + maps + '">\ud83d\uddfa\ufe0f Il percorso su Google Maps</a>' : ''}
         <button type="button" class="btn sm ghost" data-solo-giorno="${g.n}">\ud83d\udc41\ufe0f Solo questo giorno sulla mappa</button>
@@ -563,15 +625,19 @@ function apriGiorno(n, giorni, d) {
 
   return modal(corpo, (bg, chiudi) => {
     bg.querySelector('.modal')?.classList.add('giorno');
-    bg.querySelector('[data-chiudi]')?.addEventListener('click', chiudi);
+    // Un solo modo di andarsene, qualunque strada si prenda: chiudendo con la
+    // \u2715 o toccando fuori, l'ascoltatore di Esc restava attaccato a
+    // `document` per sempre, e se ne accumulava uno per ogni giorno aperto.
+    const via = () => { document.removeEventListener('keydown', tasto); chiudi(); };
+    bg.querySelector('[data-chiudi]')?.addEventListener('click', via);
+    bg.addEventListener('click', e => { if (e.target === bg) document.removeEventListener('keydown', tasto); });
     // Esc: `modal` chiude gia' toccando fuori, ma non ascolta la tastiera.
     // Chi apre un popup con le dita prova la \u2715, chi ha una tastiera prova Esc:
     // mancarne uno vuol dire lasciare qualcuno chiuso dentro.
-    const tasto = e => { if (e.key === 'Escape') { chiudi(); document.removeEventListener('keydown', tasto); } };
+    const tasto = e => { if (e.key === 'Escape') { document.removeEventListener('keydown', tasto); chiudi(); } };
     document.addEventListener('keydown', tasto);
     bg.querySelector('[data-solo-giorno]')?.addEventListener('click', () => {
-      chiudi();
-      document.removeEventListener('keydown', tasto);
+      via();
       soloIlGiornoSullaMappa?.(g);
     });
     meteoNelPopup?.(bg, g, d);
@@ -640,8 +706,22 @@ const giorniDelViaggio = (trip, legs, soste) => {
     // Solo le tappe scelte entrano nei conti: e' la regola di tutto il
     // progetto, e il colore della cella non fa eccezione.
     const scelte = sue.filter(l => l.scelta !== false);
-    const km = scelte.filter(l => mezzoDi(l) === 'camper')
-      .reduce((t, l) => t + (Number(l.distance_km) || 0), 0);
+    // **Uno zero conosciuto non e' un chilometraggio ignoto.** Sommare con
+    // `|| 0` una tappa senza distanza faceva restare `km` un numero, quindi
+    // `fasciaKm` non tornava mai `null` e la cella prendeva la fascia 0 -
+    // «meno di 20 km», cioe' giorno di riposo. Era proprio il caso per cui
+    // `fasciaKm(null) -> null` era stato scritto, e qui non ci si passava mai.
+    //
+    // Nessuna tappa in camper: zero vero, il camper sta fermo. Tappe che non
+    // dicono quanto: non lo so, e si dice.
+    const inCamper = scelte.filter(l => mezzoDi(l) === 'camper');
+    // `Number(null)` fa 0, che e' finito: la guardia va messa sul valore
+    // prima di convertirlo, se no proprio il caso da prendere passa liscio.
+    const dichiarate = inCamper.filter(l => l.distance_km !== null && l.distance_km !== undefined
+      && l.distance_km !== '' && Number.isFinite(Number(l.distance_km)));
+    const km = !inCamper.length ? 0
+      : !dichiarate.length ? null
+      : dichiarate.reduce((t, l) => t + Number(l.distance_km), 0);
     const muscoli = scelte.filter(aMuscoli)
       .reduce((t, l) => t + (Number(l.distance_km) || 0), 0);
     // Gli altri mezzi: quelli che non sono il camper e non sono a muscoli.
@@ -4875,7 +4955,8 @@ async function viewTrip(id) {
         }).join('') : '<div class="empty">Nessuna sosta segnata. Cercale alle destinazioni, oppure aggiungile a mano: sosta, infratto, area sosta, camping, appartamento o quello che \u00e8, con i giorni, il costo e un giudizio a stelle.</div>'}</div></div>
 
     </div></details>
-    <details class="card sezione" data-tendina="spese" ${tendinaAperta === 'spese' ? ' open' : ''}><summary><span class="ico">${TENDINE.spese[0]}</span><b>${TENDINE.spese[1]}</b><span class="small muted">${cartellinoTendina(expenses.length + (d.budget?.length || 0))}</span></summary><div class="sezione-corpo grid due">
+    <details class="card sezione" data-tendina="spese" ${tendinaAperta === 'spese' ? ' open' : ''}><summary><span class="ico">${TENDINE.spese[0]}</span><b>${TENDINE.spese[1]}</b><span class="small muted">${cartellinoTendina(expenses.length + (d.budget?.voci?.length || 0))}</span></summary><div class="sezione-corpo grid due">
+      ${elencoBudget(d.budget)}
       <div class="card pad-0" style="grid-column:1/-1"><div class="row between" style="padding:14px 16px 6px"><h2>Spese</h2><button class="btn primary sm" id="addex">＋ Spesa</button></div>
         ${catRows ? `<div class="legend" style="padding:0 16px 10px">${catRows}</div>` : ''}
         <div class="table-wrap"><table class="ex-table"><thead><tr><th>Data</th><th>Categoria</th><th>Descrizione</th><th class="num">Importo</th><th></th></tr></thead><tbody>${expenses.length ? expenses.map(exRow).join('') : '<tr><td colspan="5" class="empty">Nessuna spesa</td></tr>'}</tbody></table></div></div>
@@ -4969,6 +5050,33 @@ async function viewTrip(id) {
   // riattaccato a ogni disegno perche' la lista delle soste si rifa'.
   $$('[data-riserve]').forEach(x => x.ontoggle = () => ricordaAperto(id, x.dataset.riserve, x.open));
   $$('[data-giorno]').forEach(b => b.onclick = () => apriGiorno(+b.dataset.giorno, giorniDelCalendario, d));
+  // Il tasto della fascia «da collocare»: la stessa tendina della
+  // pianificazione, perche' la domanda e' la stessa e due finestre diverse per
+  // la stessa domanda si comportano diverso al primo ritocco.
+  $$('[data-dai-giorno]').forEach(b => b.onclick = () => {
+    const [dove, quale] = b.dataset.daiGiorno.split(':');
+    const voci = giorniPerTendina(trip, Math.max(giorniDelCalendario.length, giorniViaggio(trip), 30));
+    modal(`<h2>\ud83d\udcc5 Che giorno del viaggio \u00e8?</h2>
+      <form id="f" class="stack" style="margin-top:12px">
+        <select name="g">
+          <option value="" selected>nessun giorno</option>
+          ${voci.map(v => `<option value="${v.giorno}">${esc(v.etichetta)}</option>`).join('')}
+        </select>
+        <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Annulla</button><button class="btn primary">Salva</button></div>
+      </form>`,
+      (el, close) => {
+        $('[data-x]', el).onclick = close;
+        $('#f', el).onsubmit = safe(async e => {
+          e.preventDefault();
+          const v = $('[name=g]', el).value;
+          close();
+          await api(`/${dove}/${quale}/giorno`, { method: 'PUT', body: { giorno: v === '' ? null : +v } });
+          render();
+        });
+      });
+  });
+  const fissaDalCalendario = $('#fissa-partenza-calendario');
+  if (fissaDalCalendario) fissaDalCalendario.onclick = () => partenzaForm(id, d, render);
   if (tendinaAperta) apriTendina(id, tendinaAperta);
 
   // Azioni
