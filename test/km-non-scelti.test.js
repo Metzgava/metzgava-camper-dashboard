@@ -50,14 +50,24 @@ const sommeDiKm = src => {
 };
 
 test('ogni somma di chilometri passa dalla regola della scelta', () => {
+  let trovate = 0;
   // Due pagine che sommano in due modi danno due numeri, e uno dei due e' falso.
-  for (const f of ['src/routes/trips.js', 'src/routes/pianifica.js']) {
+  // `preventivo.js` e' nell'elenco dal 23/12/2026: la somma dei chilometri del
+  // preventivo e' traslocata li' dentro quando il carico di un viaggio ha
+  // avuto bisogno del budget. Una somma che cambia file senza che questa prova
+  // la segua e' una somma che torna scoperta in silenzio.
+  for (const f of ['src/routes/trips.js', 'src/routes/pianifica.js', 'src/lib/preventivo.js']) {
     const somme = sommeDiKm(sorgente(f));
-    assert.ok(somme.length, f + ': non trovo piu\u2019 le somme');
+    trovate += somme.length;
     const scoperte = somme.filter(s => !/SOLO_TAPPE_SCELTE/.test(s))
       .map(s => s.replace(/\s+/g, ' ').slice(0, 90));
     assert.deepEqual(scoperte, [], f + ': queste somme contano anche le tappe messe da parte');
   }
+  // Il conto si fa sul totale, non file per file: una somma puo' cambiare file
+  // - il preventivo l'ha fatto - e pretenderla in ognuno vorrebbe dire che un
+  // trasloco legittimo fa fallire la prova. Che la regex funzioni ancora lo
+  // dimostra la prova qui sotto, su un pezzo di codice finto.
+  assert.ok(trovate, 'non trovo piu\u2019 nessuna somma in nessuno di quei file');
 });
 
 test('la prova si accorgerebbe di una somma scoperta', () => {

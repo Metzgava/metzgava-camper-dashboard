@@ -4,6 +4,7 @@ import { q } from '../lib/db.js';
 import { wrap, num, haversineKm } from '../lib/util.js';
 import { A_MUSCOLI } from '../lib/mezzi.js';
 import { costiVariante } from '../lib/budget.js';
+import { budgetDi, percorsiDi } from '../lib/preventivo.js';
 import { proposteDi } from './proposte.js';
 import { percorsiConTappe, sannoEvitareIPedaggi, route, geocode, poisAlongRoute, linkPark4night, numeroPark4night, linkPark4nightPosto, percorsoVicinoAiKm, percorsoPerIPunti, puntiDichiarati } from '../lib/geo.js';
 import { readCarlockFile, mergeTrips, addressCandidates, shortName, nomeTappa } from '../lib/carlock.js';
@@ -650,7 +651,14 @@ export async function datiViaggio(id) {
   // una volta sola. Di ogni proposta serve sapere chi l'ha messa e cosa ne
   // pensano gli altri: senza quello e' un elenco di posti, non una discussione.
   const proposte = await proposteDi(trip.id);
-  return { trip, legs, expenses, photos, workouts, soste, giornate, proposte,
+  // Il preventivo e le strade possibili vivevano solo nel carico della
+  // pianificazione. La pagina del viaggio mostra il preventivo accanto alle
+  // spese vere, e le varianti di una strada dentro il popup del giorno: senza
+  // questi due, la tendina delle spese direbbe «nessuna» su un viaggio con
+  // otto voci dentro, e il popup non avrebbe niente da mostrare.
+  const budget = await budgetDi(trip, proposte);
+  const percorsi = await percorsiDi(trip.id);
+  return { trip, legs, expenses, photos, workouts, soste, giornate, proposte, budget, percorsi,
     // Quanti mesi di storico da' il piano di CarLock: serve al cartello del
     // rubinetto per decidere **senza chiamare nessuno** se comparire. Senza
     // rubinetto configurato, o se il veicolo non si e' potuto leggere, vale 3:

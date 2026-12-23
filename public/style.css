@@ -1207,3 +1207,28 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
 /* La fascia piu' bassa e' quasi bianca come la pagina: senza un bordo la cella
    sparirebbe, e un giorno fermo sembrerebbe un giorno che non c'e'. */
 .fascia-0 { box-shadow: inset 0 0 0 1px var(--line); }
+
+/* --- le sei tendine della pagina di un viaggio ---------------------------
+   Da non confondere con `.tendina`, che in questo foglio e' un menu' a
+   comparsa: qui si tratta di un pannello che si apre in colonna. */
+.sezione { margin-top: 14px; padding: 0; overflow: clip; }
+.sezione > summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px;
+  padding: 13px 16px; font-size: 15px; min-height: 44px;
+}
+.sezione > summary::-webkit-details-marker { display: none; }
+/* La freccia sta in fondo e gira: dice se e' aperta anche a chi non vede il
+   colore, e senza di lei una tendina chiusa sembra solo una riga. */
+.sezione > summary::after {
+  content: '\25be'; margin-left: auto; color: var(--muted);
+  transition: transform .15s ease;
+}
+.sezione[open] > summary::after { transform: rotate(180deg); }
+.sezione > summary:hover { background: var(--surface-2); }
+.sezione > summary .ico { font-size: 17px; }
+/* Il conto di quel che c'e' dentro sta appena dopo il nome, non in fondo:
+   attaccato al nome si legge come parte di esso. */
+.sezione > summary .small { font-weight: 400; }
+.sezione[open] > summary { border-bottom: 1px solid var(--line); }
+.sezione-corpo { padding: 14px 16px 16px; }
+.sezione-corpo.grid { padding: 14px 16px 16px; }

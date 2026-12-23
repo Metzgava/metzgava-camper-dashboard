@@ -64,8 +64,11 @@ test('la targa dice in chiaro che sta nascondendo il resto', () => {
   // avanza niente. Misurato in locale: targa da 597 a 757 px su una finestra
   // alta 681, con la barra in basso che ne copre gli ultimi 69. La mappa si
   // stringe di quanto serve.
+  // Si legge la funzione intera, non i suoi primi 1600 caratteri: un commento
+  // in piu' le spostava la riga fuori dalla fetta, e la prova diceva che il
+  // codice era sparito quando era solo piu' in basso.
   const i = app.indexOf('function adattaAltezzaMappa');
-  assert.match(app.slice(i, i + 1600), /targa-tappa/,
+  assert.match(app.slice(i, app.indexOf('\n}', i)), /targa-tappa/,
     'la mappa non lascia posto alla targa: la targa resta fuori schermo');
 });
 

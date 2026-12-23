@@ -7,20 +7,30 @@ import { sorgente, esegui } from './sorgente.js';
 
 const app = sorgente('public/app.js');
 
-// C1. Aprendo `#/trip/<id>` si apre «Il giro», quindi la mappa nasce dentro
-// una scheda nascosta, dove Leaflet la misura 0x0. `fitBounds` su una misura
-// zero non fallisce in silenzio: sceglie lo zoom massimo. `invalidateSize`
-// rimisura il contenitore ma non rifa' l'inquadratura, quindi toccando
+// C1. Aprendo `#/trip/<id>` si apriva «Il giro», quindi la mappa nasceva
+// dentro una scheda nascosta, dove Leaflet la misura 0x0. `fitBounds` su una
+// misura zero non fallisce in silenzio: sceglie lo zoom massimo. Toccando
 // «🗺️ Mappa» si vedeva una strada a zoom 19 in mezzo al mare, con le tessere
-// caricate - niente che somigli a un guasto. Misurato: zoom 19, centro
+// caricate - niente che somigli a un guasto. Misurato allora: zoom 19, centro
 // 52.0748N 3.6500E, cioe' il Mare del Nord fra Susegana e Skye.
-test('passando alla mappa, se era nata di nascosto, la si inquadra', () => {
-  const i = app.indexOf('function apriScheda');
-  const corpo = app.slice(i, app.indexOf('\n}', i));
-  assert.ok(/inquadraIlViaggio/.test(corpo),
-    'apriScheda rimisura la mappa ma non la reinquadra: resta allo zoom massimo sul centro del viaggio');
-  assert.ok(/mappaDaInquadrare/.test(corpo),
-    'reinquadra sempre: chi sposta la mappa e torna dal Giro se la ritrova spostata');
+//
+// **Dal 23/12/2026 la causa non c'e' piu'**: la mappa sta in cima alla pagina
+// e nasce visibile, quindi Leaflet la misura giusta al primo disegno e
+// l'inquadratura si fa subito. Quel che resta da sorvegliare e' proprio
+// questo - che nessuno la faccia tornare a nascere di nascosto - e che
+// l'inquadratura rimandata non si accenda per sbaglio: riquadrare quando non
+// serve sposterebbe la mappa sotto le mani di chi la stava spostando.
+test('la mappa del viaggio nasce in chiaro, non dentro una tendina', () => {
+  const m = app.indexOf('<div class="card pad-0" data-mappa-viaggio>');
+  assert.notEqual(m, -1, 'la scheda della mappa del viaggio non c\u2019e\u2019 piu\u2019');
+  const t = app.indexOf('data-tendina="tappe"');
+  assert.ok(m < t, 'la mappa e\u2019 tornata dentro una tendina: nascera\u2019 misurata zero');
+  assert.ok(!app.includes('data-scheda="mappa"'), 'la scheda della mappa e\u2019 tornata');
+});
+
+test('nascendo in chiaro, l’inquadratura non si rimanda', () => {
+  assert.match(app, /mappaDaInquadrare = false;/,
+    'la mappa nasce visibile ma l\u2019inquadratura resta rimandata: chi la sposta se la ritrova spostata');
 });
 
 test('la mappa del viaggio lascia detto come si inquadra tutta', () => {
