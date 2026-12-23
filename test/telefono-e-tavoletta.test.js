@@ -77,13 +77,26 @@ test('ingrandire la pagina resta permesso', () => {
 
 // ---- Compito 3: i bersagli si prendono col pollice ----
 
-test('col dito i comandi principali sono alti 44 px, i minuti almeno 38', () => {
+test('col dito ogni comando e\u0300 alto 44 px, anche i minuti', () => {
+  // **I minuti stavano a 38, e il motivo scritto era:** «in una riga da sei
+  // comandi, 44 ciascuno manderebbero la riga a capo due volte e si
+  // scorrerebbe di piu' di quanto si guadagna».
+  //
+  // Quel motivo non vale piu'. Da quando la riga dei comandi di una tappa
+  // **scorre** invece di andare a capo (la domanda sul contenitore in fondo al
+  // foglio), 44 non mandano a capo niente. Misurato sul telefono a 375 il
+  // 23/12/2026, portando tutti i minuti a 44: la pagina di un viaggio passa da
+  // 2,9 a 3,0 schermate, la pianificazione da 16,1 a 16,5, i giri in bici
+  // restano a 4,8. In cambio i comandi sotto la misura del dito passano da 147
+  // a 2 sulla pianificazione e da 77 a 19 sulla pagina del viaggio.
+  //
+  // Mezza schermata in cambio di 223 bersagli grandi come un pollice.
   const blocco = mediaDi(css, '.btn { min-height: 44px');
   assert.match(blocco, /pointer:\s*coarse/);
   const sm = /\.btn\.sm\s*\{[^}]*min-height:\s*(\d+)px/.exec(
     css.slice(css.indexOf('.btn { min-height: 44px')));
   assert.ok(sm, 'i tasti piccoli non hanno un\u2019altezza minima');
-  assert.ok(+sm[1] >= 38, 'i tasti piccoli restano sotto i 38 px: ' + sm[1]);
+  assert.equal(+sm[1], 44, 'i tasti piccoli non arrivano al pollice: ' + sm[1]);
 });
 
 test('la spunta della tappa ha una regola sua, e col dito un\u2019area di 44', () => {
@@ -135,7 +148,11 @@ test('le frecce che spostano una tappa si prendono col pollice', () => {
   const blocco = mediaDi(css, '.step .freccia { min-height:');
   assert.match(blocco, /pointer:\s*coarse/);
   const r = /\.step \.freccia \{\s*min-height:\s*(\d+)px/.exec(css);
-  assert.ok(r && +r[1] >= 38, 'le frecce restano sotto i 38 px');
+  // Erano 38 come tutti i minuti, per lo stesso motivo (una riga da sei
+  // comandi che andava a capo). Da quando quella riga scorre, il motivo non
+  // c'e' piu' e qui va il pollice intero: 23/12/2026.
+  assert.ok(r, 'le frecce non hanno un\u2019altezza minima');
+  assert.equal(+r[1], 44, 'le frecce non arrivano al pollice: ' + r[1]);
 });
 
 test('sulle foto di una sosta la croce che cancella non copre la foto', () => {

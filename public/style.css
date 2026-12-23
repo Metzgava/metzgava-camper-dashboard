@@ -539,13 +539,25 @@ tr:last-child td { border-bottom: 0; } td.num, th.num { text-align: right; font-
    stanno proprio dove sono fitti -- la riga dei comandi di una tappa, dove
    «Elimina» sta a quattro pixel da «Modifica».
 
-   I minuti restano a 38 e non a 44: in una riga da sei comandi, 44 ciascuno
-   manderebbero la riga a capo due volte e si scorrerebbe di piu' di quanto si
-   guadagna. In cambio si allarga il respiro ai lati, che e' quel che separa un
-   bersaglio dal suo vicino. */
+   **I minuti stavano a 38**, e il motivo era: in una riga da sei comandi, 44
+   ciascuno manderebbero la riga a capo due volte e si scorrerebbe di piu' di
+   quanto si guadagna.
+
+   Quel motivo e' decaduto. Da quando la riga dei comandi di una tappa
+   **scorre** invece di andare a capo (la domanda sul contenitore, in fondo a
+   questo foglio), 44 non mandano a capo niente. Misurato sul telefono a 375 il
+   23/12/2026: la pagina di un viaggio passa da 2,9 a 3,0 schermate, la
+   pianificazione da 16,1 a 16,5, i giri in bici restano a 4,8. In cambio i
+   comandi sotto la misura del dito passano da 147 a 2 sulla pianificazione e da
+   77 a 19 sulla pagina del viaggio. Mezza schermata per 223 bersagli grandi
+   come un pollice.
+
+   Restano piccoli solo quelli che, ingranditi, coprirebbero quello che servono
+   a leggere: i due tasti sopra una miniatura da 62 px e gli spilli sulla mappa.
+   I loro motivi stanno piu' giu', ognuno accanto alla sua regola. */
 @media (pointer: coarse) {
   .btn { min-height: 44px; }
-  .btn.sm { min-height: 38px; padding-inline: 12px; }
+  .btn.sm { min-height: 44px; padding-inline: 12px; }
   .btn.icon { min-width: 44px; }
   .spunta-scelta { min-width: 44px; min-height: 44px; }
 }
@@ -1234,8 +1246,10 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
 @media (pointer: coarse) {
   /* Undici pixel di carattere e due di respiro: 15 px in tutto, e stanno una
      sopra l'altra. Sbagliare mira qui sposta la tappa dalla parte sbagliata, e
-     non c'e' modo di accorgersene se non rileggendo tutto l'ordine. */
-  .step .freccia { min-height: 38px; min-width: 38px; font-size: 13px; }
+     non c'e' modo di accorgersene se non rileggendo tutto l'ordine. Erano 38
+     per il motivo dei minuti, decaduto il 23/12/2026: adesso il pollice
+     intero. */
+  .step .freccia { min-height: 44px; min-width: 44px; font-size: 13px; }
 
   /* Il francobollo di una foto di sosta e' 62x62. Una croce da 44 ne
      coprirebbe meta': si cancellerebbe una foto senza piu' vedere quale, ed e'
