@@ -157,3 +157,59 @@ test('il tasto delle foto resta grande quanto un dito', () => {
   const h = Number((r[1].match(/height:\s*(\d+)px/) || [])[1]);
   assert.ok(w >= 44 && h >= 44, `tasto ${w}x${h}: sotto i 44 px col dito si sbaglia`);
 });
+
+// ---------- La riga della tappa ----------
+// 307 px l'una, e 182 se ne andavano nella fila dei comandi: otto tasti
+// larghi in tutto 744 px, incolonnati cinque righe in una colonna da 229.
+//
+// Due mosse. I due comandi di mappa se ne vanno, come nella riga della
+// sosta e per la stessa ragione: il popup del giorno ha gia' «Solo questo
+// giorno sulla mappa». Gli altri sei **non** se ne vanno: stanno su una
+// riga sola che scorre di lato. Nessuno di loro ha un altro posto dove
+// stare - park4night, CarLock, Modifica, Elimina si raggiungono solo da
+// qui - e cinque righe di tasti non sono un buon motivo per toglierli.
+test('nella riga della tappa i due comandi di mappa se ne vanno sul telefono', () => {
+  // Ancora precisa: `[data-vaia]` da solo pesca la prima regola del foglio,
+  // che sta fuori da ogni media query.
+  const m = mediaDi(css, '.row:not(.between) [data-vaia],');
+  assert.ok(m && /max-width:\s*700px/.test(m),
+    `i comandi di mappa della tappa non sono tolti sul telefono (media: ${m || 'nessuna'})`);
+  const r = css.match(/@media \(max-width: 700px\)[^@]*?\{[^]*?\[data-solo\][^}]*\{([^}]*)\}/);
+  assert.ok(r && /display:\s*none/.test(r[1]), '«Solo questa» resta nella riga della tappa');
+});
+
+test('gli altri sei comandi scorrono di lato invece di sparire', () => {
+  const r = css.match(/\.step\s+\.grow\s*>\s*\.row:not\(\.between\)\s*\{([^}]*)\}/);
+  assert.ok(r, 'manca la regola che mette i comandi della tappa su una riga sola');
+  assert.match(r[1], /flex-wrap:\s*nowrap/,
+    'senza nowrap i tasti restano incolonnati su cinque righe');
+  assert.match(r[1], /overflow-x:\s*auto/,
+    'una riga sola senza scorrimento taglia i tasti invece di farli raggiungere');
+  assert.ok(mediaDi(css, r[0].slice(0, 50)).includes('700px'),
+    'lo scorrimento di lato vale solo sul telefono: sul largo i tasti ci stanno tutti');
+});
+
+// Nessuno dei sei deve sparire: se uno si nasconde non si raggiunge piu'.
+test('nessuno dei comandi che restano viene nascosto', () => {
+  const zona = css.slice(css.indexOf('La riga della tappa'));
+  for (const chi of ['data-poi', 'data-carlock-leg', 'data-edit-leg', 'data-del-leg']) {
+    assert.ok(!new RegExp(`\\[${chi}\\][^}]*display:\\s*none`).test(zona),
+      `${chi} e\u2019 nascosto sul telefono: da li\u2019 non si raggiunge da nessun\u2019altra parte`);
+  }
+});
+
+// **Il guaio che il foglio di stile non fa vedere.** Con `nowrap` la colonna
+// prende la larghezza dei tasti - 557 px - e un figlio flex non scende sotto
+// il suo contenuto se non glielo si dice. Misurato sulla pagina: la colonna
+// si allargava a 605 px, piu' della finestra; la scheda, che taglia, si
+// mangiava «Elimina». I tasti c'erano tutti nel DOM e la regola dello
+// scorrimento c'era: non scorreva niente, perche' non c'era niente da
+// scorrere. Le regole erano giuste e il risultato sbagliato.
+test('la colonna della tappa pu\u00f2 stringersi sotto i suoi tasti', () => {
+  const r = css.match(/\.step,\s*\.step\s+\.grow\s*\{([^}]*)\}/);
+  assert.ok(r, 'manca il min-width:0 sulla catena della riga della tappa');
+  assert.match(r[1], /min-width:\s*0/,
+    'senza min-width:0 la riga si allarga oltre la finestra e i tasti in fondo si perdono');
+  assert.ok(mediaDi(css, '.step, .step .grow {').includes('700px'),
+    'il min-width:0 deve stare dentro la media query del telefono, con lo scorrimento che lo richiede');
+});

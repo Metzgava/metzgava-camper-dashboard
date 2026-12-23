@@ -1424,3 +1424,34 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
   .item.sosta .foto-sosta:not(:has(figure)) .aggiungi { width: 44px; height: 44px; gap: 0; }
   .item.sosta .foto-sosta:not(:has(figure)) .aggiungi span:not(.ico) { display: none; }
 }
+
+/* ---------- La riga della tappa ----------
+   307 px l'una, e 182 se ne andavano nella fila dei comandi: otto tasti
+   larghi in tutto 744 px, incolonnati cinque righe in una colonna da 229.
+
+   Due mosse. I due comandi di mappa se ne vanno, come nella riga della sosta
+   e per la stessa ragione: il popup del giorno ha gia' «Solo questo giorno
+   sulla mappa».
+
+   Gli altri sei **non** se ne vanno. park4night, le soste all'arrivo,
+   CarLock, Modifica ed Elimina si raggiungono solo da qui: nasconderli non
+   li accorcerebbe, li toglierebbe. Stanno su una riga sola che scorre di
+   lato, e il tasto tagliato a meta' sul bordo destro e' quello che dice che
+   ce n'e' dell'altro. */
+@media (max-width: 700px) {
+  .step .grow > .row:not(.between) [data-vaia],
+  .step .grow > .row:not(.between) [data-solo] { display: none; }
+  .step .grow > .row:not(.between) {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+    scrollbar-width: thin; padding-bottom: 2px;
+  }
+  .step .grow > .row:not(.between) > * { flex: 0 0 auto; }
+  /* **Senza questa riga lo scorrimento non c'e' e i tasti si perdono.**
+     `nowrap` da' alla colonna un contenuto largo 557 px, e un figlio flex non
+     scende sotto il suo contenuto se non glielo si dice: la colonna si
+     allargava a 605 px, piu' della finestra, la scheda la tagliava e
+     «Elimina» finiva fuori - irraggiungibile, non scorribile. La prova sul
+     foglio di stile vedeva le regole giuste e taceva: l'ha preso la misura
+     sulla pagina. */
+  .step, .step .grow { min-width: 0; }
+}
