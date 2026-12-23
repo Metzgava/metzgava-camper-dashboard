@@ -480,3 +480,26 @@ test('nella colonna stretta la sosta perde le due fasce sprecate', () => {
     'la casella foto e\u2019 sparita: era l\u2019unico modo di attaccare la prima foto');
   assert.match(dentro, /44px/, 'il tasto della foto deve restare grande come un dito');
 });
+
+// ---------- La pianificazione legge come la pagina del viaggio ----------
+// Chiesto: aprendo un viaggio in preparazione si deve vedere subito quello
+// che c'e' sulla pagina del viaggio. I riquadri qui ci sono gia' - nove,
+// tarati sul preparare - e anche la mappa: ma stava in fondo, dopo ipotesi,
+// lavagna e strade possibili, e il calendario ancora piu' giu'.
+//
+// Non si duplica niente: si cambia l'ordine. Prima quello che dice **com'e'
+// il viaggio** (mappa, giorni), poi gli strumenti per cambiarlo (ipotesi,
+// lavagna, strade). Stesso ordine della pagina del viaggio: riquadri,
+// mappa, calendario.
+test('nella pianificazione mappa e calendario vengono prima degli strumenti', () => {
+  const i = app.indexOf('async function viewPianifica(');
+  const corpo = app.slice(i, app.indexOf('\nasync function ', i + 10));
+  const dove = n => corpo.indexOf(n);
+  const giro = dove('${sezioneGiro}'), cal = dove('${calendarioQui}');
+  const ipotesi = dove('${sezioneIpotesi}'), lavagna = dove('schedaLavagnaDentro('), strade = dove('${sezioneStrade}');
+  for (const [nome, v] of [['il giro', giro], ['calendario', cal], ['ipotesi', ipotesi], ['lavagna', lavagna], ['strade', strade]])
+    assert.ok(v > 0, `non trovo «${nome}» nella pagina`);
+  assert.ok(giro < cal, 'il calendario viene prima della mappa');
+  assert.ok(cal < ipotesi && cal < lavagna && cal < strade,
+    'mappa e calendario stanno ancora dopo gli strumenti: aprendo il viaggio non si vede com\u2019e\u2019, si vede come lo si cambia');
+});

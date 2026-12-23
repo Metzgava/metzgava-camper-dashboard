@@ -2589,12 +2589,19 @@ async function viewPianifica(id) {
       ${filtroAcceso() ? '<button type="button" class="btn sm ghost" data-filtro="tutto">✕ togli i filtri</button>' : ''}
     </div>
 
+    <!-- **Prima com'e' il viaggio, poi gli attrezzi per cambiarlo.** Aprendo
+         un viaggio in preparazione si vedeva per prima cosa la cassetta
+         delle ipotesi: cioe' il banco di lavoro, non il lavoro. La mappa
+         stava in fondo e il calendario ancora piu' giu'. Adesso l'ordine e'
+         quello della pagina del viaggio - riquadri (qui sopra), mappa,
+         calendario - e sotto restano ipotesi, lavagna e strade possibili,
+         che sono gli strumenti. -->
+    ${sezioneGiro}
+    ${calendarioQui}
     ${sezioneCassetta}
     ${sezioneIpotesi}
     ${schedaLavagnaDentro(trip, viste, soste)}
     ${sezioneStrade}
-    ${sezioneGiro}
-    ${calendarioQui}
     ${sezioneBudget}
     ${sezioneRoba}
     ${sezioneSapere}
