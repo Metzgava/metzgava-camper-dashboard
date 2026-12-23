@@ -4467,6 +4467,29 @@ function mappaDelViaggio(el, d, opz = {}) {
 
   $$('[data-rivedi]').forEach(b => b.onclick = () => {
     const quale = b.dataset.rivedi;
+    // **Un viaggio in preparazione non ha date sulle tratte.** Ha i numeri
+    // dei giorni, e la data si ricava dalla partenza: sul viaggio delle
+    // Ebridi tutte e 29 le tratte scelte hanno `date` nullo. Ordinandole
+    // per data finivano tutte a pari merito e il filmato seguiva l'ordine
+    // del database - partiva da Fort William e poi saltava a Susegana.
+    // Da qui «non lo fa vedere tutto»: c'erano tutte, in disordine.
+    //
+    // `giornoDelViaggio` e' la stessa funzione del calendario: legge la
+    // data se c'e', altrimenti il numero del giorno scritto a mano. E la
+    // data si calcola con `dataDelGiornoViaggio`, sempre come il
+    // calendario: due conti diversi prima o poi direbbero due giorni
+    // diversi per la stessa tratta.
+    const giornoTratta = l => giornoDelViaggio(trip, l, 'date');
+    const dataTratta = l => l.date || (giornoTratta(l) ? dataDelGiornoViaggio(trip?.start_date, giornoTratta(l)) : null);
+    // Una tratta senza data **e** senza giorno non ha posto nel racconto.
+    // Prima prendeva ordine 0 e apriva il filmato, cioe' si spacciava per
+    // l'inizio del viaggio. Va in fondo, e il cartellino lo dice.
+    const ordineTratta = l => {
+      const d = dataTratta(l);
+      if (d) return new Date(iso(d)).getTime() + (l.position || 0);
+      const g = giornoTratta(l);
+      return Number.isInteger(g) ? g * 86400000 + (l.position || 0) : Infinity;
+    };
     const soloCamper = quale === 'camper';
     const atleta = quale.startsWith('atleta:') ? quale.slice(7) : null;
     const pezzi = [
@@ -4481,13 +4504,14 @@ function mappaDelViaggio(el, d, opz = {}) {
         chi: inCamper(l) ? null : compagniaDi(l),
         nome: `${l.from_name.split(',')[0]} \u2192 ${l.to_name.split(',')[0]}`,
         sotto: orariTappa(l),
-        quando: l.date ? fdate(l.date) : '',
-        giorno: giornoDi(l.date),
-        data: l.date ? iso(l.date) : null,
+        quando: dataTratta(l) ? fdate(dataTratta(l))
+          : Number.isInteger(giornoTratta(l)) ? `Giorno ${giornoTratta(l)}` : 'giorno da fissare',
+        giorno: giornoTratta(l),
+        data: dataTratta(l) ? iso(dataTratta(l)) : null,
         legId: l.id,
         nota: l.notes || '',
         numeri: numeriTappa(l),
-        ordine: l.date ? new Date(l.date).getTime() : 0,
+        ordine: ordineTratta(l),
       })),
       ...allenamentiDelFilmato(quale, workouts).map(pezzoAllenamento),
     ].sort((a, b) => a.ordine - b.ordine);

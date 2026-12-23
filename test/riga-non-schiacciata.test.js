@@ -543,3 +543,42 @@ test('la mappa del giorno ha una sua altezza', () => {
   assert.match(r, /min-height:\s*(1[89]\d|2\d\d)px/,
     'serve un fondo: su uno schermo basso `dvh` da\u2019 una mappa inguardabile');
 });
+
+
+// ---------- «Rivedi il tracciato» su un viaggio ancora da fare ----------
+// Il filmato ordinava le tratte per `date`. In un viaggio **gia' fatto**
+// le date ci sono; in uno **in preparazione** no: le tratte portano il
+// numero del giorno, e la data arriva dalla partenza. Sul viaggio vero
+// (Ebridi, 38) tutte e 29 le tratte scelte hanno `date` nullo.
+//
+// Con `ordine: l.date ? ... : 0` finivano tutte e 29 a pari merito, e il
+// filmato le mostrava **nell'ordine del database**: partiva da Fort
+// William, poi Mallaig, poi saltava a Susegana. Da qui «non lo fa vedere
+// tutto»: le tratte c'erano tutte, ma raccontate in disordine - e
+// cambiando tratte e soste l'ordine del database cambia ancora.
+test('il filmato si ordina sul giorno del viaggio, non solo sulla data', () => {
+  const f = fettaDi(app, "$$('[data-rivedi]').forEach", 2600);
+  assert.doesNotMatch(f, /ordine:\s*l\.date \? new Date\(l\.date\)\.getTime\(\) : 0/,
+    'senza data tutte le tratte prendono ordine 0 e il filmato segue l\u2019ordine del database');
+  assert.match(f, /giornoDelViaggio\(/,
+    'il giorno del viaggio e\u2019 l\u2019unica cosa che un viaggio in preparazione ha: va usata, con la stessa funzione del calendario');
+});
+
+// Una tratta senza data **e** senza giorno non ha un posto nel racconto.
+// Prima prendeva ordine 0 e finiva in testa al filmato: la peggiore delle
+// bugie, perche' sembra l'inizio del viaggio. Va in fondo, e si vede che
+// il giorno non ce l'ha.
+test('una tratta senza giorno va in fondo, e lo dice', () => {
+  const f = fettaDi(app, "$$('[data-rivedi]').forEach", 2600);
+  assert.match(f, /Infinity/, 'senza giorno la tratta tornerebbe in testa al filmato');
+  assert.match(f, /giorno da fissare/i, 'il filmato non direbbe che quella tratta non ha un giorno');
+});
+
+// Il filmato deve dire **la stessa data del calendario**: stesso conto,
+// `dataDelGiornoViaggio`. Due conti diversi prima o poi dicono due giorni
+// diversi per la stessa tratta.
+test('la data nel filmato e\u2019 quella del calendario', () => {
+  const f = fettaDi(app, "$$('[data-rivedi]').forEach", 2600);
+  assert.match(f, /dataDelGiornoViaggio\(/,
+    'il filmato calcolerebbe la data per conto suo');
+});
