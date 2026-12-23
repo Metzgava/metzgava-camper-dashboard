@@ -326,7 +326,10 @@ test('l\u2019intestazione e i giorni stanno sulle stesse colonne', () => {
   assert.match(r, /grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)/,
     '`1fr` da solo lascia che il contenuto allarghi la colonna: le due griglie si sfasano');
   // Ancora unica: in questo foglio c'e' un altro `.giorno {`, nel grafico
-  // del peso, e arriva prima.
+  // del peso, e arriva prima. L'ancora deve restare unica **anche nei
+  // commenti**: scrivendo «min-height: 54px» dentro una spiegazione piu'
+  // in alto, `fettaDi` prende quella e la prova fallisce per un motivo
+  // che non c'entra niente. E' gia' successo.
   const g = fettaDi(css, 'min-height: 54px', 200);
   assert.match(g, /min-width:\s*0/,
     '`.giorno` impone ancora una larghezza minima: e\u2019 lei che storce le colonne');
@@ -581,4 +584,52 @@ test('la data nel filmato e\u2019 quella del calendario', () => {
   const f = fettaDi(app, "$$('[data-rivedi]').forEach", 2600);
   assert.match(f, /dataDelGiornoViaggio\(/,
     'il filmato calcolerebbe la data per conto suo');
+});
+
+
+// ---------- Le ipotesi: colonne strette in una riga larga ----------
+// La riga di un giorno d'ipotesi usava `class="giorno"`, **la stessa classe
+// della cella del calendario**. Da quando il calendario e' arrivato in
+// questa pagina, la riga ne ereditava `align-items: center`,
+// `padding: 6px 2px`, `min-height: 54px`, `border-radius` e il cursore a
+// manina: misurato a 1440, una riga larga 1100 px con tutto il contenuto
+// incolonnato e centrato in mezzo, alta 226 px.
+//
+// E' lo stesso guasto di «dove», due settimane fa: una classe generica che
+// due parti dell'app si contendono. La cura e' la stessa: un nome suo.
+test('la riga di un giorno d\u2019ipotesi non usa la classe della cella del calendario', () => {
+  assert.doesNotMatch(app, /class="giorno" data-giorno-riga/,
+    'la riga eredita le regole della cella del calendario: centrata, stretta e alta');
+  assert.match(app, /class="giorno-ipotesi" data-giorno-riga/, 'manca la classe sua');
+  assert.match(css, /\.giorno-ipotesi\s*\{[^}]*padding/, 'la riga non ha piu\u2019 regole proprie');
+  // E niente deve essere rimasto indietro col nome vecchio.
+  assert.doesNotMatch(css, /\.giorno:last-child/, 'una regola della riga porta ancora il nome generico');
+  assert.doesNotMatch(css, /\.giorno select/, 'la tendina della riga porta ancora il nome generico');
+});
+
+// **In orizzontale.** Chiesto esplicitamente: su uno schermo largo il
+// contenuto di un giorno deve usare la larghezza, non incolonnarsi.
+// `flex-basis` e non una griglia a colonne fisse: cosi' sul telefono le
+// voci tornano una per riga da sole, senza una seconda soglia da tenere.
+test('il contenuto di un giorno d\u2019ipotesi si dispone in orizzontale', () => {
+  assert.match(app, /class="corpo-giorno"/, 'il contenuto del giorno non ha un contenitore suo');
+  const r = fettaDi(css, '.corpo-giorno {', 400);
+  assert.match(r, /flex-wrap:\s*wrap/, 'senza wrap una riga stretta taglierebbe fuori le voci');
+  assert.match(r, /display:\s*flex/, 'il contenuto resta incolonnato');
+  assert.match(css, /\.corpo-giorno > \*[^}]*flex:\s*1 1 \d+px/,
+    'senza una base le voci non si affiancano');
+});
+
+// **La sezione si chiude.** Chiesto. Parte aperta, perche' e' l'attrezzo
+// principale di questa pagina; quello che si ricorda e' **la chiusura**,
+// se no alla prima visita sarebbe chiusa senza che nessuno l'abbia chiusa.
+test('«Le ipotesi» si apre e si chiude, e si ricorda la chiusura', () => {
+  const i = app.indexOf('const sezioneIpotesi');
+  const corpo = app.slice(i, i + 1400);
+  assert.match(corpo, /<details/, 'la sezione non si chiude');
+  assert.match(corpo, /eraAperto\([^)]*ipotesi-chiusa/,
+    'ricordando l\u2019apertura invece della chiusura, alla prima visita sarebbe chiusa da sola');
+  const f = app.slice(app.indexOf('async function viewPianifica('));
+  assert.match(f.slice(0, f.indexOf('\nasync function ', 10)), /ricordaAperto\([^)]*ipotesi-chiusa/,
+    'la sezione prometterebbe un ricordo che nessuno scrive');
 });

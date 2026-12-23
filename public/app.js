@@ -2206,18 +2206,27 @@ const giornoRiga = (g, libere, posti) => {
       ${tastiPortami(x.lat, x.lon, x.nome, 'btn ghost icon soloico')}
       <button class="btn ghost icon" data-posto-fuori="${x.id}" title="Togli questo posto dal giorno">✕</button></div>`).join('');
 
-  return `<div class="giorno" data-giorno-riga="${g.id}">
+  // `giorno-ipotesi`, non `giorno`: quel nome e' gia' della cella del
+  // calendario, che adesso sta in questa stessa pagina. La riga ne
+  // ereditava `align-items: center`, `padding: 6px 2px` e `min-height`, e
+  // il contenuto finiva incolonnato in mezzo a una riga larga 1100 px.
+  return `<div class="giorno-ipotesi" data-giorno-riga="${g.id}">
     <div class="row between">
       <b>Giorno ${g.numero}${g.titolo ? ` · <span class="titolo-giorno">${esc(g.titolo)}</span>` : ''}</b>
       <span class="row" style="gap:4px">
         <button class="btn ghost icon" data-giorno-cambia="${g.id}" title="Cambia questo giorno">✏️</button>
         <button class="btn ghost danger icon" data-giorno-togli="${g.id}" title="Togli questo giorno">🗑</button></span></div>
+    <!-- In orizzontale: su uno schermo largo le voci di un giorno si
+         affiancano invece di incolonnarsi. La base in pixel le fa tornare
+         una per riga da sole quando la colonna si stringe, senza una
+         seconda soglia da tenere allineata a mano. -->
+    <div class="corpo-giorno">
     ${tratte || '<div class="small muted">Nessuna tratta: giorno fermo.</div>'}
     ${fermate}
     ${g.luoghi ? `<div class="small">📍 ${esc(g.luoghi)}</div>` : ''}
     ${g.notte ? `<div class="small muted">🛏️ ${esc(g.notte)}${g.prezzo_notte != null ? ` · ${eur(g.prezzo_notte)}` : ' · prezzo da sapere'}</div>` : ''}
     ${g.note ? `<div class="nota" style="margin-top:6px">${esc(g.note).replace(/\n/g, '<br>')}</div>` : ''}
-    <div class="row" style="gap:6px;margin-top:4px;flex-wrap:wrap">
+    <div class="row aggiungi-al-giorno" style="gap:6px;flex-wrap:wrap">
       <select class="btn sm" data-strada-dentro="${g.id}">
         <option value="">＋ una strada…</option>
         ${libere.map(p => `<option value="${p.id}">${esc((p.nome || 'una strada').slice(0, 48))}</option>`).join('')}
@@ -2227,7 +2236,7 @@ const giornoRiga = (g, libere, posti) => {
         <option value="">＋ una sosta…</option>
         ${(posti || []).map(x => `<option value="${x.id}">${ICO_PROPOSTA[x.tipo] || ''} ${esc((x.nome || 'un posto').slice(0, 44))}</option>`).join('')}
         <option value="nuova">✎ un posto nuovo, anche col codice park4night</option>
-      </select></div></div>`;
+      </select></div></div></div>`;
 };
 
 const ipotesiCard = (i, libere, posti) => {
@@ -2488,12 +2497,17 @@ async function viewPianifica(id) {
   // che nessuno ha scartato
   const postiLiberi = proposte.filter(p => !p.giorno_id && p.stato !== 'scartato');
   const ipotesi = d.ipotesi || [];
-  const sezioneIpotesi = `<div style="grid-column:1/-1">
-    <div class="row between" style="margin:4px 0 8px"><h2>💭 Le ipotesi</h2>
+  // **La sezione si chiude.** E' l'attrezzo principale della pagina, quindi
+  // parte aperta: quello che si ricorda e' la **chiusura**. Ricordando
+  // l'apertura, alla prima visita sarebbe chiusa senza che nessuno
+  // l'abbia chiusa - una pagina che si nasconde da sola.
+  const sezioneIpotesi = `<details class="card sezione ipotesi-sezione" data-ipotesi-sezione style="grid-column:1/-1;margin-bottom:12px"${eraAperto(id, 'ipotesi-chiusa') ? '' : ' open'}>
+    <summary><span class="ico">💭</span><b>Le ipotesi</b>
+      <span class="small muted">${ipotesi.length || 'nessuna'}</span></summary>
+    <div class="row between" style="margin:4px 0 8px"><span class="small muted">Una destinazione e i giorni che servono ad arrivarci. Tienine quante vuoi, anche in direzioni opposte: si confrontano sul conto, e quella che vince si mette in mappa.</div>
       <button class="btn sm primary" id="piu-ipotesi">＋ Un’altra ipotesi</button></div>
-    <div class="small muted" style="margin-bottom:10px">Una destinazione e i giorni che servono ad arrivarci. Tienine quante vuoi, anche in direzioni opposte: si confrontano sul conto, e quella che vince si mette in mappa.</div>
     ${ipotesi.map(i => ipotesiCard(i, libere, postiLiberi)).join('')
-      || '<div class="card empty">Nessuna ipotesi. Comincia da dove vorresti arrivare — «le Lofoten» — e i giorni si aggiungono dopo, uno per volta.</div>'}</div>`;
+      || '<div class="card empty">Nessuna ipotesi. Comincia da dove vorresti arrivare — «le Lofoten» — e i giorni si aggiungono dopo, uno per volta.</div>'}</details>`;
 
   const sezioneStrade = `<div class="card pad-0" style="grid-column:1/-1">
     <div class="row between" style="padding:14px 16px 6px"><h2>🛣️ Le strade possibili</h2>
@@ -3115,6 +3129,10 @@ function ganciPianifica(id, d) {
   // aperte, come quelle della pagina del viaggio: senza questa riga
   // prometterebbero un ricordo che nessuno scrive.
   $$('[data-riserve]').forEach(x => x.ontoggle = () => ricordaAperto(id, x.dataset.riserve, x.open));
+  // Qui si ricorda la **chiusura**, non l'apertura: la sezione nasce aperta
+  // e quello che va tenuto a mente e' che lui l'ha chiusa.
+  const sez = $('[data-ipotesi-sezione]');
+  if (sez) sez.ontoggle = () => ricordaAperto(id, 'ipotesi-chiusa', !sez.open);
   $('#piu-strada').onclick = () => stradaForm(id, rifai);
   $$('[data-scelta]').forEach(b => b.onclick = safe(async () => {
     const [pid, chiave] = b.dataset.scelta.split(':');

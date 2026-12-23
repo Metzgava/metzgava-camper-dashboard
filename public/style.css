@@ -1108,11 +1108,33 @@ input[type=checkbox], input[type=radio] { width: auto; }
 .voce-conto.manca { background: transparent; border: 1px dashed #cbd5e1; color: #94a3b8; font-weight: 500; }
 .voce-conto.totale { background: #0f766e; color: #fff; }
 .giorni-ipotesi { border-top: 1px solid #e8eef0; }
-.giorno { padding: 10px 16px; border-bottom: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 4px; }
-.giorno:last-child { border-bottom: 0; }
+/* Classe sua, non «giorno»: quel nome e' gia' della cella del calendario
+   (piu' giu' in questo foglio), e da quando il calendario sta in questa
+   stessa pagina la riga ne ereditava `align-items: center`,
+   `padding: 6px 2px`, l'altezza minima della cella e il cursore a manina.
+   Misurato a
+   1440: una riga larga 1100 px col contenuto incolonnato e centrato in
+   mezzo, alta 226 px. Stesso guasto di «dove», stessa cura. */
+.giorno-ipotesi { padding: 10px 16px; border-bottom: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 6px; }
+.giorno-ipotesi:last-child { border-bottom: 0; }
+
+/* **In orizzontale.** Le voci di un giorno si affiancano dove c'e' spazio.
+   La base in pixel, non una griglia a colonne fisse: quando la colonna si
+   stringe tornano una per riga da sole, senza una seconda soglia da tenere
+   allineata a mano con quelle del banco. */
+.corpo-giorno { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.corpo-giorno > * { flex: 1 1 300px; min-width: 0; margin: 0; }
+/* Un appunto scritto a mano prende la sua riga: spezzato in una colonna da
+   300 px diventa illeggibile. */
+.corpo-giorno > .nota { flex-basis: 100%; }
+.corpo-giorno > .aggiungi-al-giorno { flex: 1 1 260px; }
+/* Le due tendine si dividono la riga invece di prendersene una a testa:
+   senza una base restavano larghe quanto tutto il giorno, una sotto
+   l'altra, ed erano due delle cinque righe sprecate. */
+.aggiungi-al-giorno > select { flex: 1 1 190px; min-width: 0; }
 .titolo-giorno { font-weight: 500; }
 .tratta-giorno { display: flex; align-items: center; gap: 6px; background: #f8fafc; border-radius: 8px; padding: 4px 6px 4px 10px; }
-.giorno select { max-width: 100%; }
+.giorno-ipotesi select { max-width: 100%; }
 
 /* I posti dentro a un giorno: dove si dorme, cosa si vede. */
 .fermata-giorno { display: flex; align-items: center; gap: 4px; background: #fffbeb; border-radius: 8px; padding: 4px 6px 4px 10px; flex-wrap: wrap; }
