@@ -2001,7 +2001,7 @@ const vocePropostaHTML = (p, soste, siScrive, io) => {
     p.p4n_id ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">park4night ${esc(p.p4n_id)} ↗</a>` : '',
   ].filter(Boolean).join(' · ');
   const voti = (p.voti || []).map(v => `<span class="voto">${v.voto > 0 ? '👍' : '🤔'} ${esc(v.nome)}${v.commento ? ` <i>«${esc(v.commento)}»</i>` : ''}</span>`).join('');
-  return `<div class="proposta ${p.stato}" data-proposta="${p.id}" data-stato="${p.stato}">
+  return `<div class="proposta ${p.stato}" data-proposta="${p.id}" data-stato="${p.stato}" data-giorno-n="${p.giorno_n ?? ''}">
     <div class="capo"><b>${ICO_PROPOSTA[p.tipo] || ''} ${esc(nome)}</b><span class="stato">${p.dove_sta ? `<span class="badge">${esc(p.dove_sta)}</span> ` : ''}${ico} ${etichetta}</span></div>
     ${sotto ? `<div class="small muted">${sotto}</div>` : ''}
     ${p.perche ? `<div class="perche">${esc(p.perche)}</div>` : ''}
@@ -2032,6 +2032,24 @@ const elencoProposte = (proposte, soste, siScrive, io) => (proposte || []).slice
   .sort((a, b) => (ORDINE_PROPOSTA[a.stato] ?? 1) - (ORDINE_PROPOSTA[b.stato] ?? 1) || a.id - b.id)
   .map(p => vocePropostaHTML(p, soste, siScrive, io)).join('');
 
+// **A che giorno del calendario appartiene un posto della lavagna.**
+//
+// Un posto sta su un giorno d'ipotesi, e quel giorno ha il suo numero. Se pero'
+// e' gia' diventato una **sosta**, comanda la sosta: quella sta nel viaggio
+// vero, ed e' il viaggio vero che il calendario disegna. Se le due dicessero
+// giorni diversi, il posto comparirebbe sotto una cella e non sotto l'altra.
+//
+// Ne' l'uno ne' l'altra: `null`, non il giorno 1. Un posto ancora da collocare
+// messo d'ufficio nel primo giorno comparirebbe sotto quella cella come se
+// qualcuno l'avesse deciso -- l'errore che rassicura, che e' sempre il verso
+// peggiore in cui sbagliare.
+const giornoDelPosto = (p, daIpotesi, daSosta) => {
+  const s = p?.stop_id != null ? daSosta(p.stop_id) : null;
+  if (Number.isInteger(s)) return s;
+  const n = daIpotesi(p?.giorno_id);
+  return Number.isInteger(n) ? n : null;
+};
+
 // Il dentro della lavagna, senza il riquadro che lo contiene: cosi' lo stesso
 // elenco sta sia in un riquadro sempre aperto sia dentro una tendina, senza
 // due copie che divergono alla prima correzione.
@@ -2054,6 +2072,60 @@ const corpoLavagna = (trip, elenco, soste, opz = {}) => {
     ].join('')}</div>`}
     ${proposte.length ? `<div class="proposte">${elencoProposte(proposte, soste, true, user?.id)}</div>`
     : '<div class="empty">Niente sulla lavagna. Il primo posto che vi viene in mente mettetelo qui invece che dirlo a voce: fra due settimane nessuno dei due se lo ricorda.</div>'}`;
+};
+
+// **Dal giorno del calendario ai posti in lavagna.** Chiesto: toccando un
+// giorno la lavagna si apre sui soli posti di quel giorno, e toccandone un
+// altro si richiude e si riapre su quelli del giorno nuovo.
+//
+// Nessun ridisegno della pagina: si nascondono le righe che non c'entrano,
+// come fanno gia' i filtri della lavagna. Tre cose la tengono onesta:
+//
+// - il filtro **si vede**, nel cartellino della tendina, e si **toglie** da
+//   li'. Uno che non si vede e' una pagina che nasconde roba di nascosto: chi
+//   non trova un posto penserebbe di averlo perso, non di averlo filtrato;
+// - un giorno senza posti lo **dice**, invece di mostrare una lavagna vuota
+//   che si legge come un guasto;
+// - si richiude e si riapre davvero, che e' anche l'unico modo di accorgersi
+//   che il contenuto e' cambiato quando la tendina era gia' aperta.
+const lavagnaSulGiorno = n => {
+  const det = document.querySelector('#lavagna');
+  if (!det) return;
+  const righe = [...det.querySelectorAll('.proposta')];
+  righe.forEach(x => { x.hidden = n != null && x.getAttribute('data-giorno-n') !== String(n); });
+  const quanti = righe.filter(x => !x.hidden).length;
+
+  const sommario = det.querySelector('summary');
+  sommario?.querySelector('[data-lavagna-via]')?.remove();
+  if (sommario && n != null) {
+    const via = document.createElement('button');
+    via.type = 'button';
+    via.className = 'btn sm ghost';
+    via.setAttribute('data-lavagna-via', '');
+    via.title = 'Torna a vedere tutti i posti';
+    via.textContent = `giorno ${n} \u2715`;
+    via.onclick = e => { e.preventDefault(); e.stopPropagation(); lavagnaSulGiorno(null); };
+    sommario.appendChild(via);
+  }
+
+  let avviso = det.querySelector('[data-lavagna-vuota]');
+  if (!avviso) {
+    avviso = document.createElement('div');
+    avviso.className = 'empty';
+    avviso.setAttribute('data-lavagna-vuota', '');
+    (det.querySelector('.proposte') || det).appendChild(avviso);
+  }
+  avviso.hidden = !(n != null && quanti === 0 && righe.length);
+  if (!avviso.hidden) avviso.textContent = `Nessun posto in lavagna per il giorno ${n}. Gli altri ${righe.length} non sono spariti: sono nascosti dal filtro qui sopra.`;
+
+  // Un quinto di secondo, non un fotogramma. Richiudere e riaprire dentro lo
+  // stesso fotogramma non si vede: l'occhio trova altri posti dove prima ce
+  // n'erano altri e non sa se e' cambiato il filtro o se ha letto male. Il
+  // battito di ciglia e' il segnale che il contenuto e' nuovo -- ed e'
+  // esattamente quello che e' stato chiesto.
+  det.open = false;
+  clearTimeout(lavagnaSulGiorno.timer);
+  lavagnaSulGiorno.timer = setTimeout(() => { det.open = true; }, 200);
 };
 
 // Un posto sulla lavagna: dove, cos'è, il codice di park4night, quanto costa e
@@ -2429,7 +2501,14 @@ async function viewPianifica(id) {
     .map(g => [g.id, `giorno ${g.numero} di ${(i.nome || i.destinazione || 'un’ipotesi').slice(0, 28)}`])));
   // Un posto che e' il programma di un giorno lo dice anche in lavagna: se no
   // lo si cerca fra i liberi e non c'e'
-  const viste = proposte.filter(propostaPassa).map(p => ({ ...p, dove_sta: dovesta.get(p.giorno_id) }));
+  // Il numero del giorno, non solo il suo nome: serve al calendario per
+  // chiedere alla lavagna i posti di una cella.
+  const numeroDiIpotesi = new Map((d.ipotesi || []).flatMap(i => (i.giorni || [])
+    .map(g => [g.id, g.numero])));
+  const giornoDiSosta = new Map((soste || []).map(s => [s.id, giornoDelViaggio(trip, s, 'from_date')]));
+  const viste = proposte.filter(propostaPassa).map(p => ({ ...p,
+    dove_sta: dovesta.get(p.giorno_id),
+    giorno_n: giornoDelPosto(p, g => numeroDiIpotesi.get(g), s => giornoDiSosta.get(s)) }));
   const vociViste = (budget.voci || []).filter(vocePassa);
   const listeViste = (liste || []).filter(listaPassa);
   const totaleVisto = Math.round(vociViste.reduce((a, v) => a + (v.importo || 0), 0) * 100) / 100;
@@ -3295,6 +3374,10 @@ function ganciPianifica(id, d) {
 
   // ---- i giorni ----
   $$('.calendario [data-giorno]').forEach(b => b.onclick = safe(async () => {
+    // Prima la lavagna, poi il popup: la richiesta al server se la prende
+    // comoda, e il filtro deve essere gia' a posto quando si chiude il popup e
+    // si torna alla pagina.
+    lavagnaSulGiorno(+b.dataset.giorno);
     // Il popup legge spese, giornate e percorsi: roba che sta nel viaggio,
     // non nella pianificazione. Se lo aprissimo con quello che abbiamo qui
     // direbbe «nessuna spesa» dove le spese non le abbiamo nemmeno chieste.

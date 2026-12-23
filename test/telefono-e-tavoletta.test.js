@@ -340,3 +340,44 @@ test('i sei attrezzi della pianificazione sono tendine, non riquadri sempre aper
   // riapre a ogni visita e il telefono torna lungo.
   assert.match(app, /data-attrezzo\]/, 'nessuno ascolta l\u2019apertura degli attrezzi');
 });
+
+// ---- Compito 9: dal giorno del calendario ai posti in lavagna ----
+
+// **Chiesto.** Toccando un giorno del calendario la lavagna si apre sui soli
+// posti di quel giorno; toccandone un altro si richiude e si riapre su quelli
+// del giorno nuovo. Il filtro si vede nel cartellino della tendina e si toglie
+// da li': un filtro che non si vede e' una pagina che nasconde roba di
+// nascosto, ed e' sempre il verso peggiore in cui sbagliare.
+
+test('un posto in lavagna sa in che giorno del calendario sta', () => {
+  const { giornoDelPosto } = esegui(app, ['giornoDelPosto']);
+  const daIpotesi = gid => ({ 10: 1, 11: 3 })[gid];
+  const daSosta = sid => ({ 70: 5 })[sid];
+
+  // Attaccato a un giorno d'ipotesi: vale il numero di quel giorno.
+  assert.equal(giornoDelPosto({ giorno_id: 11 }, daIpotesi, daSosta), 3);
+  // Diventato una sosta, comanda la sosta: quella sta nel viaggio vero, ed e'
+  // il viaggio vero che il calendario disegna. Se le due dicessero giorni
+  // diversi, il posto si vedrebbe sotto una cella e non sotto l'altra.
+  assert.equal(giornoDelPosto({ giorno_id: 11, stop_id: 70 }, daIpotesi, daSosta), 5);
+  // Ne' l'uno ne' l'altra: non sta in nessun giorno. `null`, non 1 -- un posto
+  // ancora da collocare messo d'ufficio nel primo giorno e' una bugia, e sotto
+  // il filtro del giorno 1 comparirebbe come se qualcuno l'avesse deciso.
+  assert.equal(giornoDelPosto({}, daIpotesi, daSosta), null);
+  assert.equal(giornoDelPosto({ giorno_id: 999 }, daIpotesi, daSosta), null);
+  // Una sosta che il calendario non colloca non trascina il posto altrove:
+  // resta quello che dice l'ipotesi.
+  assert.equal(giornoDelPosto({ giorno_id: 10, stop_id: 999 }, daIpotesi, daSosta), 1);
+});
+
+test('la lavagna filtrata sul giorno lo dice e lo si puo\u2019 togliere', () => {
+  const f = app.slice(app.indexOf('const lavagnaSulGiorno'));
+  const corpo = f.slice(0, f.indexOf('\nconst ', 10));
+  assert.match(corpo, /data-giorno-n/, 'i posti non portano addosso il loro giorno');
+  assert.match(corpo, /hidden/, 'il filtro non nasconde niente');
+  assert.match(corpo, /data-lavagna-via/, 'il filtro non si puo\u2019 togliere');
+  // Si richiude e si riapre: chiesto, ed e' anche l'unico modo di accorgersi
+  // che il contenuto e' cambiato quando la tendina era gia' aperta.
+  assert.match(corpo, /\.open = false/, 'cambiando giorno la tendina non si richiude');
+  assert.match(app, /lavagnaSulGiorno\(/, 'nessuno chiama la regola');
+});
