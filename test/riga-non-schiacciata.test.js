@@ -661,3 +661,26 @@ test('senza calendario in pagina il tasto non resta a vuoto', () => {
   assert.match(dopo, /remove\(\)/,
     'senza calendario il tasto resterebbe in pagina a non fare niente');
 });
+
+// ---------- I giorni di un'ipotesi: una scansia, non una colonna ----------
+// Un'ipotesi di viaggio ha quindici o venti giorni, e ogni giorno occupava
+// una striscia larga quanto tutta la pagina per dire tre righe corte.
+// Misurato a 1440 su un'ipotesi da 18 giorni: 3090 px, 3,4 schermate, con
+// strisce da 1068x117 in cui il contenuto stava in tre colonnine da 341 e il
+// resto era vuoto. La larghezza c'era: era l'altezza a non finire mai.
+//
+// `auto-fill` e non `auto-fit`: con `auto-fit` l'ultima scheda rimasta sola
+// si allargherebbe su tutta la riga, e il giorno 18 sembrerebbe diverso dai
+// diciassette prima di lui senza esserlo.
+test('i giorni di un\u2019ipotesi si affiancano, non si incolonnano', () => {
+  const r = fettaDi(css, '.giorni-ipotesi {', 400);
+  assert.match(r, /display:\s*grid/, 'i giorni restano uno sotto l\u2019altro');
+  assert.match(r, /repeat\(auto-fill,\s*minmax\(min\(\d+px,\s*100%\),\s*1fr\)\)/,
+    'senza una misura minima le schede non sanno quante ne stanno in una riga, e senza il `min(...)` sbordano');
+  // Misurato a 375: il riquadro dell'ipotesi arriva a 343 px e la scheda del
+  // giorno a 362. Il minimo di 330 vince sulla larghezza che c'e' davvero
+  // (311) e la scheda esce dalla scatola che la contiene. `min(330px, 100%)`
+  // dice alla traccia di arrendersi quando lo spazio non c'e'.
+  assert.doesNotMatch(fettaDi(css, '.giorno-ipotesi {', 300), /border-bottom:\s*1px/,
+    'la riga di separazione e\u0300 di una colonna: in una scansia taglia a met\u00e0 lo spazio fra due schede');
+});

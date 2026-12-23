@@ -1124,7 +1124,32 @@ input[type=checkbox], input[type=radio] { width: auto; }
 .voce-conto { font-size: 13px; font-weight: 600; background: #f1f5f9; border-radius: 8px; padding: 4px 9px; white-space: nowrap; }
 .voce-conto.manca { background: transparent; border: 1px dashed #cbd5e1; color: #94a3b8; font-weight: 500; }
 .voce-conto.totale { background: #0f766e; color: #fff; }
-.giorni-ipotesi { border-top: 1px solid #e8eef0; }
+/* **Una scansia, non una colonna.** Un'ipotesi ha quindici o venti giorni, e
+   ognuno si prendeva una striscia larga quanto tutta la pagina per dire tre
+   righe corte. Misurato a 1440 su un'ipotesi da 18 giorni: 3090 px, 3,4
+   schermate, strisce da 1068x117 col contenuto in tre colonnine da 341 e il
+   resto vuoto. La larghezza c'era: era l'altezza a non finire mai.
+
+   `auto-fill`, non `auto-fit`: con `auto-fit` l'ultima scheda rimasta sola si
+   allargherebbe su tutta la riga, e il giorno 18 sembrerebbe diverso dai
+   diciassette prima di lui senza esserlo. Sotto i ~370 px di larghezza la
+   colonna torna una sola da se', che due giorni affiancati su un telefono non
+   si leggono.
+
+   `min(310px, 100%)` e non `310px`: senza, la traccia tiene il suo minimo
+   anche quando lo spazio non c'e'. Misurato a 375: il riquadro dell'ipotesi
+   finiva a 343 px e la scheda del giorno a 362 -- sbordava dalla scatola che
+   la contiene, e il bordo destro non si vedeva.
+
+   310 e non 330, e il motivo e' l'iPad. In orizzontale (1024) il menu a lato
+   si prende 230 px e al contenitore ne restano 658: due schede da 330 piu' il
+   loro spazio ne vogliono 668, e per dieci pixel i giorni restavano
+   incolonnati proprio dove lui sceglie i percorsi. A 310 ne bastano 628, con
+   trenta di margine. A 1440 le colonne restano tre comunque. In verticale
+   (768) restano 445 px e la colonna e' una sola: due giorni affiancati in
+   216 px non sarebbero una scansia, sarebbero due colonnine illeggibili. */
+.giorni-ipotesi { border-top: 1px solid #e8eef0; display: grid; gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr)); padding: 10px 12px; }
 /* Classe sua, non «giorno»: quel nome e' gia' della cella del calendario
    (piu' giu' in questo foglio), e da quando il calendario sta in questa
    stessa pagina la riga ne ereditava `align-items: center`,
@@ -1132,8 +1157,8 @@ input[type=checkbox], input[type=radio] { width: auto; }
    Misurato a
    1440: una riga larga 1100 px col contenuto incolonnato e centrato in
    mezzo, alta 226 px. Stesso guasto di «dove», stessa cura. */
-.giorno-ipotesi { padding: 10px 16px; border-bottom: 1px solid #f1f5f9; display: flex; flex-direction: column; gap: 6px; }
-.giorno-ipotesi:last-child { border-bottom: 0; }
+.giorno-ipotesi { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
 
 /* **In orizzontale.** Le voci di un giorno si affiancano dove c'e' spazio.
    La base in pixel, non una griglia a colonne fisse: quando la colonna si
@@ -1147,8 +1172,18 @@ input[type=checkbox], input[type=radio] { width: auto; }
 .corpo-giorno > .aggiungi-al-giorno { flex: 1 1 260px; }
 /* Le due tendine si dividono la riga invece di prendersene una a testa:
    senza una base restavano larghe quanto tutto il giorno, una sotto
-   l'altra, ed erano due delle cinque righe sprecate. */
-.aggiungi-al-giorno > select { flex: 1 1 190px; min-width: 0; }
+   l'altra, ed erano due delle cinque righe sprecate.
+
+   La base e' scesa da 190 a 130 px quando i giorni sono diventati schede da
+   330: a 190 non ci stavano in due e tornavano incolonnate, due righe su
+   quattro in ogni scheda. Chiuse mostrano «＋ una strada…», che a 150 px si
+   legge intero; aperte l'elenco si allarga da se'.
+
+   Poi 120, non 130: dentro una scheda da 287 px -- quella del telefono --
+   restano 263 px di contenuto, e due tendine da 130 piu' il loro spazio ne
+   vogliono 266. Per tre pixel tornavano incolonnate, e la scheda cresceva di
+   37 px: su diciotto giorni, 666 px di telefono. */
+.aggiungi-al-giorno > select { flex: 1 1 120px; min-width: 0; }
 .titolo-giorno { font-weight: 500; }
 .tratta-giorno { display: flex; align-items: center; gap: 6px; background: #f8fafc; border-radius: 8px; padding: 4px 6px 4px 10px; }
 .giorno-ipotesi select { max-width: 100%; }
