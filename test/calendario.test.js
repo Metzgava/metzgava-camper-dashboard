@@ -11,7 +11,7 @@ import { sorgente, esegui } from './sorgente.js';
 
 const app = sorgente('public/app.js');
 const { giorniDelViaggio } = esegui(app,
-  ['MEZZI', 'mezzoDi', 'A_MUSCOLI', 'aMuscoli', 'fasciaKm', 'dataDelGiornoViaggio', 'giorniDelViaggio']);
+  ['MEZZI', 'mezzoDi', 'A_MUSCOLI', 'aMuscoli', 'fasciaKm', 'dataDelGiornoViaggio', 'giornoDelViaggio', 'giorniDelViaggio']);
 
 const viaggio = (extra = {}) => ({ id: 1, start_date: '2027-05-08', ...extra });
 const tappa = (giorno, km, extra = {}) =>
@@ -255,4 +255,28 @@ test('un viaggio concluso non chiede un posto per la notte', () => {
 test('un viaggio in corso lo chiede ancora', () => {
   const g = giorniDelViaggio(viaggio({ status: 'open' }), [tappa(2, 100)], []);
   assert.equal(g[0].serveLetto, true);
+});
+
+// --- la fascia «da collocare» ---------------------------------------------
+
+// Una cosa che il calendario ha gia' messo in una cella **non e' da
+// collocare**. Visto sulla pagina vera: le tappe del viaggio 1 hanno la data e
+// non il numero del giorno, quindi comparivano nel calendario e insieme nella
+// fascia che dice «queste non hanno ancora un giorno». La stessa tappa in due
+// posti, e uno dei due diceva il falso.
+test('quel che il calendario ha gia’ collocato non e’ da collocare', () => {
+  const { senzaGiorno } = esegui(app, ['giornoDelViaggio', 'senzaGiorno']);
+  const t = { id: 1, start_date: '2027-05-08' };
+  const conData = { date: '2027-05-10', distance_km: 120 };
+  const senza = { distance_km: 50 };
+  const r = senzaGiorno(t, [conData, senza], []);
+  assert.equal(r.tappe.length, 1, 'una tappa con la data risulta ancora da collocare');
+  assert.equal(r.tappe[0].distance_km, 50);
+});
+
+test('senza data di partenza, una tappa con la data resta da collocare', () => {
+  const { senzaGiorno } = esegui(app, ['giornoDelViaggio', 'senzaGiorno']);
+  const r = senzaGiorno({ id: 1, start_date: null }, [{ date: '2027-05-10' }], []);
+  assert.equal(r.tappe.length, 1,
+    'senza partenza la data non si puo\u2019 tradurre: la tappa non ha una cella');
 });

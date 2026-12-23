@@ -360,9 +360,8 @@ const conIlCamper = tappe => (tappe || []).filter(l => !A_MUSCOLI.has(mezzoDi(l)
 //
 // Se non c'e' niente da collocare la fascia non compare: una fascia vuota che
 // dice «nessuno» ogni volta sarebbe rumore.
-function daCollocare(legs, soste) {
-  const tappe = (legs || []).filter(l => !Number.isInteger(l.giorno));
-  const fermate = (soste || []).filter(x => !Number.isInteger(x.giorno));
+function daCollocare(trip, legs, soste) {
+  const { tappe, fermate } = senzaGiorno(trip, legs, soste);
   if (!tappe.length && !fermate.length) return '';
   const voci = [
     ...tappe.map(l => ({ che: 'tappa', nome: (l.from_name || '?') + ' \u2192 ' + (l.to_name || '?'),
@@ -417,30 +416,42 @@ const FASCE_NOMI = ['meno di 20 km', 'da 20 a 100', 'da 100 a 300', 'da 300 a 50
 const legendaFasce = () => `<div class="calendario-legenda small muted">${FASCE_NOMI.map((t, i) =>
   `<span><i class="fascia-${i}"></i>${t}</span>`).join('')}</div>`;
 
+// **In che giorno del viaggio cade una cosa: il numero, o la data vera.**
+// Finche' la partenza non e' fissata un viaggio ha solo i numeri; una volta
+// fissata - e in ogni viaggio gia' fatto - le tappe portano la data, e
+// `fissa-partenza` lascia i numeri dove sono. Il numero scritto a mano vince,
+// perche' e' quello che il proprietario ha deciso mentre pianificava; dove non
+// c'e', la data si traduce contando dalla partenza. Senza questa traduzione il
+// calendario di un viaggio finito mostra una cella sola.
+//
+// Sta qui fuori, e non dentro `giorniDelViaggio`, perche' la fascia «da
+// collocare» deve rispondere **alla stessa domanda**: quando le due risposte
+// divergevano, la stessa tappa compariva nel calendario e insieme fra quelle
+// che un giorno non ce l'hanno.
+const giornoDelViaggio = (trip, x, campoData) => {
+  if (Number.isInteger(x?.giorno) && x.giorno >= 1) return x.giorno;
+  const d = x?.[campoData];
+  if (!d || !trip?.start_date) return null;
+  const p = Date.parse(String(trip.start_date).slice(0, 10) + 'T00:00:00Z');
+  const q = Date.parse(String(d).slice(0, 10) + 'T00:00:00Z');
+  if (!Number.isFinite(p) || !Number.isFinite(q)) return null;
+  const n = Math.round((q - p) / 86400000) + 1;
+  // Una data prima della partenza non e' il giorno 1: e' una data che non
+  // appartiene a questo viaggio, e metterla nel primo giorno la farebbe
+  // contare come se fosse della partenza.
+  return n >= 1 ? n : null;
+};
+
+// Quel che il calendario non riesce a collocare in nessuna cella.
+const senzaGiorno = (trip, legs, soste) => ({
+  tappe: (legs || []).filter(l => !Number.isInteger(giornoDelViaggio(trip, l, 'date'))),
+  fermate: (soste || []).filter(x => !Number.isInteger(giornoDelViaggio(trip, x, 'from_date'))),
+});
+
 const giorniDelViaggio = (trip, legs, soste) => {
-  // **Il numero del giorno, o la data vera.** Finche' la partenza non e'
-  // fissata un viaggio ha solo i numeri; una volta fissata - e in ogni viaggio
-  // gia' fatto - le tappe portano la data, e `fissa-partenza` lascia i numeri
-  // dove sono. Il numero scritto a mano vince, perche' e' quello che il
-  // proprietario ha deciso mentre pianificava; dove non c'e', la data si
-  // traduce in numero contando dalla partenza. Senza questa traduzione il
-  // calendario di un viaggio finito mostra una cella sola.
-  const numeroDi = (x, campoData) => {
-    if (Number.isInteger(x.giorno) && x.giorno >= 1) return x.giorno;
-    const d = x[campoData];
-    if (!d || !trip?.start_date) return null;
-    const p = Date.parse(String(trip.start_date).slice(0, 10) + 'T00:00:00Z');
-    const q = Date.parse(String(d).slice(0, 10) + 'T00:00:00Z');
-    if (!Number.isFinite(p) || !Number.isFinite(q)) return null;
-    const n = Math.round((q - p) / 86400000) + 1;
-    // Una data prima della partenza non e' il giorno 1: e' una data che non
-    // appartiene a questo viaggio, e metterla nel primo giorno la farebbe
-    // contare come se fosse della partenza.
-    return n >= 1 ? n : null;
-  };
-  const tappe = (legs || []).map(l => ({ ...l, giorno: numeroDi(l, 'date') }))
+  const tappe = (legs || []).map(l => ({ ...l, giorno: giornoDelViaggio(trip, l, 'date') }))
     .filter(l => Number.isInteger(l.giorno));
-  const fermate = (soste || []).map(x => ({ ...x, giorno: numeroDi(x, 'from_date') }))
+  const fermate = (soste || []).map(x => ({ ...x, giorno: giornoDelViaggio(trip, x, 'from_date') }))
     .filter(x => Number.isInteger(x.giorno));
   // Quanti giorni dura. Non «fino all'ultima tappa»: un giorno dentro il
   // viaggio c'e' anche se non ha niente dentro, perche' sparire vorrebbe dire
@@ -4620,7 +4631,7 @@ async function viewTrip(id) {
         <div id="targa-tappa" hidden></div>
         ${legendaViaggio(d)}</div>
     ${calendarioDelViaggio(trip, giorniDelCalendario)}
-    ${daCollocare(legs, soste)}
+    ${daCollocare(trip, legs, soste)}
     <details class="card sezione" data-tendina="tappe" ${tendinaAperta === 'tappe' ? ' open' : ''}><summary><span class="ico">${TENDINE.tappe[0]}</span><b>${TENDINE.tappe[1]}</b><span class="small muted">${cartellinoTendina(legs.length + soste.length)}</span></summary><div class="sezione-corpo grid due">
       ${carlockTroppoVecchio(trip, legs, Date.now(), d.carlock_mesi_storico ?? 3) ? `<div class="small muted" id="carlock-vecchio" style="margin-bottom:10px">
         \ud83d\udce1 CarLock tiene ${d.carlock_mesi_storico} mesi di storico: i tragitti di questi giorni non ci sono pi\u00f9.
