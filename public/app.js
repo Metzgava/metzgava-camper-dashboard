@@ -331,6 +331,198 @@ function apriTendina(tripId, nome) {
 
 const conIlCamper = tappe => (tappe || []).filter(l => !A_MUSCOLI.has(mezzoDi(l)));
 
+// **Il conto di ogni giorno del viaggio.** Ci stanno sopra il calendario e il
+// popup di ogni giorno: tutto quel che la pagina dice di un giorno passa di
+// qui, quindi ogni cosa che sbaglia qui la pagina la mostra convinta.
+//
+// Di ogni giorno si sa: il numero, la data quando c'e', i chilometri **in
+// camper** (quelli che danno il colore), i chilometri a muscoli a parte, gli
+// altri mezzi usati, dove si dorme, quante riserve ci sono, tutte le sue
+// tratte comprese quelle messe da parte, e se per quella notte manca un posto.
+//
+// `data` e' `null` finche' la partenza non e' fissata: un viaggio senza data
+// e' uno stato normale e voluto, e una data inventata diventa vera appena
+// qualcuno la legge.
+// **Il calendario del viaggio.** Una riga per settimana, sette colonne, una
+// cella per giorno, colorata secondo quanto si guida. Il colore non e' mai
+// l'unica cosa che parla: dentro la cella ci sono il giorno del mese e i
+// chilometri scritti, cosi' si legge anche in bianco e nero e anche da chi i
+// colori non li distingue.
+//
+// **Senza una data di partenza il calendario non si disegna.** Un viaggio puo'
+// non averla - `quando_circa` e' testo apposta - e inventare i giorni della
+// settimana vorrebbe dire scrivere «mercoledi'» sotto un giorno che nessuno
+// sa quando sara'. Al suo posto una fascia che lo dice.
+// **Quel che non ha ancora un giorno.** Un GPX appena caricato nasce senza
+// numero di giorno, e un giro komoot pure. Il calendario disegna solo le
+// settimane del viaggio e non ha una cella dove metterli: senza questa fascia
+// sparirebbero in silenzio, e la pagina nuova e' l'unica che c'e'.
+//
+// Se non c'e' niente da collocare la fascia non compare: una fascia vuota che
+// dice «nessuno» ogni volta sarebbe rumore.
+function daCollocare(legs, soste) {
+  const tappe = (legs || []).filter(l => !Number.isInteger(l.giorno));
+  const fermate = (soste || []).filter(x => !Number.isInteger(x.giorno));
+  if (!tappe.length && !fermate.length) return '';
+  const voci = [
+    ...tappe.map(l => ({ che: 'tappa', nome: (l.from_name || '?') + ' \u2192 ' + (l.to_name || '?'),
+      ico: MEZZO_ICONA[mezzoDi(l)] || MEZZI.camper[0] })),
+    ...fermate.map(x => ({ che: 'sosta', nome: x.name || '?', ico: '\ud83d\udccd' })),
+  ];
+  return `<div class="card" style="margin-top:14px;border-left:3px solid var(--warn)">
+    <b>\ud83d\uddc2\ufe0f Da collocare</b>
+    <div class="small muted" style="margin:4px 0 8px">Queste ${voci.length} cose non hanno ancora un giorno,
+      quindi non stanno in nessuna cella del calendario.</div>
+    <div class="list">${voci.map(v => `<div class="item"><span>${v.ico}</span>
+      <div style="flex:1">${esc(v.nome)}</div>
+      <span class="small muted">${v.che}</span></div>`).join('')}</div>
+  </div>`;
+}
+
+function calendarioDelViaggio(trip, giorni) {
+  const NOMI = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
+  if (!trip?.start_date) return `<div class="card" style="margin-top:14px"><div style="padding:14px 16px">
+      <b>\ud83d\udcc5 Il calendario arriva con la data di partenza.</b>
+      <div class="small muted" style="margin-top:6px">Questo viaggio ha ${esc(trip?.quando_circa || 'solo un periodo di massima')},
+      e i giorni della settimana non si possono indovinare. Fissa la partenza e i ${giorni.length} giorni si dispongono da s\u00e9.</div>
+    </div></div>`;
+  // Lunedi' e' la prima colonna: getUTCDay() da' 0 alla domenica.
+  const colonnaDi = data => (new Date(data + 'T00:00:00Z').getUTCDay() + 6) % 7;
+  const vuote = colonnaDi(giorni[0].data);
+  const celle = giorni.map(g => {
+    // I segni accanto ai chilometri: gli altri mezzi, i muscoli, e l'avviso
+    // del letto che manca. Dicono a parole quel che il colore non dice.
+    const segni = [...g.altri.map(m => MEZZO_ICONA[m] || ''),
+      g.muscoli > 0 ? (g.tratte.some(t => mezzoDi(t) === 'bici') ? MEZZI.bici[0] : MEZZI.piedi[0]) : '',
+      g.serveLetto ? '\u26a0\ufe0f' : ''].filter(Boolean).join('');
+    return `<button type="button" class="giorno fascia-${g.fascia ?? 0}" data-giorno="${g.n}"
+      title="${esc('Giorno ' + g.n + (g.dove ? ' \u00b7 ' + g.dove : g.serveLetto ? ' \u00b7 manca un posto per la notte' : ''))}">
+      <span class="numero">${Number(g.data.slice(8, 10))}</span>
+      <span class="km">${g.km ? num(g.km) + ' km' : '\u2014'}</span>
+      ${segni ? `<span class="segni">${segni}</span>` : ''}
+    </button>`;
+  }).join('');
+  return `<div class="card pad-0 calendario-card" style="margin-top:14px">
+    <div class="row between" style="padding:14px 16px 8px"><h2>\ud83d\udcc5 I giorni</h2>
+      <span class="small muted">tocca un giorno</span></div>
+    <div class="calendario-testa">${NOMI.map(x => `<span>${x}</span>`).join('')}</div>
+    <div class="calendario">${vuote ? `<span style="grid-column:span ${vuote}"></span>` : ''}${celle}</div>
+    ${legendaFasce()}
+  </div>`;
+}
+
+// La legenda dei colori, sotto il calendario: senza, i colori sono un codice
+// che bisogna indovinare.
+const FASCE_NOMI = ['meno di 20 km', 'da 20 a 100', 'da 100 a 300', 'da 300 a 500', 'oltre 500'];
+const legendaFasce = () => `<div class="calendario-legenda small muted">${FASCE_NOMI.map((t, i) =>
+  `<span><i class="fascia-${i}"></i>${t}</span>`).join('')}</div>`;
+
+const giorniDelViaggio = (trip, legs, soste) => {
+  // **Il numero del giorno, o la data vera.** Finche' la partenza non e'
+  // fissata un viaggio ha solo i numeri; una volta fissata - e in ogni viaggio
+  // gia' fatto - le tappe portano la data, e `fissa-partenza` lascia i numeri
+  // dove sono. Il numero scritto a mano vince, perche' e' quello che il
+  // proprietario ha deciso mentre pianificava; dove non c'e', la data si
+  // traduce in numero contando dalla partenza. Senza questa traduzione il
+  // calendario di un viaggio finito mostra una cella sola.
+  const numeroDi = (x, campoData) => {
+    if (Number.isInteger(x.giorno) && x.giorno >= 1) return x.giorno;
+    const d = x[campoData];
+    if (!d || !trip?.start_date) return null;
+    const p = Date.parse(String(trip.start_date).slice(0, 10) + 'T00:00:00Z');
+    const q = Date.parse(String(d).slice(0, 10) + 'T00:00:00Z');
+    if (!Number.isFinite(p) || !Number.isFinite(q)) return null;
+    const n = Math.round((q - p) / 86400000) + 1;
+    // Una data prima della partenza non e' il giorno 1: e' una data che non
+    // appartiene a questo viaggio, e metterla nel primo giorno la farebbe
+    // contare come se fosse della partenza.
+    return n >= 1 ? n : null;
+  };
+  const tappe = (legs || []).map(l => ({ ...l, giorno: numeroDi(l, 'date') }))
+    .filter(l => Number.isInteger(l.giorno));
+  const fermate = (soste || []).map(x => ({ ...x, giorno: numeroDi(x, 'from_date') }))
+    .filter(x => Number.isInteger(x.giorno));
+  // Quanti giorni dura. Non «fino all'ultima tappa»: un giorno dentro il
+  // viaggio c'e' anche se non ha niente dentro, perche' sparire vorrebbe dire
+  // che quel giorno non esiste, mentre esiste e non si e' ancora deciso cosa
+  // farne. Si prende il piu' lontano fra l'ultima tappa, l'ultima sosta, le
+  // notti previste e la data di fine.
+  const fine = (() => {
+    if (!trip?.end_date || !trip?.start_date) return 1;
+    const a = Date.parse(String(trip.start_date).slice(0, 10) + 'T00:00:00Z');
+    const b = Date.parse(String(trip.end_date).slice(0, 10) + 'T00:00:00Z');
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 1;
+    return Math.max(1, Math.round((b - a) / 86400000) + 1);
+  })();
+  // Un viaggio concluso non chiede dove si dorme: e' finito, la domanda non ha
+  // piu' risposta e un avviso che non porta da nessuna parte e' solo rumore.
+  const chiuso = trip?.status === 'closed';
+  const quanti = Math.max(1, fine,
+    ...tappe.map(l => l.giorno), ...fermate.map(s => s.giorno),
+    Number(trip?.notti_previste) ? Number(trip.notti_previste) + 1 : 1);
+
+  return Array.from({ length: quanti }, (_, i) => {
+    const n = i + 1;
+    const sue = tappe.filter(l => l.giorno === n).sort((a, b) => (a.position || 0) - (b.position || 0));
+    // Solo le tappe scelte entrano nei conti: e' la regola di tutto il
+    // progetto, e il colore della cella non fa eccezione.
+    const scelte = sue.filter(l => l.scelta !== false);
+    const km = scelte.filter(l => mezzoDi(l) === 'camper')
+      .reduce((t, l) => t + (Number(l.distance_km) || 0), 0);
+    const muscoli = scelte.filter(aMuscoli)
+      .reduce((t, l) => t + (Number(l.distance_km) || 0), 0);
+    // Gli altri mezzi: quelli che non sono il camper e non sono a muscoli.
+    // Danno il segno della cella (traghetto, treno), non il suo colore.
+    const altri = [...new Set(scelte.map(mezzoDi)
+      .filter(m => m !== "camper" && !A_MUSCOLI.has(m)))];
+
+    const qui = fermate.filter(s => s.giorno === n);
+    const scelta = qui.find(s => !s.alternativa) || null;
+    const riserve = qui.filter(s => s.alternativa).length;
+
+    // **Si dorme in nave** quando una traversata arriva prima di quando e'
+    // partita: vuol dire che ha scavalcato la mezzanotte. Il letto viaggia con
+    // la nave, e chiedere un posto a terra sarebbe un allarme falso.
+    const inNave = scelte.some(l => mezzoDi(l) === "traghetto"
+      && l.start_time && l.end_time && String(l.end_time) < String(l.start_time));
+
+    return {
+      n,
+      data: dataDelGiornoViaggio(trip?.start_date, n),
+      km, muscoli, altri,
+      fascia: fasciaKm(km),
+      dove: scelta ? scelta.name : null,
+      sosta: scelta,
+      riserve,
+      tratte: sue,
+      inNave,
+      // **Quando chiedere un posto per la notte.** Non quando si dorme in
+      // nave, e non l'ultimo giorno **se quel giorno ci si e' mossi**: si e'
+      // tornati a casa. Un allarme che grida dove non c'e' niente che non va
+      // e' un allarme che si smette di leggere, cioe' il gemello dell'errore
+      // che rassicura.
+      //
+      // La condizione guarda il movimento e non la sola posizione, e il motivo
+      // e' il verso in cui si puo' sbagliare. «Ultimo giorno» dedotto dalla
+      // posizione dice «non ti serve un letto» anche a un ultimo giorno in cui
+      // non si e' andati da nessuna parte - cioe' tace proprio dove non si sa
+      // dove si dorme. Legato al movimento, nel dubbio l'avviso compare: si
+      // sbaglia chiedendo, non rassicurando.
+      serveLetto: !chiuso && !scelta && !inNave && !(n === quanti && scelte.length > 0),
+    };
+  });
+};
+
+// La stessa aritmetica di `dataDelGiorno` in src/lib/giorni.js, dove sta
+// l'originale. Qui e' duplicata perche' app.js e' uno script semplice e non
+// puo' importare da src/ - come gia' succede per MEZZI.
+const dataDelGiornoViaggio = (partenza, giorno) => {
+  if (!partenza) return null;
+  const p = Date.parse(String(partenza).slice(0, 10) + "T00:00:00Z");
+  if (!Number.isFinite(p)) return null;
+  return new Date(p + (giorno - 1) * 86400000).toISOString().slice(0, 10);
+};
+
 const stratoDi = l => inCamper(l) ? 'camper' : aMuscoli(l) ? mezzoDi(l) : 'altri';
 
 const CAT = { gasolio: ['⛽', 'Gasolio'], traghetto: ['⛴️', 'Traghetti'], area_sosta: ['🅿️', 'Aree sosta'], campeggio: ['⛺', 'Campeggi'], pedaggi: ['🛣️', 'Pedaggi'], vitto: ['🍝', 'Vitto'], spesa: ['🛒', 'Spesa'], visite: ['🏛️', 'Visite'], manutenzione: ['🔧', 'Manutenzione'], altro: ['💶', 'Altro'],
@@ -4210,6 +4402,7 @@ async function viewTrip(id) {
   const trattoDi = nome => trattoFra(nome, atletiDelViaggio);
   const closed = trip.status === 'closed';
   const tendinaAperta = tendinaDallHash(location.hash);
+  const giorniDelCalendario = giorniDelViaggio(trip, legs, soste);
   const nascosta = k => (k === scheda ? '' : 'hidden');
   const catRows = totals.by_category.map(c => `<span><i class="dot" style="display:inline-block;background:${catColor(c.category)}"></i>${catLabel(c.category)} <b>${eur(c.total)}</b></span>`).join('');
   // Il tempo in strada di una tappa: dall'orario di partenza a quello di
@@ -4426,6 +4619,8 @@ async function viewTrip(id) {
     <div class="card pad-0" data-mappa-viaggio><div id="map" class="map tall"></div>
         <div id="targa-tappa" hidden></div>
         ${legendaViaggio(d)}</div>
+    ${calendarioDelViaggio(trip, giorniDelCalendario)}
+    ${daCollocare(legs, soste)}
     <details class="card sezione" data-tendina="tappe" ${tendinaAperta === 'tappe' ? ' open' : ''}><summary><span class="ico">${TENDINE.tappe[0]}</span><b>${TENDINE.tappe[1]}</b><span class="small muted">${cartellinoTendina(legs.length + soste.length)}</span></summary><div class="sezione-corpo grid due">
       ${carlockTroppoVecchio(trip, legs, Date.now(), d.carlock_mesi_storico ?? 3) ? `<div class="small muted" id="carlock-vecchio" style="margin-bottom:10px">
         \ud83d\udce1 CarLock tiene ${d.carlock_mesi_storico} mesi di storico: i tragitti di questi giorni non ci sono pi\u00f9.
