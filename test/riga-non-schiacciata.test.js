@@ -213,3 +213,40 @@ test('la colonna della tappa pu\u00f2 stringersi sotto i suoi tasti', () => {
   assert.ok(mediaDi(css, '.step, .step .grow {').includes('700px'),
     'il min-width:0 deve stare dentro la media query del telefono, con lo scorrimento che lo richiede');
 });
+
+// ---------- Il calendario che non si trovava ----------
+// Il calendario sta sulla pagina del viaggio. Un viaggio in preparazione
+// pero' si apre da «Pianificati», e ogni scheda li' porta a `#/pianifica/N`:
+// la pagina della pianificazione, che il calendario non ce l'ha. L'unico
+// passaggio di la' era una freccia «← nome del viaggio», che si legge
+// «torna indietro» e non dice che dall'altra parte ci sono i giorni.
+// Risultato: chi prepara un viaggio il calendario non lo vede mai, e sembra
+// che si sia bloccato qualcosa.
+test('dalla pianificazione si arriva ai giorni, e si capisce che ci sono', () => {
+  const i = app.indexOf('<h1 style="margin-top:8px">\ud83e\udded Pianificazione</h1>');
+  assert.ok(i > 0, 'non trovo l\u2019intestazione della pagina della pianificazione');
+  const intorno = app.slice(i - 700, i + 400);
+  const tasto = intorno.match(/<a[^>]*href="#\/trip\/\$\{trip\.id\}"[^>]*>([^<]*\ud83d\udcc5[^<]*)</);
+  assert.ok(tasto,
+    'manca un passaggio ai giorni che si veda: la freccia «\u2190 nome» si legge «indietro», non «qui c\u2019e\u2019 il calendario»');
+  assert.match(tasto[1], /giorni/i,
+    `il passaggio dice «${tasto[1].trim()}»: deve nominare i giorni, se e\u2019 li\u2019 che si va`);
+});
+
+// L'ordine della pagina del viaggio, chiesto e riconfermato dal
+// proprietario: **prima i riquadri, poi la mappa, poi il calendario.**
+// Misurato sulla pagina vera a 375 px su un viaggio di 29 giorni:
+// riquadri a 316, mappa a 682, calendario a 1322.
+test('la pagina del viaggio tiene l\u2019ordine: riquadri, mappa, calendario', () => {
+  const i = app.indexOf('async function viewTrip(');
+  const corpo = app.slice(i, app.indexOf('\n}', i) + 2);
+  const banco = corpo.indexOf('banco-viaggio');
+  const mappa = corpo.indexOf('data-mappa-viaggio');
+  const cal = corpo.indexOf('calendarioDelViaggio(');
+  assert.ok(banco > 0 && mappa > 0 && cal > 0, 'non trovo le tre parti nella pagina del viaggio');
+  assert.ok(mappa < cal,
+    'il calendario viene prima della mappa: l\u2019ordine chiesto e\u2019 riquadri, mappa, calendario');
+  const riquadri = corpo.indexOf('totals');
+  assert.ok(riquadri > 0 && riquadri < banco,
+    'i riquadri non vengono prima del banco che contiene mappa e calendario');
+});

@@ -2534,7 +2534,9 @@ async function viewPianifica(id) {
   $('#app').innerHTML = layout(`
     <div class="row between" style="margin-bottom:14px"><div>
       <a class="btn sm ghost" href="#/trip/${trip.id}">← ${esc(nomeViaggio(trip))}</a>
-      <h1 style="margin-top:8px">🧭 Pianificazione</h1></div>
+      <h1 style="margin-top:8px">🧭 Pianificazione</h1>
+      <div class="row" style="margin-top:8px"><a class="btn sm" href="#/trip/${trip.id}">📅 I giorni del viaggio</a>
+        <span class="small muted">il calendario, la mappa e il popup di ogni giorno</span></div></div>
       ${posso(trip) ? '<button class="btn ghost danger icon" id="togli-viaggio" title="Elimina questo viaggio">🗑</button>' : ''}</div>
 
     <div class="card" style="margin-bottom:14px">
