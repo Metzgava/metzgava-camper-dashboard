@@ -641,13 +641,18 @@ function apriGiorno(n, giorni, d) {
     // Un solo modo di andarsene, qualunque strada si prenda: chiudendo con la
     // \u2715 o toccando fuori, l'ascoltatore di Esc restava attaccato a
     // `document` per sempre, e se ne accumulava uno per ogni giorno aperto.
-    const via = () => { document.removeEventListener('keydown', tasto); chiudi(); };
+    //
+    // Fra le strade c'e' anche l'indietro del telefono, che qui e' l'uscita
+    // vera: toccare fuori non si puo' (il popup copre lo schermo tutto) e Esc
+    // vuole una tastiera.
+    const uscita = popupConIndietro(chiudi);
+    const via = () => { document.removeEventListener('keydown', tasto); uscita(); };
     bg.querySelector('[data-chiudi]')?.addEventListener('click', via);
-    bg.addEventListener('click', e => { if (e.target === bg) document.removeEventListener('keydown', tasto); });
+    bg.addEventListener('click', e => { if (e.target === bg) via(); });
     // Esc: `modal` chiude gia' toccando fuori, ma non ascolta la tastiera.
     // Chi apre un popup con le dita prova la \u2715, chi ha una tastiera prova Esc:
     // mancarne uno vuol dire lasciare qualcuno chiuso dentro.
-    const tasto = e => { if (e.key === 'Escape') { document.removeEventListener('keydown', tasto); chiudi(); } };
+    const tasto = e => { if (e.key === 'Escape') via(); };
     document.addEventListener('keydown', tasto);
     bg.querySelector('[data-solo-giorno]')?.addEventListener('click', () => {
       via();
@@ -895,6 +900,31 @@ function modal(html, onMount) {
   onMount?.(bg, () => bg.remove());
   return bg;
 }
+// **L'indietro del telefono chiude il popup, non la pagina.**
+//
+// Un popup aperto non sta in cronologia: sul telefono il gesto che si prova
+// per primo -- lo scorrimento dal bordo sinistro -- cambiava la pagina di
+// sotto e lasciava il popup li' sopra, un giorno del viaggio appoggiato alla
+// pianificazione. Misurato, non dedotto.
+//
+// Il rimedio e' una voce finta, aggiunta all'apertura: l'indietro se la mangia
+// e noi chiudiamo. Chiudendo invece dalla \u2715 la voce va tolta, o resterebbe
+// li' a mangiarsi il primo indietro vero di dopo. `nostra` distingue le due
+// strade: dopo un `popstate` la voce non c'e' piu', e un altro `back()`
+// porterebbe fuori dalla pagina -- cioe' il difetto di partenza al contrario.
+function popupConIndietro(chiudi) {
+  history.pushState({ popup: true }, '', location.href);
+  let nostra = true;
+  const suIndietro = () => { nostra = false; via(); };
+  const via = () => {
+    window.removeEventListener('popstate', suIndietro);
+    chiudi();
+    if (nostra) { nostra = false; history.back(); }
+  };
+  window.addEventListener('popstate', suIndietro);
+  return via;
+}
+
 // Il pannello di una tendina si apre verso destra; se cosi' uscirebbe dallo schermo
 // lo si ancora al bordo destro del pulsante. Serve soprattutto sui telefoni.
 function sistemaTendina(dettaglio) {

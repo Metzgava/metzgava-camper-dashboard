@@ -491,3 +491,63 @@ test('il filmato prende tutto lo schermo anche partendo dalla pianificazione', (
     assert.match(css, new RegExp(a.replace(/[.]/g, '\\.') + ',\\s*\\.mappa-giro\\.in-corsa'),
       'i cartellini del filmato restano al posto della scatola: ' + a);
 });
+
+// **Compito 12: uscire da un giorno aperto, sul telefono.**
+//
+// Un giorno del calendario si apre a tutto schermo: 375x812 misurati, cioe'
+// il popup copre lo sfondo tutto quanto. Le due uscite scritte in `modal` --
+// toccare fuori ed Esc -- sul telefono non esistono: fuori non c'e' (ho
+// sondato i quattro angoli e i due bordi: in ogni punto si tocca il popup) e
+// la tastiera nemmeno. Resta la \u2715, che c'e' ed e' giusta.
+//
+// Quello che manca e' il gesto che su un telefono si prova per primo:
+// l'indietro. Misurato con il giorno 2 aperto: la pagina sotto diventava la
+// pianificazione e **il popup restava li'**, un giorno del viaggio sopra
+// un'altra pagina.
+test('il gesto indietro chiude il giorno invece di cambiare pagina', () => {
+  const finestra = {
+    ascoltatori: {},
+    addEventListener(e, f) { (this.ascoltatori[e] ||= []).push(f); },
+    removeEventListener(e, f) { this.ascoltatori[e] = (this.ascoltatori[e] || []).filter(x => x !== f); },
+    indietro() { (this.ascoltatori.popstate || []).slice().forEach(f => f()); },
+  };
+  const passi = [];
+  // Il `back` finto fa scattare `popstate`, come quello vero: se l'uscita non
+  // staccasse il suo ascoltatore prima di chiamarlo, qui si vedrebbe il giro
+  // a vuoto invece di una prova verde.
+  const storia = { pushState: () => passi.push('aggiunta'), back: () => { passi.push('indietro'); finestra.indietro(); } };
+  const { popupConIndietro } = esegui(app, ['popupConIndietro'], {
+    history: storia, window: finestra, location: { href: '#/trip/2' },
+  });
+
+  // Chiudendo con la \u2715: la voce finta aggiunta all'apertura va consumata,
+  // o resterebbe li' a mangiarsi il primo indietro di dopo.
+  let chiuso = 0;
+  const via = popupConIndietro(() => chiuso++);
+  assert.deepEqual(passi, ['aggiunta'], 'senza una voce in cronologia l\u2019indietro cambia pagina');
+  via();
+  assert.equal(chiuso, 1);
+  assert.deepEqual(passi, ['aggiunta', 'indietro']);
+  assert.equal((finestra.ascoltatori.popstate || []).length, 0,
+    'l\u2019ascoltatore resta attaccato: se ne accumula uno per ogni giorno aperto');
+
+  // Col gesto indietro: si chiude, e **non** si torna indietro un'altra volta.
+  // Quello porterebbe fuori dalla pagina, che e' il difetto di partenza al
+  // contrario.
+  passi.length = 0; chiuso = 0;
+  const via2 = popupConIndietro(() => chiuso++);
+  finestra.indietro();
+  assert.equal(chiuso, 1, 'il gesto indietro non ha chiuso il giorno');
+  assert.deepEqual(passi, ['aggiunta'], 'due indietro di fila portano fuori dalla pagina');
+  via2();
+  assert.deepEqual(passi, ['aggiunta'], 'la \u2715 toccata dopo l\u2019indietro fa un indietro di troppo');
+});
+
+test('tutte le uscite dal giorno passano dalla stessa porta', () => {
+  const f = fettaDi(app, 'return modal(corpo,', 1800);
+  assert.match(f, /popupConIndietro\(chiudi\)/, 'il giorno aperto non mette la voce in cronologia');
+  // Il clic fuori lo chiude `modal` per conto suo: se quella strada non passa
+  // dall'uscita, la voce finta resta in cronologia e il primo indietro di dopo
+  // non fa niente.
+  assert.match(f, /e\.target === bg\) via\(\)/, 'chiudendo col clic fuori la voce finta resta appesa');
+});
