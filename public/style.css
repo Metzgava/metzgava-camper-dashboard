@@ -1404,3 +1404,23 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
    finisce larga 186 px - meno che su un telefono. La colonna del banco non
    e' mai larga abbastanza per due: qui una sola, sempre. */
 .banco-lato .grid.due { grid-template-columns: minmax(0, 1fr); }
+
+/* **Le due fasce di troppo, sul telefono.** Sistemata la riga schiacciata
+   restavano 256 px a sosta, e 110 se ne andavano in due fasce intere:
+   «Dov'e' / Solo questa» e la casella «Foto» vuota.
+
+   La prima va via: e' un comando di mappa, e per il giorno intero lo stesso
+   comando sta nel popup del giorno.
+
+   La seconda **non puo' andare via**. La scheda della sosta non ha un campo
+   per le foto, quindi quella casella e' l'unico modo di attaccare la prima
+   foto a un posto: nasconderla vorrebbe dire non poter piu' mettere una foto
+   a una sosta dal telefono. Allora si toglie la fascia, non il tasto - senza
+   foto dentro diventa un'icona che sta in riga con gli altri comandi. Una
+   sosta che le foto ce l'ha le fa vedere come prima. */
+@media (max-width: 700px) {
+  .item.sosta .dove-sosta { display: none; }
+  .item.sosta .foto-sosta:not(:has(figure)) { width: auto; margin: 0; padding: 0; align-self: center; }
+  .item.sosta .foto-sosta:not(:has(figure)) .aggiungi { width: 44px; height: 44px; gap: 0; }
+  .item.sosta .foto-sosta:not(:has(figure)) .aggiungi span:not(.ico) { display: none; }
+}

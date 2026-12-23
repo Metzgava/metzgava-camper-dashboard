@@ -107,3 +107,53 @@ test('i due elenchi lunghi della pagina ci passano dentro', () => {
   assert.match(corpo, /id="soste">\$\{[^]*?aScaglioni\(/,
     'l\u2019elenco delle soste esce ancora intero');
 });
+
+// ---------- Le due fasce di troppo, sul telefono ----------
+// Sistemata la riga restavano 256 px a sosta, e 110 se ne andavano in due
+// fasce intere: «📍 Dov'è / 🔍 Solo questa» e la casella «📷 Foto» vuota.
+// Il proprietario ha chiesto di toglierle dal telefono.
+//
+// La prima va via: e' un comando di mappa, e per il giorno intero lo stesso
+// comando sta nel popup («Solo questo giorno sulla mappa»).
+//
+// La seconda **non puo' andare via**: la scheda della sosta non ha un campo
+// per le foto (`sostaForm` non ne parla), quindi quella casella e' l'unico
+// modo di attaccare la prima foto a un posto. Toglierla dal telefono vuol
+// dire non poter piu' mettere una foto a una sosta dal telefono. Allora si
+// toglie la **fascia**, non il tasto: senza foto dentro diventa un'icona che
+// sta in riga con gli altri comandi.
+test('sul telefono i comandi di mappa non prendono una fascia a testa', () => {
+  const m = mediaDi(css, '.item.sosta .dove-sosta { display: none; }');
+  assert.ok(m && /max-width:\s*700px/.test(m),
+    `«Dov\u2019e\u0300 / Solo questa» non e\u2019 tolto sul telefono (media: ${m || 'nessuna'})`);
+});
+
+test('la casella delle foto si stringe invece di sparire', () => {
+  // La guardia deve guardare la casella, non quel che ci sta dentro: la
+  // scritta «Foto» sotto l'icona sparisce ed e' giusto cosi'.
+  assert.ok(!/\.foto-sosta(:not\(:has\(figure\)\))?\s*\{[^}]*display:\s*none/.test(css),
+    'la casella e\u2019 nascosta del tutto: dal telefono non si potrebbe piu\u2019 mettere la prima foto a una sosta');
+  const r = css.match(/\.item\.sosta\s+\.foto-sosta:not\(:has\(figure\)\)\s*\{([^}]*)\}/);
+  assert.ok(r, 'manca la regola che stringe la casella vuota');
+  assert.match(r[1], /width:\s*auto/,
+    'senza width:auto la casella resta larga quanto la riga e si tiene la sua fascia');
+  assert.equal(mediaDi(css, r[0].slice(0, 60)).includes('700px'), true,
+    'la stretta deve valere solo sul telefono: sul largo la casella va bene com\u2019e\u2019');
+});
+
+// Una sosta che le foto ce l'ha le fa vedere anche sul telefono: si stringe
+// solo quella vuota.
+test('le foto che ci sono restano visibili', () => {
+  const r = css.match(/\.item\.sosta\s+\.foto-sosta:not\(:has\(figure\)\)/);
+  assert.ok(r, 'la regola deve valere solo per la casella senza figure dentro');
+});
+
+// Stretta, ma non sotto il dito: 44 px e' la misura che questo progetto si
+// impone sui comandi del telefono, e un tasto che resta deve rispettarla.
+test('il tasto delle foto resta grande quanto un dito', () => {
+  const r = css.match(/\.item\.sosta\s+\.foto-sosta:not\(:has\(figure\)\)\s+\.aggiungi\s*\{([^}]*)\}/);
+  assert.ok(r, 'manca la regola che stringe il tasto');
+  const w = Number((r[1].match(/width:\s*(\d+)px/) || [])[1]);
+  const h = Number((r[1].match(/height:\s*(\d+)px/) || [])[1]);
+  assert.ok(w >= 44 && h >= 44, `tasto ${w}x${h}: sotto i 44 px col dito si sbaglia`);
+});
