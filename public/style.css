@@ -1502,3 +1502,10 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
   .item.sosta .foto-sosta:not(:has(figure)) .aggiungi { width: 44px; height: 44px; gap: 0; }
   .item.sosta .foto-sosta:not(:has(figure)) .aggiungi span:not(.ico) { display: none; }
 }
+
+/* La mappa dentro il popup del giorno. L'altezza di `.map` qui non arriva e
+   il riquadro collassava a 31 px: disegnava giusto, ma in una striscia dove
+   non si vedeva niente. `dvh` perche' il popup vive dentro la finestra, e un
+   fondo in pixel perche' su uno schermo basso la percentuale da' una mappa
+   inguardabile. */
+.mappa-giorno { height: min(300px, 38dvh); min-height: 200px; margin: 0 16px 12px; border-radius: 12px; }

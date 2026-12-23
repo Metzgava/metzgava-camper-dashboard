@@ -503,3 +503,43 @@ test('nella pianificazione mappa e calendario vengono prima degli strumenti', ()
   assert.ok(cal < ipotesi && cal < lavagna && cal < strade,
     'mappa e calendario stanno ancora dopo gli strumenti: aprendo il viaggio non si vede com\u2019e\u2019, si vede come lo si cambia');
 });
+
+// ---------- Il tragitto del giorno, dentro il popup ----------
+// Il popup diceva i chilometri e le ore, e offriva «il percorso su Google
+// Maps» (che porta fuori) e «solo questo giorno sulla mappa» (che chiude il
+// popup e filtra la mappa grande). Per **vedere** dove si va bisognava
+// uscire dal popup in tutti e due i casi.
+//
+// Adesso il tragitto si disegna li' dentro, con la stessa funzione della
+// mappa grande: non un disegno a parte, che prima o poi mostrerebbe una
+// strada diversa da quella della pagina.
+test('il popup del giorno disegna il tragitto di quel giorno', () => {
+  const f = dichiarazione(app, 'apriGiorno');
+  assert.match(f, /id="mappa-giorno"/, 'nel popup non c\u2019e\u2019 posto per la mappa');
+  assert.match(f, /mappaDelViaggio\(/,
+    'il tragitto non usa la funzione della mappa grande: due disegni che prima o poi divergono');
+  // Un giorno fermo non ha tragitto: si dice, non si mostra una mappa vuota
+  // che sembra un guasto.
+  assert.match(f, /scelte\.length/, 'un giorno fermo mostrerebbe una mappa vuota');
+});
+
+// Nel popup si disegnano **le tratte scelte di quel giorno**, non tutto il
+// viaggio: e le soste di quel giorno, non le 98 del viaggio.
+test('nel popup ci va il giorno, non tutto il viaggio', () => {
+  const f = dichiarazione(app, 'apriGiorno');
+  const c = f.match(/mappaDelViaggio\([^)]*\)/);
+  assert.ok(c, 'non trovo la chiamata');
+  assert.match(c[0], /legs:\s*scelte/, 'disegnerebbe tutte le tappe del viaggio');
+  assert.match(c[0], /soste(:\s*soste)?/, 'disegnerebbe tutte le soste del viaggio');
+});
+
+// La mappa dentro il popup nasceva alta **31 px**: l'altezza di `.map`
+// (`min(300px, 52dvh)`) dentro il popup non arriva, e il riquadro collassa
+// sul suo contenuto. Disegnava giusto - due segnalini, quattro tracciati -
+// ma in una striscia dove non si vedeva niente. L'altezza qui e' sua.
+test('la mappa del giorno ha una sua altezza', () => {
+  const r = fettaDi(css, '.mappa-giorno {', 300);
+  assert.match(r, /height:/, 'senza altezza propria il riquadro collassa a una striscia');
+  assert.match(r, /min-height:\s*(1[89]\d|2\d\d)px/,
+    'serve un fondo: su uno schermo basso `dvh` da\u2019 una mappa inguardabile');
+});

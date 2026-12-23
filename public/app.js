@@ -600,6 +600,13 @@ function apriGiorno(n, giorni, d) {
       ${scelte.length || g.tratte.length
         ? '<div class="list">' + g.tratte.map(rigaTrattaDelGiorno).join('') + '</div>'
         : '<div class="small muted">Nessuna tratta in questo giorno.</div>'}
+      <!-- **Il tragitto, qui dentro.** Prima si usciva comunque: «su Google
+           Maps» porta fuori dall'app, «solo questo giorno sulla mappa»
+           chiude il popup. Un giorno fermo non ha tragitto, e lo dice:
+           una mappa vuota si legge come un guasto. -->
+      ${scelte.length
+        ? '<div class="map mappa-giorno" id="mappa-giorno"></div>'
+        : '<div class="small muted" style="padding:0 16px 10px">Questo giorno non si guida: niente tragitto da disegnare.</div>'}
       ${sezione('visite', '\ud83d\udccd', 'Visite e soste', soste.filter(x => !x.alternativa).length,
         soste.filter(x => !x.alternativa).map(x => `<div class="item"><span>\ud83d\udccd</span>
           <div style="flex:1">${esc(x.name || '?')}</div>${x.cost != null ? '<span class="small muted">' + eur(x.cost) + '</span>' : ''}</div>`).join(''))}
@@ -640,6 +647,13 @@ function apriGiorno(n, giorni, d) {
       via();
       soloIlGiornoSullaMappa?.(g);
     });
+    // Stessa funzione della mappa della pagina: un disegno a parte prima o
+    // poi mostrerebbe una strada diversa da quella che si vede di la'. Le
+    // tratte sono quelle **scelte** di questo giorno e le soste quelle di
+    // questo giorno, non le 98 del viaggio.
+    const quadro = bg.querySelector('#mappa-giorno');
+    if (quadro) mappaDelViaggio(quadro, { trip: d?.trip, legs: scelte, soste, workouts: [], photos: [] },
+      { simple: true, spese: false });
     meteoNelPopup?.(bg, g, d);
   });
 }
