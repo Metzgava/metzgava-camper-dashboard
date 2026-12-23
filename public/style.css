@@ -577,11 +577,16 @@ tr:last-child td { border-bottom: 0; } td.num, th.num { text-align: right; font-
 /* Leaflet scrive «position: relative» direttamente sull'elemento quando crea
    la mappa, e un'altezza per il telefono la danno le regole piu' sotto: per
    passare davanti a tutte e due ci vuole la forza. */
-.map.in-corsa { position: fixed !important; inset: 0; width: 100vw !important;
-  height: 100vh !important; height: 100dvh !important; max-height: none; border-radius: 0; z-index: 2000; }
+/* Due mappe fanno partire un filmato, e hanno due nomi diversi: `.map` nella
+   pagina del viaggio, `.mappa-giro` nella pianificazione. Scritta per la prima
+   soltanto, questa regola lasciava il filmato della pianificazione dentro la
+   sua scatola -- 260 px di altezza sul telefono, dove di un viaggio non si
+   vede niente. Partiva davvero: solo, non lo si vedeva. */
+.map.in-corsa, .mappa-giro.in-corsa { position: fixed !important; inset: 0; width: 100vw !important;
+  height: 100vh !important; height: 100dvh !important; max-height: none; min-height: 0 !important; border-radius: 0; z-index: 2000; }
 body.corsa-in-corso { overflow: hidden; }
-.map.in-corsa .corsa-barra { bottom: calc(12px + env(safe-area-inset-bottom)); }
-.map.in-corsa .corsa-data { top: calc(12px + env(safe-area-inset-top)); }
+.map.in-corsa .corsa-barra, .mappa-giro.in-corsa .corsa-barra { bottom: calc(12px + env(safe-area-inset-bottom)); }
+.map.in-corsa .corsa-data, .mappa-giro.in-corsa .corsa-data { top: calc(12px + env(safe-area-inset-top)); }
 .map { height: 380px; border-radius: var(--radius); overflow: hidden; z-index: 0; background: var(--surface-2); }
 .map.tall { height: 520px; } .map.sm { height: 220px; }
 @media (max-width: 800px) { .map { height: 300px; } .map.tall { height: 380px; } }

@@ -416,3 +416,78 @@ test('il nome corto sta solo nella barra in basso', () => {
   // La fascia in cima dice dove sei, e li' lo spazio c'e': nome lungo.
   assert.match(corpo, /esc\(dove \|\| qui\[2\]\)/, 'la fascia in cima e\u0300 passata al nome corto');
 });
+
+// ---- Compito 11: rivedere il tracciato di un viaggio che si sta preparando ----
+
+// **Chiesto.** Il tasto «▶ Rivedi il tracciato» stava solo nella pagina del
+// viaggio; adesso sta anche sotto la mappa della pianificazione, che e' dove si
+// guarda il giro mentre lo si decide.
+//
+// Il pezzo rischioso e' l'ordine. Un viaggio in preparazione **non ha date
+// sulle tratte**: ha i numeri dei giorni. Ordinandole per data finirebbero
+// tutte a pari merito e il filmato seguirebbe l'ordine del database -- cioe'
+// nessun ordine. E' gia' successo una volta, sulle Ebridi.
+
+test('i pezzi del filmato si mettono in fila per giorno anche senza date', () => {
+  const { pezziDelleTratte } = esegui(app, ['MEZZI', 'mezzoDi', 'A_MUSCOLI', 'aMuscoli', 'inCamper',
+    'iso', 'giornoDelViaggio', 'dataDelGiornoViaggio', 'tappaScelta', 'tratteDelFilmato', 'pezziDelleTratte'], {
+    tragittoDisegnato: () => [[0, 0], [1, 1]],
+    MEZZO_ICONA: { camper: '🚐' },
+    titoloTratta: l => l.from_name,
+    compagniaDi: () => null,
+    orariTappa: () => '',
+    numeriTappa: () => null,
+    fdate: d => String(d),
+  });
+  const trip = { start_date: '2027-07-04' };
+  const tappa = (id, giorno) => ({ id, giorno, date: null, mezzo: 'camper', position: 0,
+    from_name: `da ${giorno}`, to_name: `a ${giorno}` });
+  // Nel database stanno in disordine: 3, 1, 2.
+  const pezzi = pezziDelleTratte('camper', [tappa(30, 3), tappa(10, 1), tappa(20, 2)], trip)
+    .sort((a, b) => a.ordine - b.ordine);
+  assert.deepEqual(pezzi.map(p => p.legId), [10, 20, 30], 'il filmato non segue i giorni');
+  assert.deepEqual(pezzi.map(p => p.giorno), [1, 2, 3]);
+  // La data si ricava dalla partenza, com\u2019e\u0300 nel calendario: due conti diversi
+  // prima o poi direbbero due giorni diversi per la stessa tratta.
+  assert.deepEqual(pezzi.map(p => p.data), ['2027-07-04', '2027-07-05', '2027-07-06']);
+
+  // Una tratta senza data **e** senza giorno non ha posto nel racconto: va in
+  // fondo, e lo dice. Prima prendeva ordine 0 e apriva il filmato, cioe' si
+  // spacciava per l'inizio del viaggio.
+  const persa = { ...tappa(40, null), giorno: null };
+  const conPersa = pezziDelleTratte('camper', [persa, tappa(10, 1)], trip)
+    .sort((a, b) => a.ordine - b.ordine);
+  assert.deepEqual(conPersa.map(p => p.legId), [10, 40]);
+  assert.equal(conPersa[1].quando, 'giorno da fissare');
+  assert.equal(conPersa[1].data, null, 'una tratta senza giorno si e\u0300 inventata una data');
+});
+
+test('sotto la mappa della pianificazione c\u2019e\u0300 il tasto per rivedere', () => {
+  const i = app.indexOf('const rivediGiro');
+  const blocco = app.slice(i, app.indexOf('const sezioneGiro'));
+  assert.match(blocco, /data-rivedi-giro="camper"/, 'il tasto non c\u2019e\u0300');
+  assert.match(blocco, /rivedi-sezioni/, 'il tasto non sta nel riquadro di sotto la mappa');
+  // Sotto la mappa, non sopra: il filmato si guarda dopo aver visto il giro,
+  // e un tasto prima della mappa si tocca per sbaglio cercando la mappa.
+  const giro = app.slice(app.indexOf('const sezioneGiro'), app.indexOf('const sezioneGiro') + 1200);
+  const mappa = giro.indexOf('id="mappa-giro"'), tasto = giro.indexOf('${rivediGiro}');
+  assert.ok(mappa > 0 && tasto > 0, 'non trovo la mappa o il riquadro nella sezione del giro');
+  assert.ok(tasto > mappa, 'il riquadro per rivedere sta sopra la mappa');
+  // E qualcuno lo deve accendere, con la mappa del giro in mano.
+  const f = app.slice(app.indexOf('function disegnaGiro('));
+  assert.match(f.slice(0, f.indexOf('\nfunction ', 10)), /data-rivedi-giro\]/,
+    'il tasto prometterebbe un filmato che nessuno fa partire');
+});
+
+test('il filmato prende tutto lo schermo anche partendo dalla pianificazione', () => {
+  // La regola che lo manda a pieno schermo era scritta per `.map`, e la mappa
+  // della pianificazione si chiama `.mappa-giro`: il filmato partiva davvero,
+  // ma dentro la scatola -- 260 px di altezza sul telefono, dove di un viaggio
+  // non si vede niente. La prova sul sorgente qui, la misura sulla pagina vera.
+  const r = fettaDi(css, '.map.in-corsa, ', 400);
+  assert.match(r, /\.mappa-giro\.in-corsa/, 'la mappa del giro resta dentro la sua scatola');
+  assert.match(r, /position:\s*fixed/);
+  for (const a of ['.map.in-corsa .corsa-barra', '.map.in-corsa .corsa-data'])
+    assert.match(css, new RegExp(a.replace(/[.]/g, '\\.') + ',\\s*\\.mappa-giro\\.in-corsa'),
+      'i cartellini del filmato restano al posto della scatola: ' + a);
+});

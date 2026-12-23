@@ -559,31 +559,21 @@ test('la mappa del giorno ha una sua altezza', () => {
 // William, poi Mallaig, poi saltava a Susegana. Da qui «non lo fa vedere
 // tutto»: le tratte c'erano tutte, ma raccontate in disordine - e
 // cambiando tratte e soste l'ordine del database cambia ancora.
-test('il filmato si ordina sul giorno del viaggio, non solo sulla data', () => {
+test('il filmato lo costruisce una funzione sola, non due copie', () => {
+  // L'ordine, la data e il cartellino «giorno da fissare» adesso stanno in
+  // `pezziDelleTratte`, e la prova che li **esegue** sta in
+  // telefono-e-tavoletta.test.js: li' si vede cosa fa il codice, non cosa c'e'
+  // scritto. Qui resta la cosa che quella prova non puo' vedere -- che la
+  // pagina del viaggio e la pianificazione chiamino la stessa funzione invece
+  // di rifarsi ognuna il suo conto.
   const f = fettaDi(app, "$$('[data-rivedi]').forEach", 2600);
-  assert.doesNotMatch(f, /ordine:\s*l\.date \? new Date\(l\.date\)\.getTime\(\) : 0/,
-    'senza data tutte le tratte prendono ordine 0 e il filmato segue l\u2019ordine del database');
-  assert.match(f, /giornoDelViaggio\(/,
-    'il giorno del viaggio e\u2019 l\u2019unica cosa che un viaggio in preparazione ha: va usata, con la stessa funzione del calendario');
-});
-
-// Una tratta senza data **e** senza giorno non ha un posto nel racconto.
-// Prima prendeva ordine 0 e finiva in testa al filmato: la peggiore delle
-// bugie, perche' sembra l'inizio del viaggio. Va in fondo, e si vede che
-// il giorno non ce l'ha.
-test('una tratta senza giorno va in fondo, e lo dice', () => {
-  const f = fettaDi(app, "$$('[data-rivedi]').forEach", 2600);
-  assert.match(f, /Infinity/, 'senza giorno la tratta tornerebbe in testa al filmato');
-  assert.match(f, /giorno da fissare/i, 'il filmato non direbbe che quella tratta non ha un giorno');
-});
-
-// Il filmato deve dire **la stessa data del calendario**: stesso conto,
-// `dataDelGiornoViaggio`. Due conti diversi prima o poi dicono due giorni
-// diversi per la stessa tratta.
-test('la data nel filmato e\u2019 quella del calendario', () => {
-  const f = fettaDi(app, "$$('[data-rivedi]').forEach", 2600);
-  assert.match(f, /dataDelGiornoViaggio\(/,
-    'il filmato calcolerebbe la data per conto suo');
+  assert.match(f, /pezziDelleTratte\(quale, legs, trip\)/,
+    'la pagina del viaggio si e\u2019 rifatta i pezzi per conto suo');
+  assert.doesNotMatch(f, /const ordineTratta =/,
+    'l\u2019ordine e\u0300 tornato dentro la pagina: fra poco le due copie diranno giorni diversi');
+  const g = fettaDi(app, "$$('[data-rivedi-giro]').forEach", 2200);
+  assert.match(g, /pezziDelleTratte\(quale, legs, d\.trip\)/,
+    'la pianificazione si e\u2019 rifatta i pezzi per conto suo');
 });
 
 

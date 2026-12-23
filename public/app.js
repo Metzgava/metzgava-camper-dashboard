@@ -1170,6 +1170,56 @@ const capiTratta = l => {
   return `${da} → ${a}`;
 };
 
+// **I pezzi di un filmato, dalle tratte.** Li costruivano solo i tasti della
+// pagina del viaggio; da quando anche la pianificazione ha il suo «Rivedi il
+// tracciato» li costruiscono in due, e una copia divergerebbe alla prima
+// correzione -- proprio su un conto che si e’ gia’ sbagliato una volta.
+const pezziDelleTratte = (quale, legs, trip) => {
+  // **Un viaggio in preparazione non ha date sulle tratte.** Ha i numeri dei
+  // giorni, e la data si ricava dalla partenza: sul viaggio delle Ebridi tutte
+  // e 29 le tratte scelte hanno `date` nullo. Ordinandole per data finivano
+  // tutte a pari merito e il filmato seguiva l'ordine del database - partiva
+  // da Fort William e poi saltava a Susegana. Da qui «non lo fa vedere
+  // tutto»: c'erano tutte, in disordine. Conta doppio adesso che il filmato
+  // lo fa partire anche la pianificazione, dove le date non ci sono **mai**.
+  //
+  // `giornoDelViaggio` e' la stessa funzione del calendario: legge la data se
+  // c'e', altrimenti il numero del giorno scritto a mano. E la data si calcola
+  // con `dataDelGiornoViaggio`, sempre come il calendario: due conti diversi
+  // prima o poi direbbero due giorni diversi per la stessa tratta.
+  const giornoTratta = l => giornoDelViaggio(trip, l, 'date');
+  const dataTratta = l => l.date || (giornoTratta(l) ? dataDelGiornoViaggio(trip?.start_date, giornoTratta(l)) : null);
+  // Una tratta senza data **e** senza giorno non ha posto nel racconto.
+  // Prima prendeva ordine 0 e apriva il filmato, cioe' si spacciava per
+  // l'inizio del viaggio. Va in fondo, e il cartellino lo dice.
+  const ordineTratta = l => {
+    const d = dataTratta(l);
+    if (d) return new Date(iso(d)).getTime() + (l.position || 0);
+    const g = giornoTratta(l);
+    return Number.isInteger(g) ? g * 86400000 + (l.position || 0) : Infinity;
+  };
+  return tratteDelFilmato(quale, legs).map(l => ({
+      punti: tragittoDisegnato(l),
+      faccia: MEZZO_ICONA[mezzoDi(l)] || MEZZO_ICONA.camper,
+      da: l.from_name.split(',')[0], a: l.to_name.split(',')[0],
+      // Ogni tratta si presenta: in camper col nome dei due capi, con un
+      // altro mezzo anche con la compagnia. Sotto, gli orari e la media:
+      // sono i numeri che si cercano guardando una tratta rifatta.
+      titolo: titoloTratta(l),
+      chi: inCamper(l) ? null : compagniaDi(l),
+      nome: `${l.from_name.split(',')[0]} \u2192 ${l.to_name.split(',')[0]}`,
+      sotto: orariTappa(l),
+      quando: dataTratta(l) ? fdate(dataTratta(l))
+        : Number.isInteger(giornoTratta(l)) ? `Giorno ${giornoTratta(l)}` : 'giorno da fissare',
+      giorno: giornoTratta(l),
+      data: dataTratta(l) ? iso(dataTratta(l)) : null,
+      legId: l.id,
+      nota: l.notes || '',
+      numeri: numeriTappa(l),
+      ordine: ordineTratta(l),
+  }));
+};
+
 const titoloTratta = l => {
   const da = l.from_name.split(',')[0], a = l.to_name.split(',')[0];
   if (!inCamper(l) && !aMuscoli(l)) return compagniaDi(l);
@@ -2541,6 +2591,28 @@ async function viewPianifica(id) {
   // riga: senza questa fascia il calendario finirebbe in mezza colonna.
   const calendarioQui = `<div style="grid-column:1/-1">${calendarioDelViaggio(trip, giorniDelViaggio(trip, legs, soste))}</div>`;
 
+  // **Rivedere il giro mentre lo si decide.** Il filmato stava solo nella
+  // pagina del viaggio, cioe' dopo. Ma e' qui che il giro si guarda per
+  // sceglierlo, e un elenco di tratte non dice che viaggio sara'.
+  //
+  // Qui non ci sono foto, ne' allenamenti, ne' diario: un viaggio che si sta
+  // preparando non li ha, e un filmato che si ferma su cose che non esistono
+  // non e' un filmato piu' ricco, e' un filmato che aspetta. Ci sono le tratte
+  // scelte, le soste, e in fondo i due numeri che gia' esistono.
+  const daRivedere = tratteDelFilmato('camper', legs).length;
+  const giriAMuscoli = ['bici', 'piedi'].filter(m => tratteDelFilmato(m, legs).length);
+  const rivediGiro = daRivedere || giriAMuscoli.length
+    ? `<div class="rivedi-sezioni" style="padding:10px 16px 0">
+      ${daRivedere ? `<div class="sezione-rivedi">
+        <div class="intestazione">\ud83d\ude90 Tracciato in camper</div>
+        <div class="small muted">Il giro scelto, giorno per giorno: le tratte, le soste e i conti</div>
+        <button class="btn sm primary" data-rivedi-giro="camper">\u25b6 Rivedi il tracciato</button></div>` : ''}
+      ${giriAMuscoli.map(m => `<div class="sezione-rivedi">
+        <div class="intestazione">${MEZZI[m][0]} Tracciato ${MEZZI[m][1].toLowerCase()}</div>
+        <div class="small muted">I giri proposti, uno per uno, con quanto si sale e quanto e\u2019 ripido</div>
+        <button class="btn sm" data-rivedi-giro="${m}">\u25b6 Rivedi ${MEZZI[m][1].toLowerCase()}</button></div>`).join('')}
+    </div>` : '';
+
   const sezioneGiro = `<div class="card pad-0" style="grid-column:1/-1">
     <div class="row between" style="padding:14px 16px 6px;gap:8px;flex-wrap:wrap"><h2>🧭 Il giro</h2>
       <div class="row" style="gap:6px">
@@ -2550,6 +2622,7 @@ async function viewPianifica(id) {
     <div class="banco-corpo">
     <div class="banco-mappa">
     <div id="mappa-giro" class="mappa-giro"></div>
+    ${rivediGiro}
     <div class="small muted" style="padding:8px 16px 0">Quello che è in mappa fa il totale. Le strade che stai ancora confrontando si vedono tratteggiate${numeri.fuori_mappa ? `: ne hai ${numeri.fuori_mappa}` : ''}.</div>
     </div>
     <div class="banco-lista">
@@ -2898,6 +2971,52 @@ function disegnaGiro(d) {
   // Non costa niente - `invalidateSize` esce subito se la misura e' la stessa -
   // e quando l'elemento esce dalla pagina se ne va con lui.
   if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(el);
+
+  // Il filmato del giro, sulla mappa che sta qui sotto. Il gancio sta dentro
+  // `disegnaGiro` e non fra gli altri perche' e' l'unico posto dove la mappa
+  // del giro esiste come oggetto: cercarla da fuori vorrebbe dire tenersela
+  // da parte in una variabile che vive piu' a lungo della pagina.
+  $$('[data-rivedi-giro]').forEach(b => b.onclick = () => {
+    const quale = b.dataset.rivediGiro;
+    const pezzi = pezziDelleTratte(quale, legs, d.trip).sort((x, y) => x.ordine - y.ordine);
+    if (!pezzi.length) return;
+    const soloCamper = quale === 'camper';
+    const n = d.numeri || {};
+    const ore = (n.minuti || 0) / 60;
+    // **Il cartellino finale dice solo quello che si sa gia'.** Un viaggio in
+    // preparazione non ha consumi, non ha spese sostenute e non ha pernotti
+    // fatti: ha i chilometri e le ore del giro scelto, piu' quanti giorni
+    // qualcuno ha scritto. Riempirlo con gli zeri degli altri direbbe «zero
+    // litri» dove si vuol dire «ancora non si sa».
+    //
+    // Per un giro in bici o a piedi non c'e' cartellino: i totali che la
+    // pianificazione conta sono del camper, e darglieli sarebbe darglieli
+    // sbagliati.
+    const finale = soloCamper ? {
+      titolo: `\ud83d\ude90 ${esc(nomeViaggio(d.trip))}`,
+      numeri: [
+        n.km ? [num(n.km, 0), 'km in camper'] : null,
+        n.minuti ? [dur(n.minuti * 60), 'di guida'] : null,
+        ore > 0.2 && n.km ? [num(n.km / ore, 0), 'km/h di media'] : null,
+        n.giorni_teorici ? [n.giorni_teorici, n.giorni_teorici === 1 ? 'giorno pensato' : 'giorni pensati'] : null,
+        n.messe_da_parte ? [n.messe_da_parte, n.messe_da_parte === 1 ? 'tappa da parte' : 'tappe da parte'] : null,
+      ],
+    } : null;
+    riproduci(map, pezzi, [], {
+      secondi: soloCamper ? Math.min(36, 7 + pezzi.length * 3) : Math.min(130, 32 + pezzi.length * 13),
+      intera: soloCamper,
+      // Solo i posti scelti: fermarsi anche sulle alternative vorrebbe dire
+      // fermarsi in posti dove non si dormira'.
+      //
+      // Le soste vanno cosi' come sono. Nella pagina del viaggio passano da
+      // `sostaConOrari`, che gli orari mancanti li deduce dalle tappe -- da
+      // quando e' finita quella che arriva, da quando parte quella che
+      // riparte. Qui non c'e' niente da dedurre: un viaggio in preparazione
+      // non ha date sulle tappe, figurarsi gli orari.
+      soste: soloCamper ? (d.soste || []).filter(x => !x.alternativa) : [],
+      ...(finale ? { finale } : {}),
+    });
+  });
 }
 
 // Fissare la partenza: i numeri dei giorni diventano date vere, tutte insieme.
@@ -4608,52 +4727,10 @@ function mappaDelViaggio(el, d, opz = {}) {
 
   $$('[data-rivedi]').forEach(b => b.onclick = () => {
     const quale = b.dataset.rivedi;
-    // **Un viaggio in preparazione non ha date sulle tratte.** Ha i numeri
-    // dei giorni, e la data si ricava dalla partenza: sul viaggio delle
-    // Ebridi tutte e 29 le tratte scelte hanno `date` nullo. Ordinandole
-    // per data finivano tutte a pari merito e il filmato seguiva l'ordine
-    // del database - partiva da Fort William e poi saltava a Susegana.
-    // Da qui «non lo fa vedere tutto»: c'erano tutte, in disordine.
-    //
-    // `giornoDelViaggio` e' la stessa funzione del calendario: legge la
-    // data se c'e', altrimenti il numero del giorno scritto a mano. E la
-    // data si calcola con `dataDelGiornoViaggio`, sempre come il
-    // calendario: due conti diversi prima o poi direbbero due giorni
-    // diversi per la stessa tratta.
-    const giornoTratta = l => giornoDelViaggio(trip, l, 'date');
-    const dataTratta = l => l.date || (giornoTratta(l) ? dataDelGiornoViaggio(trip?.start_date, giornoTratta(l)) : null);
-    // Una tratta senza data **e** senza giorno non ha posto nel racconto.
-    // Prima prendeva ordine 0 e apriva il filmato, cioe' si spacciava per
-    // l'inizio del viaggio. Va in fondo, e il cartellino lo dice.
-    const ordineTratta = l => {
-      const d = dataTratta(l);
-      if (d) return new Date(iso(d)).getTime() + (l.position || 0);
-      const g = giornoTratta(l);
-      return Number.isInteger(g) ? g * 86400000 + (l.position || 0) : Infinity;
-    };
     const soloCamper = quale === 'camper';
     const atleta = quale.startsWith('atleta:') ? quale.slice(7) : null;
     const pezzi = [
-      ...tratteDelFilmato(quale, legs).map(l => ({
-        punti: tragittoDisegnato(l),
-        faccia: MEZZO_ICONA[mezzoDi(l)] || MEZZO_ICONA.camper,
-        da: l.from_name.split(',')[0], a: l.to_name.split(',')[0],
-        // Ogni tratta si presenta: in camper col nome dei due capi, con un
-        // altro mezzo anche con la compagnia. Sotto, gli orari e la media:
-        // sono i numeri che si cercano guardando una tratta rifatta.
-        titolo: titoloTratta(l),
-        chi: inCamper(l) ? null : compagniaDi(l),
-        nome: `${l.from_name.split(',')[0]} \u2192 ${l.to_name.split(',')[0]}`,
-        sotto: orariTappa(l),
-        quando: dataTratta(l) ? fdate(dataTratta(l))
-          : Number.isInteger(giornoTratta(l)) ? `Giorno ${giornoTratta(l)}` : 'giorno da fissare',
-        giorno: giornoTratta(l),
-        data: dataTratta(l) ? iso(dataTratta(l)) : null,
-        legId: l.id,
-        nota: l.notes || '',
-        numeri: numeriTappa(l),
-        ordine: ordineTratta(l),
-      })),
+      ...pezziDelleTratte(quale, legs, trip),
       ...allenamentiDelFilmato(quale, workouts).map(pezzoAllenamento),
     ].sort((a, b) => a.ordine - b.ordine);
     // Alla fine del giro in camper il conto di tutto il viaggio: chilometri,
