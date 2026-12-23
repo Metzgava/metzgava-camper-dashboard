@@ -425,3 +425,58 @@ test('dalla pianificazione il popup del giorno usa i dati veri', () => {
   assert.match(g[0], /api\('\/trips\/' \+ id\)|api\(`\/trips\/\$\{id\}`\)/,
     'il popup verrebbe aperto coi dati della pianificazione, che non portano le spese');
 });
+
+// ---------- La striscia dei comandi si regola sulla colonna ----------
+// La cura di dicembre (striscia che scorre invece di otto tasti a capo)
+// scattava sotto i **700 px di finestra**. Ma dentro il banco la colonna e'
+// stretta mentre la finestra e' larga: misurato a 1194, cioe' l'iPad di
+// traverso, la colonna e' 442 e la riga di tappa **216 px**, con la fila di
+// tasti che va a capo su tre righe. A 1000 px (due colonne da 345) sarebbe
+// 278.
+//
+// Quindi la regola va letta sulla **colonna**, non sulla finestra: la
+// colonna del banco diventa un contenitore e le stesse regole scattano
+// quando e' lei a essere stretta.
+test('la striscia dei comandi guarda la colonna, non la finestra', () => {
+  assert.match(css, /\.banco-lato\s*\{[^}]*container-type:\s*inline-size/,
+    'la colonna del banco non e\u2019 un contenitore: le sue regole continuerebbero a guardare la finestra');
+  const i = css.indexOf('@container');
+  assert.ok(i > 0, 'nessuna regola che guardi la larghezza della colonna');
+  const dentro = css.slice(i, css.indexOf('\n}\n', i) + 3);
+  assert.match(dentro, /flex-wrap:\s*nowrap/, 'nella colonna stretta i tasti vanno ancora a capo');
+  assert.match(dentro, /overflow-x:\s*auto/, 'senza scorrimento i tasti in fondo si perdono');
+  assert.match(dentro, /min-width:\s*0/,
+    'senza questa riga la colonna si allarga oltre il banco e gli ultimi tasti finiscono tagliati');
+});
+
+// La soglia delle due colonne. Il conto scritto nel foglio sceglieva 1150 e
+// scartava il mille dicendo che le colonne da 345 erano troppo strette.
+// Quel conto parlava della **lista**: con la striscia che adesso si regola
+// sulla colonna, una colonna da 345 regge, e il calendario a lato compare
+// anche a finestra non intera.
+test('le due colonne arrivano da 980 px', () => {
+  assert.match(css, /@media \(min-width: 980px\)/,
+    'la soglia e\u2019 ancora quella vecchia: a finestra non intera il calendario resta sotto la mappa');
+  assert.doesNotMatch(css, /@media \(min-width: 1150px\)/,
+    'restano regole appese alla vecchia soglia: le due meta\u2019 del banco si sfaserebbero');
+});
+
+// Anche la riga di sosta ha le sue due fasce sprecate, e anche quelle
+// scattavano solo sotto i 700 px di finestra. Misurato in una colonna da
+// 345: riga 279 px, di cui 62 il nome (che sta gia' scritto nella riga) e
+// 62 la casella foto **vuota**, larga quanto tutta la riga.
+test('nella colonna stretta la sosta perde le due fasce sprecate', () => {
+  const i = css.indexOf('@container colonna');
+  const dentro = css.slice(i);
+  assert.match(dentro, /\.item\.sosta \.dove-sosta \{[^}]*display:\s*none/,
+    'il nome si ripete e si prende una fascia intera');
+  assert.match(dentro, /\.item\.sosta \.foto-sosta:not\(:has\(figure\)\)/,
+    'la casella foto vuota occupa una fascia larga quanto la riga');
+  // La casella si stringe, non sparisce: e' l'unico modo di attaccare la
+  // prima foto a una sosta, perche' il modulo della sosta non ce l'ha.
+  // `[^{]*` prenderebbe anche `.foto-sosta ... .aggiungi span { display: none }`,
+  // che e' un'altra regola: la fetta deve fermarsi alla graffa della stessa.
+  assert.doesNotMatch(dentro, /\.item\.sosta \.foto-sosta(:not\(:has\(figure\)\))?\s*\{[^}]*display:\s*none/,
+    'la casella foto e\u2019 sparita: era l\u2019unico modo di attaccare la prima foto');
+  assert.match(dentro, /44px/, 'il tasto della foto deve restare grande come un dito');
+});

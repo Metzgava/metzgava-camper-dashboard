@@ -221,14 +221,16 @@ test('il quadratino della spunta e\u2019 davvero 20 px, non solo dichiarato', ()
     'a pari peso vince l\u2019ultima scritta: la nostra deve venire dopo');
 });
 
-test('le due colonne nascono dove ognuna e\u2019 larga almeno 420 px', () => {
+test('le due colonne nascono dove le righe dentro ci stanno', () => {
   // La ragione scritta accanto alla soglia era «a 834 px la colonna singola e'
-  // 537 e due colonne da 260 non si leggono». A mille px di finestra le colonne
-  // vengono 345: meno di quelle che si erano scartate. Il numero non seguiva
-  // dalla sua ragione. Adesso segue: 1150 - 230 di colonna laterale - 80 di
-  // margini = 840, cioe' due colonne da 420.
+  // 537 e due colonne da 260 non si leggono», e per un po' ha retto: a 1150 le
+  // colonne vengono 420. Ma quella ragione parlava delle **righe**, non delle
+  // colonne, e le righe adesso si misurano sulla colonna: in una da 345 la
+  // tappa e' 158 px e la sosta 124, contro i 216 e 257 che avevano a 442.
+  // Caduta la ragione, il numero scende a 980 e il calendario arriva a lato
+  // anche a finestra non intera sul Mac.
   const blocco = mediaDi(css, '.banco-corpo { grid-template-columns:');
-  assert.match(blocco, /min-width:\s*1150px/);
+  assert.match(blocco, /min-width:\s*980px/);
 });
 
 test('nemmeno i file GPX si fidano di una sola scrittura', () => {

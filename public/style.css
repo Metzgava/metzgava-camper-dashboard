@@ -1044,7 +1044,7 @@ input[type=checkbox], input[type=radio] { width: auto; }
    piu' -- scorre via insieme al resto, cioe' il guasto che si voleva togliere.
    `clip` taglia gli angoli lo stesso senza aprire quel contenitore. */
 .banco-corpo { display: grid; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 1150px) {
+@media (min-width: 980px) {
   .card.pad-0:has(> .banco-corpo) { overflow: clip; }
   .banco-corpo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .banco-mappa { position: sticky; top: 52px; align-self: start; border-right: 1px solid var(--line); }
@@ -1054,13 +1054,17 @@ input[type=checkbox], input[type=radio] { width: auto; }
    che riguarda la sua mappa. `.banco-lato` e' la colonna che scorre - senza
    `min-width: 0` una tabella o una riga lunga dentro una tendina la farebbe
    allargare oltre la sua meta', spingendo la mappa fuori. */
-.banco-lato { min-width: 0; }
+/* La colonna e un **contenitore**: quello che sta dentro si misura su di
+   lei, non sulla finestra. Senza questo, in una colonna da 345 px le
+   regole credevano di avere i 1000 della finestra e gli otto tasti di una
+   tappa andavano a capo su quattro righe. */
+.banco-lato { min-width: 0; container-type: inline-size; container-name: colonna; }
 /* `scroll-margin-top: 52px` viveva fra le regole delle vecchie schede ed e'
    morto con loro: ogni scrollIntoView verso la mappa - compreso quello di
    «solo questo giorno», che e' l'azione nuova del popup - lasciava i primi
    52 px di mappa sotto la fascia che resta appiccicata in cima. */
 .banco-viaggio { scroll-margin-top: 52px; }
-@media (min-width: 1150px) {
+@media (min-width: 980px) {
   /* **La colonna sta dentro una schermata.** Appiccicare una colonna piu' alta
      dello schermo non serve a niente: si ferma col bordo di sotto, e la mappa
      esce dall'alto mentre si scorre - cioe' il guasto che si voleva togliere.
@@ -1470,4 +1474,31 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
    misura del dito (44,4 px a 375) **restando** allineata ai nomi. */
 @media (max-width: 420px) {
   .calendario-testa, .calendario { padding: 0 4px; gap: 4px; }
+}
+
+/* --- la striscia dei comandi, misurata sulla colonna ---------------------
+   Stesse regole della versione per telefono, ma la soglia e' la larghezza
+   della **colonna**: dentro il banco la finestra e' larga e la colonna no.
+   Misurato a 1194 (iPad di traverso, colonna 442): la riga di tappa era
+   216 px, di cui 113 di tasti andati a capo su tre righe. */
+@container colonna (max-width: 700px) {
+  .step .grow > .row:not(.between) [data-vaia],
+  .step .grow > .row:not(.between) [data-solo] { display: none; }
+  .step .grow > .row:not(.between) {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain;
+    scrollbar-width: thin; padding-bottom: 2px;
+  }
+  .step .grow > .row:not(.between) > * { flex: 0 0 auto; }
+  /* Senza questa riga la colonna si allarga oltre il banco e gli ultimi
+     tasti finiscono tagliati fuori, senza modo di raggiungerli. */
+  .step, .step .grow { min-width: 0; }
+
+  /* Le due fasce sprecate della sosta, misurate in una colonna da 345: il
+     nome (62 px, e sta gia' scritto nella riga) e la casella foto **vuota**,
+     larga quanto tutta la riga. La casella si stringe e non sparisce: e'
+     l'unico modo di attaccare la prima foto a una sosta. */
+  .item.sosta .dove-sosta { display: none; }
+  .item.sosta .foto-sosta:not(:has(figure)) { width: auto; margin: 0; padding: 0; align-self: center; }
+  .item.sosta .foto-sosta:not(:has(figure)) .aggiungi { width: 44px; height: 44px; gap: 0; }
+  .item.sosta .foto-sosta:not(:has(figure)) .aggiungi span:not(.ico) { display: none; }
 }

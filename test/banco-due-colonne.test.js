@@ -36,7 +36,7 @@ test('l\u2019intestazione della scheda resta fuori dalle due colonne', () => {
 
 test('due colonne solo dove c\u2019e\u2019 posto, e la mappa resta ferma', () => {
   const blocco = mediaDi(css, '.banco-corpo { grid-template-columns:');
-  assert.match(blocco, /min-width:\s*1150px/);
+  assert.match(blocco, /min-width:\s*980px/);
   assert.match(css, /\.banco-mappa\s*\{[^}]*position:\s*sticky/);
 });
 

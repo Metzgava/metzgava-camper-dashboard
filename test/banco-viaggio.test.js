@@ -3,7 +3,7 @@
 // Disegno: docs/superpowers/specs/2026-12-23-la-pagina-del-viaggio-design.md
 //
 // Sulla pagina della pianificazione mappa ed elenco stanno gia' affiancati da
-// 1150 px in su, e la mappa resta ferma mentre l'elenco scorre. La pagina del
+// 980 px in su, e la mappa resta ferma mentre l'elenco scorre. La pagina del
 // viaggio aveva la mappa in cima e tutto il resto sotto: alla terza tendina la
 // mappa era gia' scorsa via sopra la testa, che e' esattamente il guasto per
 // cui il banco era stato fatto di la'.
@@ -50,19 +50,24 @@ test('il calendario e le tendine stanno nell’altra colonna', () => {
 
 // --- le regole, e la soglia ------------------------------------------------
 
-// **Due colonne solo da 1150 px.** Il numero viene da un conto gia' scritto
-// accanto alle regole del banco: sotto, le colonne diventano piu' strette di
-// quelle che si erano scartate perche' non si leggevano.
-test('due colonne solo da 1150 px in su', () => {
+// **Perche' la soglia e' scesa da 1150 a 980.** Il conto di dicembre
+// (1150 - 230 di colonna laterale - 80 di margini = due colonne da 420)
+// difendeva una cosa vera: in una colonna stretta le righe della lista non
+// si leggevano. Quell'argomento adesso e' falso, e lo dicono le misure: la
+// striscia dei comandi e le due fasce sprecate della sosta si regolano
+// sulla **colonna** e non piu' sulla finestra, cosi' in una colonna da 345
+// la riga di tappa e' 158 px e quella di sosta 124 - meglio di quanto
+// fossero a 442 prima (216 e 257). Tolta la ragione, cade il numero.
+test('due colonne solo da 980 px in su', () => {
   assert.equal(mediaDi(css, '.banco-corpo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)'),
-    '@media (min-width: 1150px)',
-    'le due colonne non sono dietro la soglia dei 1150 px');
+    '@media (min-width: 980px)',
+    'le due colonne non sono dietro la soglia dei 980 px');
 });
 
 test('la mappa resta ferma mentre l’elenco scorre', () => {
   const i = css.indexOf('.banco-mappa { position: sticky');
   assert.notEqual(i, -1, 'la mappa del banco non e\u2019 appiccicata');
-  assert.equal(mediaDi(css, '.banco-mappa { position: sticky'), '@media (min-width: 1150px)',
+  assert.equal(mediaDi(css, '.banco-mappa { position: sticky'), '@media (min-width: 980px)',
     'l\u2019appiccicatura non sta dietro la stessa soglia delle due colonne');
 });
 
