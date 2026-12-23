@@ -15,6 +15,7 @@ import { costiTappa } from './trips.js';
 import { tappaScelta } from '../lib/tappe.js';
 import { SOLO_TAPPE_SCELTE } from '../lib/viaggi-maturi.js';
 import { costiVariante } from '../lib/budget.js';
+import { comeVaIlCamper, budgetDi, percorsiDi } from '../lib/preventivo.js';
 import { contoIpotesi } from '../lib/ipotesi.js';
 import { A_MUSCOLI } from '../lib/mezzi.js';
 import { capisciIncollato } from '../lib/cassetta.js';
