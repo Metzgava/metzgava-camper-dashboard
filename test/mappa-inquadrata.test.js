@@ -21,8 +21,14 @@ const app = sorgente('public/app.js');
 // l'inquadratura rimandata non si accenda per sbaglio: riquadrare quando non
 // serve sposterebbe la mappa sotto le mani di chi la stava spostando.
 test('la mappa del viaggio nasce in chiaro, non dentro una tendina', () => {
-  const m = app.indexOf('<div class="card pad-0" data-mappa-viaggio>');
-  assert.notEqual(m, -1, 'la scheda della mappa del viaggio non c\u2019e\u2019 piu\u2019');
+  // L'ancora e' il riquadro della mappa, non la scheda che lo contiene: la
+  // scheda e' diventata il banco a due colonne, e `data-mappa-viaggio` sta
+  // sulla colonna. Quel che conta non e' cambiato - il riquadro nasce prima
+  // delle tendine, quindi visibile e misurabile.
+  const m = app.indexOf('<div id="map" class="map tall">');
+  assert.notEqual(m, -1, 'il riquadro della mappa del viaggio non c\u2019e\u2019 piu\u2019');
+  assert.match(app.slice(Math.max(0, m - 200), m), /data-mappa-viaggio/,
+    'il riquadro non sta piu\u2019 dentro la colonna marcata: adattaAltezzaMappa non lo riconoscerebbe');
   const t = app.indexOf('data-tendina="tappe"');
   assert.ok(m < t, 'la mappa e\u2019 tornata dentro una tendina: nascera\u2019 misurata zero');
   assert.ok(!app.includes('data-scheda="mappa"'), 'la scheda della mappa e\u2019 tornata');

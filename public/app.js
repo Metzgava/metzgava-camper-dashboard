@@ -4084,6 +4084,18 @@ function mappaDelViaggio(el, d, opz = {}) {
   const ospite = !!opz.ospite;
   const conSpese = opz.spese !== false;
   const map = makeMap(el);
+  // **Il riquadro che cambia misura senza che cambi la finestra.** Da 1150 px
+  // la mappa sta in una colonna del banco: passando la soglia il riquadro si
+  // dimezza, e Leaflet non ridisegna le mattonelle finche' non glielo si dice
+  // - resta un rettangolo grigio dove c'era la mappa.
+  //
+  // Leaflet nasce con `trackResize` acceso e il cambio di colonne arriva
+  // insieme a un cambio di finestra, quindi di solito ci pensa lui. Questa
+  // riga copre il resto: un riquadro che cambia perche' cambia la pagina
+  // intorno - una tendina che si apre, la targa che compare. Non costa niente,
+  // `invalidateSize` esce subito se la misura e' la stessa, e se ne va insieme
+  // all'elemento quando la pagina si ridisegna.
+  if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize({ animate: false })).observe(el);
   const bounds = [];
   // Sulla mappa di un viaggio lungo si accavallano la strada del camper, le
   // tracce degli allenamenti e le foto: separarle e' l'unico modo di guardarne
@@ -4817,9 +4829,17 @@ async function viewTrip(id) {
         : ''}
       <div class="tile"><div class="label">Allenamenti</div><div class="value">${workouts.length}</div><div class="sub">${atletiDelViaggio.length > 1 ? atletiDelViaggio.map(n => `${esc(n)} ${workouts.filter(w => w.athlete === n).length}`).join(' \u00b7 ') + '<br>' : ''}${perDisciplina(workouts).map(r => `<span class="riga-disciplina">${sportIco(r.sport)} ${esc(r.sport)} ${r.n}${r.km == null ? '' : ` \u00b7 ${num(r.km)} km`}</span>`).join('')}${workouts.some(w => w.calories) ? `<div>${num(workouts.reduce((a, w) => a + (w.calories || 0), 0), 0)} kcal</div>` : ''}</div></div>
     </div>
-    <div class="card pad-0" data-mappa-viaggio><div id="map" class="map tall"></div>
+    <!-- **Il banco.** Da 1150 px la mappa sta a sinistra e resta ferma, il
+         calendario e le tendine scorrono a destra. Le stesse classi del banco
+         della pianificazione, non classi nuove: due banchi che si comportano
+         uguale ma con regole proprie divergono al primo ritocco. Sotto la
+         soglia la griglia torna a una colonna sola e l'ordine del documento -
+         mappa, calendario, resto - e' gia' quello giusto. -->
+    <div class="card pad-0 banco-viaggio"><div class="banco-corpo">
+      <div class="banco-mappa" data-mappa-viaggio><div id="map" class="map tall"></div>
         <div id="targa-tappa" hidden></div>
         ${legendaViaggio(d)}</div>
+      <div class="banco-lato">
     ${calendarioDelViaggio(trip, giorniDelCalendario)}
     ${daCollocare(trip, legs, soste)}
     <details class="card sezione" data-tendina="tappe" ${tendinaAperta === 'tappe' ? ' open' : ''}><summary><span class="ico">${TENDINE.tappe[0]}</span><b>${TENDINE.tappe[1]}</b><span class="small muted">${cartellinoTendina(legs.length + soste.length)}</span></summary><div class="sezione-corpo grid due">
@@ -4930,7 +4950,8 @@ async function viewTrip(id) {
           <div class="small muted"><i class="segno-atleta" style="border-top-style:${trattoDi(nome)[1]}"></i> ${suoi.length} ${suoi.length === 1 ? 'uscita' : 'uscite'}${km >= 0.1 ? ` \u00b7 ${num(km)} km` : ''}</div></div>
           <div class="list">${suoi.map(w => `<a class="item" href="#/allenamento/${w.id}"><div class="sport-ico">${sportIco(w.sport)}</div><div class="grow"><div class="title">${esc(w.name || w.sport || 'Allenamento')}</div><div class="meta">${fdt(w.started_at)} \u00b7 ${num((w.distance_m || 0) / 1000)} km \u00b7 ${dur(w.duration_s)}${w.elevation_up_m ? ' \u00b7 \u26f0\ufe0f ' + w.elevation_up_m + ' m' : ''}${w.hr_avg ? ' \u00b7 \u2764\ufe0f ' + w.hr_avg : ''}${w.calories ? ' \u00b7 \ud83d\udd25 ' + w.calories : ''}</div></div>${w.track?.length > 1 ? `<button class="btn ghost icon rivedi-uno" data-rivedi-uno="${w.id}" title="Rivedi questo percorso sulla mappa">\u25b6</button>` : ''}${tastoVaiA('allenamento', w.id, w.name || w.sport || 'questa uscita')}</a>`).join('')}</div></div>`;
       }).join('') : '<div class="card pad-0"><div style="padding:14px 16px 6px"><h2>Allenamenti del viaggio</h2></div><div class="empty">Gli allenamenti nelle date del viaggio compaiono qui automaticamente.</div></div>'}
-    </div></details>`, trip.title);
+    </div></details>
+      </div></div></div>`, trip.title);
 
   // La mappa, la legenda e i tasti per rivedere: gli stessi che vede l\u2019ospite
   // La mappa nasce in cima e visibile: Leaflet la misura giusta al primo

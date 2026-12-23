@@ -1050,6 +1050,43 @@ input[type=checkbox], input[type=radio] { width: auto; }
   .banco-mappa { position: sticky; top: 52px; align-self: start; border-right: 1px solid var(--line); }
   .banco-mappa .mappa-giro { height: calc(100dvh - 150px); min-height: 360px; }
 }
+/* Il banco della pagina di un viaggio: le stesse regole di sopra, piu' quel
+   che riguarda la sua mappa. `.banco-lato` e' la colonna che scorre - senza
+   `min-width: 0` una tabella o una riga lunga dentro una tendina la farebbe
+   allargare oltre la sua meta', spingendo la mappa fuori. */
+.banco-lato { min-width: 0; }
+@media (min-width: 1150px) {
+  /* **La colonna sta dentro una schermata.** Appiccicare una colonna piu' alta
+     dello schermo non serve a niente: si ferma col bordo di sotto, e la mappa
+     esce dall'alto mentre si scorre - cioe' il guasto che si voleva togliere.
+     Misurato: mappa 684 piu' legenda 363 faceva 1047 su uno schermo da 834, e
+     la mappa scorreva via lo stesso.
+
+     Quindi la colonna si incolonna: la mappa prende lo spazio che avanza e la
+     legenda, che cresce col viaggio, scorre per conto suo invece di spingere
+     la mappa fuori. */
+  /* **Un'altezza certa, non solo un tetto.** Col solo `max-height` la colonna
+     resta alta quanto il suo contenuto: non c'e' spazio libero da distribuire,
+     `flex: 1` non cresce, e la mappa restava al suo minimo di 300 px con la
+     legenda da 363 sotto. Con un'altezza vera lo spazio c'e', la mappa se lo
+     prende, e la percentuale sulla legenda ha qualcosa su cui contare. */
+  .banco-viaggio .banco-mappa {
+    height: calc(100dvh - 150px); display: flex; flex-direction: column;
+  }
+  .banco-viaggio .banco-mappa #map.map.tall { flex: 1 1 auto; height: auto; min-height: 300px; }
+  /* `min-height: 0` serve davvero: senza, un figlio flessibile non scende mai
+     sotto l'altezza del suo contenuto, e la legenda si prendeva lo spazio
+     lasciando la mappa al suo minimo di 300 px - la mappa e' quel che si era
+     venuti a vedere, quindi e' la legenda che cede. */
+  .banco-viaggio .banco-mappa #targa-tappa:not([hidden]),
+  .banco-viaggio .banco-mappa > .legenda-mappa {
+    flex: 0 1 auto; min-height: 0; max-height: 34%; overflow-y: auto;
+  }
+  /* La colonna che scorre non eredita il taglio della scheda: le tendine hanno
+     il loro margine, e qui dentro resterebbero incollate al bordo. */
+  .banco-lato > * { margin-left: 12px; margin-right: 12px; }
+  .banco-lato > *:first-child { margin-top: 12px; }
+}
 @media (max-width: 640px) { .mappa-giro { height: 260px; } }
 .item.strada.in-mappa { border-left: 3px solid #0f766e; }
 .item.strada .item-actions { flex-wrap: wrap; justify-content: flex-end; }
