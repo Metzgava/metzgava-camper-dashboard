@@ -78,13 +78,15 @@ test('la cella porta il nome del posto, non solo nel suggerimento', () => {
   // Cercare </button> dall'inizio pescherebbe quello del tasto «fissa la
   // partenza», che sta nella fascia prima delle celle.
   const cella = c.slice(a, c.indexOf('</button>', a));
-  assert.match(cella, /class="dove"|g\.dove/,
+  assert.match(cella, /class="posto-giorno"|g\.dove/,
     'il nome del posto sta solo nel title: col dito non esiste');
 });
 
 test('sul telefono il nome del posto cade, ma la cella resta', () => {
-  assert.ok(/\.giorno \.dove/.test(css), 'manca la regola del nome nella cella');
-  const m = mediaDi(css, '.giorno .dove { display: none');
+  // La classe si chiamava «dove», come l'intestazione sticky dell'app, e ne
+  // ereditava posizione e margini negativi: adesso ha un nome suo.
+  assert.ok(/\.giorno \.posto-giorno/.test(css), 'manca la regola del nome nella cella');
+  const m = mediaDi(css, '.giorno .posto-giorno { display: none');
   assert.ok(m && /max-width/.test(m), `il nome non cade mai: media «${m}»`);
 });
 

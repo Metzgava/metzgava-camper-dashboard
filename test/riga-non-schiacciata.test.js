@@ -336,3 +336,31 @@ test('l\u2019intestazione e i giorni stanno sulle stesse colonne', () => {
   assert.match(stretto, /max-width:\s*420px/,
     'senza stringere il bordo sul telefono la cella scende a 40 px: sotto la misura del dito');
 });
+
+// ---------- Il nome del posto che rubava le regole dell'intestazione ----------
+// Sul Mac le celle del calendario erano illeggibili: il numero del giorno
+// tagliato a meta' e il nome del posto stampato sopra, una lettera per riga,
+// fuori dai bordi della cella.
+//
+// Causa: il nome dentro la cella usava `class="dove"`, **lo stesso nome
+// dell'intestazione sticky dell'app** (style.css:84). `.giorno .dove` vince
+// solo sulle proprieta' che dichiara; `position: sticky`, `z-index: 40`, i
+// margini negativi (-24 px sopra, -40 ai lati) e il padding arrivavano tutti
+// dall'intestazione. Per questo il nome saliva sopra il numero e sbordava.
+//
+// Sul telefono non si vedeva: sotto i 700 px il nome e' nascosto. Il difetto
+// viveva solo dove non lo si guardava.
+test('il nome del posto nella cella non eredita l\u2019intestazione dell\u2019app', () => {
+  const intestazione = app.match(/<div class="dove">/g) || [];
+  assert.equal(intestazione.length, 1, 'l\u2019intestazione dell\u2019app deve restare una sola');
+  const celle = app.match(/<span class="dove">/g) || [];
+  assert.equal(celle.length, 0,
+    'la cella del calendario usa ancora «dove»: si porta dietro sticky, z-index e i margini negativi dell\u2019intestazione');
+  // E il nuovo nome deve avere davvero le sue regole, se no la cella resta nuda.
+  assert.match(app, /<span class="posto-giorno">/,
+    'il nome dentro la cella deve avere una classe sua');
+  assert.match(css, /\.giorno \.posto-giorno \{/,
+    'manca la regola per il nome dentro la cella');
+  assert.doesNotMatch(css, /\.giorno \.dove/,
+    'restano regole appese al vecchio nome');
+});

@@ -490,7 +490,7 @@ function calendarioDelViaggio(trip, giorni) {
       title="${esc('Giorno ' + g.n + (g.dove ? ' \u00b7 ' + g.dove : g.serveLetto ? ' \u00b7 manca un posto per la notte' : ''))}">
       <span class="numero">${Number(g.data.slice(8, 10))}</span>
       <span class="km">${scrittaKm}</span>
-      ${g.dove ? `<span class="dove">${esc(g.dove)}</span>` : ''}
+      ${g.dove ? `<span class="posto-giorno">${esc(g.dove)}</span>` : ''}
       ${segni ? `<span class="segni">${segni}</span>` : ''}
     </button>`;
   }).join('');

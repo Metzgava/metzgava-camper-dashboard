@@ -1311,14 +1311,18 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
    di calendario e' stata scelta al posto della striscia: ci sta dentro senza
    aprire niente. Due righe al massimo, poi si taglia: un nome lungo che manda
    a capo quattro volte sfonderebbe la griglia. */
-.giorno .dove {
+/* Classe sua, non «dove»: quel nome e' gia' dell'intestazione sticky
+   dell'app (piu' su in questo foglio), e la cella ne ereditava
+   `position: sticky`, `z-index: 40` e i margini negativi, finendo
+   stampata sopra il numero del giorno e fuori dai bordi. */
+.giorno .posto-giorno {
   font-size: 10px; line-height: 1.15; text-align: center; width: 100%;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; word-break: break-word;
 }
 /* Sul telefono il nome cade e restano numero e chilometri: in 44 px di cella
    un nome a due righe non ci sta, e stringerlo lo renderebbe illeggibile. */
-@media (max-width: 700px) { .giorno .dove { display: none; } }
+@media (max-width: 700px) { .giorno .posto-giorno { display: none; } }
 
 /* **Un giorno di cui non si sa quanto si guida** non prende il colore del
    riposo: prende il tratteggio del «non lo so», che non somiglia a nessuna
