@@ -1299,3 +1299,13 @@ section[data-scheda="mappa"] > .card { scroll-margin-top: 52px; }
   .modal.giorno .giorno-testa { border-radius: 0; position: sticky; top: 0; z-index: 2; }
   .modal.giorno .giorno-corpo { overflow-y: auto; flex: 1; }
 }
+
+/* --- il tempo dentro il popup di un giorno ------------------------------- */
+.giorno-meteo:empty { display: none; }
+.meteo-riga { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.meteo-riga .faccia { font-size: 26px; line-height: 1; }
+.meteo-riga .gradi { font-size: 19px; font-weight: 600; }
+/* **Di che cosa si tratta**, sotto i numeri. Senza questa riga una previsione,
+   un'osservazione e la media degli anni passati si leggono uguali, e una media
+   di maggio diventa «domani piove». */
+.meteo-detto { margin-top: 2px; }

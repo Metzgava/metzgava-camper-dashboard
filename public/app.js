@@ -208,9 +208,45 @@ let soloQuestoSullaMappa = null;
 // Lo stesso, ma per un giorno intero invece che per un punto solo: lo assegna
 // `viewTrip`, dove vivono la mappa e i suoi segnalibri.
 let soloIlGiornoSullaMappa = null;
-// Lo riempie il meteo. Finche' non c'e', il popup lascia il suo posto vuoto
-// invece di scrivere un tempo che non sa.
-let meteoNelPopup = null;
+// **Il tempo dentro il popup di un giorno.** Si chiede dopo che il popup e'
+// gia' aperto, perche' passa dalla rete: aspettarlo vorrebbe dire tenere il
+// dito fermo su una cella che non si apre.
+//
+// Il posto nasce vuoto e resta vuoto se non si sa niente. Uno zero gradi e
+// un'icona di sole sono due affermazioni, e in quel caso tutte e due false -
+// ed e' il verso in cui sbagliare costa di piu', perche' chi legge «3 gradi»
+// si veste per tre gradi.
+//
+// Sotto i numeri sta scritto **di che cosa si tratta**: il tempo che ha fatto,
+// una previsione con l'ora in cui e' stata letta, o la media degli anni
+// passati con detto chiaro che non e' una previsione. Senza quella riga le tre
+// cose si leggono uguali, e una media di maggio diventa «domani piove».
+const meteoNelPopup = async (bg, g, d) => {
+  const dove = bg.querySelector('[data-meteo]');
+  if (!dove || !g.data) return;
+  // Il punto: dove si dorme, se c'e'; se no l'arrivo dell'ultima tratta
+  // scelta. Senza un punto non c'e' un tempo da chiedere.
+  const ultima = (g.tratte || []).filter(t => t.scelta !== false).slice(-1)[0];
+  const lat = g.sosta?.lat ?? ultima?.to_lat;
+  const lon = g.sosta?.lon ?? ultima?.to_lon;
+  if (lat == null || lon == null) return;
+  dove.innerHTML = '<span class="small muted">leggo il tempo\u2026</span>';
+  try {
+    const r = await fetch('/api/meteo?lat=' + encodeURIComponent(lat)
+      + '&lon=' + encodeURIComponent(lon) + '&giorno=' + encodeURIComponent(g.data));
+    if (!r.ok) throw new Error('niente');
+    const m = await r.json();
+    dove.innerHTML = `<div class="meteo-riga">
+      <span class="faccia">${m.faccia || ''}</span>
+      <span class="gradi">${m.tmin != null ? m.tmin + '\u00b0' : '\u2014'} / ${m.tmax != null ? m.tmax + '\u00b0' : '\u2014'}</span>
+      <span class="small muted">${esc(m.nome || '')}</span>
+    </div><div class="small muted meteo-detto">${esc(m.detto || '')}</div>`;
+  } catch {
+    // Non si sa: lo si dice. Il posto vuoto senza spiegazione farebbe pensare
+    // a un guasto; una faccina inventata farebbe molto peggio.
+    dove.innerHTML = '<span class="small muted">Il tempo di questo giorno non si sa.</span>';
+  }
+};
 
 // Una volta sola, qui al livello del file, e non dentro viewTrip: un
 // ascoltatore aggiunto li' si moltiplicherebbe a ogni ridisegno della pagina,
@@ -4882,7 +4918,8 @@ async function viewTrip(id) {
         <div class="row"><button class="btn sm" id="m-nota">\uff0b Nota</button><button class="btn sm" id="m-link">\uff0b Link</button><button class="btn sm primary" id="m-file">\uff0b File</button>
           <input type="file" id="m-input" multiple hidden></div></div>
         <div class="list">${materiali.length ? materiali.map(rigaMateriale).join('')
-          : `<div class="empty">Qui sta il materiale con cui si prepara il viaggio: appunti, indirizzi di siti, il pdf del traghetto, la pagina di una rivista fotografata. Quando si parte \u00e8 tutto in un posto solo.</div>`}</div></div>
+          : `<div class="empty">Qui sta il materiale con cui si prepara il viaggio: appunti, indirizzi di siti, il pdf del traghetto, la pagina di una rivista fotografata. Quando si parte \u00e8 tutto in un posto solo.</div>`}
+      <div class="small muted" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)">\u2601\ufe0f Il tempo dei giorni viene da <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0); nel Regno Unito e in Irlanda col modello del Met Office. Le mappe sono di <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</div></div></div>
 
     </div></details>
     <details class="card sezione" data-tendina="allenamenti" ${tendinaAperta === 'allenamenti' ? ' open' : ''}><summary><span class="ico">${TENDINE.allenamenti[0]}</span><b>${TENDINE.allenamenti[1]}</b><span class="small muted">${cartellinoTendina(workouts.length)}</span></summary><div class="sezione-corpo  grid cols-2">

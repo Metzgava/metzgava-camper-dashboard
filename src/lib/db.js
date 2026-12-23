@@ -830,6 +830,15 @@ export async function migrate() {
   -- Il tempo che faceva: una riga per posto e per giorno, presa una volta sola
   -- da Open-Meteo e poi tenuta qui. Rivedere dieci volte lo stesso viaggio non
   -- deve diventare diecimila richieste a un servizio che non ci chiede niente.
+  -- **Di che tipo e' una riga di meteo.** Un giorno puo' avere tre cose
+  -- diverse da dire - quel che ha fatto davvero, quel che e' previsto, e quel
+  -- che di solito fa li' in quel mese - e sono tre affermazioni di valore
+  -- diverso. Con una riga sola per punto-giorno la previsione letta l'8 maggio
+  -- e l'osservazione che arriva dopo erano la stessa riga, e la seconda
+  -- cancellava la prima senza che nessuno se ne accorgesse.
+  --
+  -- Le righe gia' scritte nascono «osservazione»: venivano tutte dall'archivio
+  -- di viaggi gia' fatti, quindi e' quel che sono davvero, non un ripiego.
   CREATE TABLE IF NOT EXISTS meteo (
     lat NUMERIC(6,2) NOT NULL,
     lon NUMERIC(6,2) NOT NULL,
@@ -838,8 +847,14 @@ export async function migrate() {
     tmin REAL,
     tmax REAL,
     preso_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (lat, lon, giorno)
+    PRIMARY KEY (lat, lon, giorno, tipo)
   );
+
+  ALTER TABLE meteo ADD COLUMN IF NOT EXISTS tipo TEXT NOT NULL DEFAULT 'osservazione';
+  -- La chiave vecchia non comprende il tipo: finche' resta, scrivere una
+  -- previsione su un punto-giorno che ha gia' un'osservazione la cancella.
+  ALTER TABLE meteo DROP CONSTRAINT IF EXISTS meteo_pkey;
+  ALTER TABLE meteo ADD PRIMARY KEY (lat, lon, giorno, tipo);
 
   CREATE INDEX IF NOT EXISTS idx_expenses_trip ON expenses(trip_id);
   -- Serve a dire in fretta di che viaggio e' un file, quando a chiederlo e' un ospite
