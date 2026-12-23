@@ -2032,21 +2032,19 @@ const elencoProposte = (proposte, soste, siScrive, io) => (proposte || []).slice
   .sort((a, b) => (ORDINE_PROPOSTA[a.stato] ?? 1) - (ORDINE_PROPOSTA[b.stato] ?? 1) || a.id - b.id)
   .map(p => vocePropostaHTML(p, soste, siScrive, io)).join('');
 
-// La stessa lavagna la disegnano in due: la pagina del viaggio e lo spazio
-// della pianificazione. Una funzione sola, non una copia: due copie dello
-// stesso riquadro divergono alla prima correzione.
+// Il dentro della lavagna, senza il riquadro che lo contiene: cosi' lo stesso
+// elenco sta sia in un riquadro sempre aperto sia dentro una tendina, senza
+// due copie che divergono alla prima correzione.
+//
 // Nello spazio della pianificazione i filtri sono quelli grandi, in cima:
 // due file di tasti che fanno la stessa cosa sarebbero una in troppo.
-const schedaLavagnaDentro = (trip, viste, soste) => lavagnaDi(trip, viste, soste, { senzaFiltri: true });
-
-const lavagnaDi = (trip, elenco, soste, opz = {}) => {
+const corpoLavagna = (trip, elenco, soste, opz = {}) => {
   const proposte = elenco || [];
   const quante = st => proposte.filter(p => p.stato === st).length;
   const filtro = (chiave, testo, n) => `<button type="button" class="btn sm filtro${chiave === 'tutti' ? ' acceso' : ''}" data-filtro="${chiave}">${testo}${n == null ? '' : ` ${n}`}</button>`;
-  return `<div class="card pad-0" id="lavagna" style="margin-bottom:14px">
-    <div class="row between" style="padding:14px 16px 6px"><h2>🗒️ Lavagna</h2>
+  return `<div class="row between" style="padding:10px 16px 8px;gap:8px;flex-wrap:wrap">
+      <span class="small muted" style="flex:1 1 200px">I posti dove potremmo fermarci, finché non si decide. Scegliendone uno diventa una sosta del viaggio.</span>
       <button class="btn sm primary" id="piu-proposta">＋ Aggiungi un posto</button></div>
-    <div class="small muted" style="padding:0 16px 8px">I posti dove potremmo fermarci, finché non si decide. Scegliendone uno diventa una sosta del viaggio.</div>
     ${opz.senzaFiltri || !proposte.length ? '' : `<div class="filtri-lavagna">${[
       filtro('tutti', 'tutti', proposte.length),
       filtro('proposto', '💡', quante('proposto')),
@@ -2055,8 +2053,7 @@ const lavagnaDi = (trip, elenco, soste, opz = {}) => {
       filtro('scartato', '🚫', quante('scartato')),
     ].join('')}</div>`}
     ${proposte.length ? `<div class="proposte">${elencoProposte(proposte, soste, true, user?.id)}</div>`
-    : '<div class="empty">Niente sulla lavagna. Il primo posto che vi viene in mente mettetelo qui invece che dirlo a voce: fra due settimane nessuno dei due se lo ricorda.</div>'}
-  </div>`;
+    : '<div class="empty">Niente sulla lavagna. Il primo posto che vi viene in mente mettetelo qui invece che dirlo a voce: fra due settimane nessuno dei due se lo ricorda.</div>'}`;
 };
 
 // Un posto sulla lavagna: dove, cos'è, il codice di park4night, quanto costa e
@@ -2498,6 +2495,31 @@ async function viewPianifica(id) {
   const perPaese = [...new Map(daSapere.map(m => [m.dove || '', []])).entries()]
     .map(([dove]) => [dove, daSapere.filter(m => (m.dove || '') === dove)]);
 
+  // **Sedici schermate e mezza.** Misurata il 23/12/2026 a 375 px, questa
+  // pagina era alta 13.379 px: 16,5 schermate di telefono. Undici di quelle
+  // sedici stavano in quattro sezioni -- le ipotesi 2,9, la lavagna 4,0, le
+  // strade 2,3, la roba utile 2,0 -- e tutte e quattro sono **attrezzi**: si
+  // aprono quando si decide qualcosa, non quando si guarda com'e' messo il
+  // viaggio. Scorrerci davanti era il prezzo da pagare per arrivare in fondo.
+  //
+  // Adesso i sei attrezzi sono tendine. Sul telefono nascono chiuse, col loro
+  // cartellino, e restano in chiaro i riquadri, la mappa e il calendario:
+  // l'ordine che il proprietario ha chiesto due volte -- prima i box, poi la
+  // mappa, poi il calendario. Sul computer e sulla tavoletta nascono aperte:
+  // li' lo spazio c'e' e chiuderle sarebbe un clic in piu' per niente.
+  //
+  // La soglia non e' una nuova: e' **la stessa** con cui il foglio di stile
+  // passa all'interfaccia da telefono. Due soglie che governano lo stesso
+  // passaggio prima o poi si scordano l'una dell'altra.
+  const daTelefono = typeof matchMedia === 'function'
+    && matchMedia('(max-width: 700px), (pointer: coarse) and (max-height: 560px)').matches;
+  const attrezzo = (chiave, ico, nome, quante, corpo, attributi = '') =>
+    `<details class="card sezione" data-attrezzo="${chiave}" ${attributi} style="grid-column:1/-1"${
+      attrezzoAperto(comeEra(id, 'attrezzo-' + chiave), !daTelefono) ? ' open' : ''}>
+      <summary><span class="ico">${ico}</span><b>${nome}</b>
+        <span class="small muted">${cartellinoTendina(quante)}</span></summary>
+      ${corpo}</details>`;
+
   const sezioneCassetta = `<div class="card" style="margin-bottom:12px">
     <form id="cassetta" class="row" style="gap:8px">
       <input name="testo" placeholder="Incolla un link, un codice park4night, o scrivi due righe" autocomplete="off" style="flex:1">
@@ -2511,34 +2533,29 @@ async function viewPianifica(id) {
   // che nessuno ha scartato
   const postiLiberi = proposte.filter(p => !p.giorno_id && p.stato !== 'scartato');
   const ipotesi = d.ipotesi || [];
-  // **La sezione si chiude.** E' l'attrezzo principale della pagina, quindi
-  // parte aperta: quello che si ricorda e' la **chiusura**. Ricordando
-  // l'apertura, alla prima visita sarebbe chiusa senza che nessuno
-  // l'abbia chiusa - una pagina che si nasconde da sola.
-  const sezioneIpotesi = `<details class="card sezione ipotesi-sezione" data-ipotesi-sezione style="grid-column:1/-1;margin-bottom:12px"${eraAperto(id, 'ipotesi-chiusa') ? '' : ' open'}>
-    <summary><span class="ico">💭</span><b>Le ipotesi</b>
-      <span class="small muted">${ipotesi.length || 'nessuna'}</span></summary>
-    <div class="row between" style="margin:4px 0 8px"><span class="small muted">Una destinazione e i giorni che servono ad arrivarci. Tienine quante vuoi, anche in direzioni opposte: si confrontano sul conto, e quella che vince si mette in mappa.</div>
+  // **La sezione si chiude.** E' l'attrezzo principale della pagina: sullo
+  // schermo largo parte aperta, sul telefono no. Quello che si ricorda e' lo
+  // stato vero, non «e' stata chiusa»: con due difetti diversi a seconda dello
+  // schermo, ricordare una cosa sola non basta piu'.
+  const sezioneIpotesi = attrezzo('ipotesi', '💭', 'Le ipotesi', ipotesi.length,
+    `<div class="sezione-corpo">
+      <div class="row between" style="margin:0 0 8px"><span class="small muted">Una destinazione e i giorni che servono ad arrivarci. Tienine quante vuoi, anche in direzioni opposte: si confrontano sul conto, e quella che vince si mette in mappa.</span>
       <button class="btn sm primary" id="piu-ipotesi">＋ Un’altra ipotesi</button></div>
     ${ipotesi.map(i => ipotesiCard(i, libere, postiLiberi)).join('')
-      || '<div class="card empty">Nessuna ipotesi. Comincia da dove vorresti arrivare — «le Lofoten» — e i giorni si aggiungono dopo, uno per volta.</div>'}</details>`;
+      || '<div class="card empty">Nessuna ipotesi. Comincia da dove vorresti arrivare — «le Lofoten» — e i giorni si aggiungono dopo, uno per volta.</div>'}</div>`);
 
-  const sezioneStrade = `<div class="card pad-0" style="grid-column:1/-1">
-    <div class="row between" style="padding:14px 16px 6px"><h2>🛣️ Le strade possibili</h2>
+  const sezioneStrade = attrezzo('strade', '🛣️', 'Le strade possibili', percorsi.length,
+    `<div class="row between" style="padding:10px 16px 8px;gap:8px;flex-wrap:wrap"><span class="small muted" style="flex:1 1 200px">Quelle fra cui state decidendo, coi loro numeri. Non sono tappe: lo diventano quando scegliete.</span>
       <button class="btn sm" id="piu-strada">＋ Una strada</button></div>
-    <div class="small muted" style="padding:0 16px 8px">Quelle fra cui state decidendo, coi loro numeri. Non sono tappe: lo diventano quando scegliete.</div>
     <div class="list">${percorsi.map(p => stradaRiga(p, dovesta.get(p.giorno_id))).join('')
-      || '<div class="empty">Nessuna strada a confronto. Incolla qui sopra il link delle indicazioni di Google Maps: diventa una strada coi suoi km, le sue ore e il suo gasolio.</div>'}</div></div>`;
+      || '<div class="empty">Nessuna strada a confronto. Incolla qui sopra il link delle indicazioni di Google Maps: diventa una strada coi suoi km, le sue ore e il suo gasolio.</div>'}</div>`);
 
-  const sezioneRoba = `<div class="card pad-0" style="grid-column:1/-1">
-    <div class="row between" style="padding:14px 16px 6px"><h2>📎 Roba utile</h2>
-      <span class="small muted">${roba.length || ''}</span></div>
-    <div class="list">${roba.map(materialeRiga).join('')
-      || '<div class="empty">Link, appunti e documenti finiscono qui: quello che incolli nella cassetta, se non è un posto né una strada.</div>'}</div></div>`;
+  const sezioneRoba = attrezzo('roba', '📎', 'Roba utile', roba.length,
+    `<div class="list">${roba.map(materialeRiga).join('')
+      || '<div class="empty">Link, appunti e documenti finiscono qui: quello che incolli nella cassetta, se non è un posto né una strada.</div>'}</div>`);
 
-  const sezioneSapere = `<div class="card pad-0" style="grid-column:1/-1">
-    <div class="row between" style="padding:14px 16px 6px"><h2>📍 Da sapere</h2></div>
-    <div class="small muted" style="padding:0 16px 8px">Quello che non è né un posto né una spesa: vignette, ZTL, bombole, documenti, numeri utili. Di quel paese o di quella regione.</div>
+  const sezioneSapere = attrezzo('sapere', '📍', 'Da sapere', daSapere.length,
+    `<div class="small muted" style="padding:10px 16px 8px">Quello che non è né un posto né una spesa: vignette, ZTL, bombole, documenti, numeri utili. Di quel paese o di quella regione.</div>
     ${perPaese.map(([dove, righe]) => `<div class="gruppo-paese">
       <div class="anno">${esc(dove || 'in generale')}</div>
       <div class="list">${righe.map(m => `<div class="item" data-materiale="${m.id}"><div class="item-main"><div class="grow">
@@ -2549,12 +2566,11 @@ async function viewPianifica(id) {
     <form id="piu-sapere" class="row" style="padding:0 16px 14px;gap:8px;flex-wrap:wrap">
       <input name="dove" placeholder="Dove (es. Norvegia, Lofoten)" maxlength="80" style="flex:1;min-width:130px">
       <input name="testo" placeholder="Cosa c’è da sapere" maxlength="2000" style="flex:2;min-width:160px">
-      <button class="btn sm primary">＋</button></form></div>`;
+      <button class="btn sm primary">＋</button></form>`);
 
-  const sezioneBudget = `<div class="card pad-0" style="grid-column:1/-1">
-    <div class="row between" style="padding:14px 16px 6px"><h2>💶 Quanto costerà</h2>
+  const sezioneBudget = attrezzo('budget', '💶', 'Quanto costerà', vociViste.length,
+    `<div class="row between" style="padding:10px 16px 8px;gap:8px;flex-wrap:wrap"><span class="small muted" style="flex:1 1 200px">Un'ipotesi, non una spesa: le due non si sommano mai. Quello che l'app sa contare da sé dice con che conto.</span>
       <button class="btn sm" id="piu-voce">＋ Voce</button></div>
-    <div class="small muted" style="padding:0 16px 8px">Un'ipotesi, non una spesa: le due non si sommano mai. Quello che l'app sa contare da sé dice con che conto.</div>
     <div class="list">${vociViste.map(v => `<div class="item"${v.calcolata ? '' : ` data-voce="${v.id}"`}><div class="item-main"><div class="grow">
         <div class="title">${catLabel(v.categoria)}${v.calcolata ? ' <span class="badge ok" title="La conta l’app">calcolata</span>' : ''}</div>
         ${v.nota ? `<div class="meta">${esc(v.nota)}</div>` : ''}</div>
@@ -2563,8 +2579,7 @@ async function viewPianifica(id) {
       || '<div class="empty">Niente da contare ancora.</div>'}</div>
     <div class="row between" style="padding:10px 16px 14px;border-top:1px solid var(--line)">
       <div><div class="small muted">Ipotesi${filtroAcceso() ? ' (di questo taglio)' : ''}</div><div style="font-size:21px;font-weight:700">${eur(totaleVisto)}</div></div>
-      <div style="text-align:right"><div class="small muted">Già speso</div><div style="font-size:21px;font-weight:700">${eur(budget.speso)}</div></div></div>
-  </div>`;
+      <div style="text-align:right"><div class="small muted">Già speso</div><div style="font-size:21px;font-weight:700">${eur(budget.speso)}</div></div></div>`);
 
   const unaLista = (chiave, titolo, segnaposto) => {
     const sue = listeViste.filter(x => x.lista === chiave);
@@ -2642,7 +2657,8 @@ async function viewPianifica(id) {
     ${calendarioQui}
     ${sezioneCassetta}
     ${sezioneIpotesi}
-    ${schedaLavagnaDentro(trip, viste, soste)}
+    ${attrezzo('lavagna', '🗒️', 'Lavagna', viste.length,
+      corpoLavagna(trip, viste, soste, { senzaFiltri: true }), 'id="lavagna"')}
     ${sezioneStrade}
     ${sezioneBudget}
     ${sezioneRoba}
@@ -3143,10 +3159,12 @@ function ganciPianifica(id, d) {
   // aperte, come quelle della pagina del viaggio: senza questa riga
   // prometterebbero un ricordo che nessuno scrive.
   $$('[data-riserve]').forEach(x => x.ontoggle = () => ricordaAperto(id, x.dataset.riserve, x.open));
-  // Qui si ricorda la **chiusura**, non l'apertura: la sezione nasce aperta
-  // e quello che va tenuto a mente e' che lui l'ha chiusa.
-  const sez = $('[data-ipotesi-sezione]');
-  if (sez) sez.ontoggle = () => ricordaAperto(id, 'ipotesi-chiusa', !sez.open);
+  // Qui si ricorda lo stato vero, non la sola chiusura: gli attrezzi nascono
+  // chiusi sul telefono e aperti sul computer, e «mai toccato» deve restare
+  // distinguibile da «chiuso da me».
+  // L'evento `toggle` di <details> non risale: va attaccato a ciascuno.
+  $$('[data-attrezzo]').forEach(s => s.addEventListener('toggle',
+    () => ricordaStato(id, 'attrezzo-' + s.dataset.attrezzo, s.open)));
   $('#piu-strada').onclick = () => stradaForm(id, rifai);
   $$('[data-scelta]').forEach(b => b.onclick = safe(async () => {
     const [pid, chiave] = b.dataset.scelta.split(':');
@@ -5750,6 +5768,32 @@ const ricordaAperto = (tripId, chiave, aperto) => {
     localStorage.setItem(k, JSON.stringify(tutte));
   } catch { /* finestra privata: pazienza */ }
 };
+
+// **Tre stati, non due.** `ricordaAperto` cancella la chiave quando si chiude:
+// «chiusa da me» e «mai toccata» finiscono nello stesso casellario. Finche' le
+// fisarmoniche nascevano chiuse dappertutto la cosa non dava fastidio -- i due
+// stati portavano allo stesso disegno. Da quando gli attrezzi della
+// pianificazione nascono chiusi sul telefono e aperti sul computer non basta
+// piu': «mai toccata» deve poter dire «decidi tu, schermo», e per dirlo deve
+// esistere.
+const comeEra = (tripId, chiave) => {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHIAVE_APERTE(tripId)) || '{}')[chiave];
+    return v === true || v === false ? v : null;
+  } catch { return null; }
+};
+const ricordaStato = (tripId, chiave, aperto) => {
+  try {
+    const k = CHIAVE_APERTE(tripId);
+    const tutte = JSON.parse(localStorage.getItem(k) || '{}');
+    tutte[chiave] = !!aperto;
+    localStorage.setItem(k, JSON.stringify(tutte));
+  } catch { /* finestra privata: pazienza */ }
+};
+// Aperta o chiusa adesso: la mano se l'ha toccata, altrimenti lo schermo. Mai
+// il contrario -- una sezione che chiudo e ritrovo aperta non e' un comando,
+// e' una decorazione.
+const attrezzoAperto = (stato, schermoLargo) => (stato == null ? !!schermoLargo : stato);
 // **Lo scroll infinito dell'iPhone.** Un viaggio di 29 giorni apriva «Tappe e
 // soste» su ventuno schermate di telefono: 29 tappe e 24 gruppi di soste,
 // tutti in chiaro insieme. Le prime otto restano fuori, il resto va dietro la

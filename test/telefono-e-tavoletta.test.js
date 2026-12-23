@@ -13,7 +13,7 @@
 // del compito 6, misurando sulla pagina vera.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sorgente, mediaDi, fettaDi } from './sorgente.js';
+import { sorgente, mediaDi, fettaDi, esegui } from './sorgente.js';
 
 const css = sorgente('public/style.css');
 const app = sorgente('public/app.js');
@@ -281,4 +281,62 @@ test('mediaDi sbaglia a voce alta, non in silenzio', () => {
     /annidat/, 'con due @media annidati la condizione di fuori spariva in silenzio');
   assert.throws(() => mediaDi('.a { color: red } } .b { color: red }', '.b {'),
     /graffe/, 'una graffa chiusa di troppo passava liscia');
+});
+
+// ---- Compito 8: la pianificazione sul telefono nasce corta ----
+
+// **Sedici schermate e mezza.** Misurata il 23/12/2026 a 375 px, la pagina di
+// pianificazione del viaggio 2 era alta 13.379 px: 16,5 schermate di telefono.
+// Undici di quelle sedici stavano in quattro sezioni -- ipotesi 2,9, lavagna
+// 4,0, strade 2,3, roba utile 2,0 -- che sono attrezzi: si aprono quando si
+// decide qualcosa, non quando si guarda com'e' messo il viaggio.
+//
+// Adesso i sei attrezzi sono tendine, e sul telefono nascono chiuse. Restano in
+// chiaro i riquadri, la mappa e il calendario: l'ordine che il proprietario ha
+// chiesto due volte -- prima i box, poi la mappa, poi il calendario.
+
+test('senza memoria un attrezzo nasce chiuso sul telefono e aperto sul computer', () => {
+  const { attrezzoAperto } = esegui(app, ['attrezzoAperto']);
+  // Mai toccato: decide lo schermo.
+  assert.equal(attrezzoAperto(null, false), false, 'sul telefono nasce aperto');
+  assert.equal(attrezzoAperto(null, true), true, 'sul computer nasce chiuso');
+  // Toccato: comanda la mano, su qualunque schermo. Una sezione che chiudo e
+  // ritrovo aperta non e' un comando, e' una decorazione.
+  assert.equal(attrezzoAperto(true, false), true, 'aperta a mano sul telefono si richiude da sola');
+  assert.equal(attrezzoAperto(false, true), false, 'chiusa a mano sul computer si riapre da sola');
+});
+
+test('la memoria delle tendine distingue «chiusa da me» da «mai toccata»', () => {
+  // `eraAperto` cancella la chiave quando si chiude: «falso» e «mai toccata»
+  // diventano la stessa cosa, e con due difetti diversi a seconda dello
+  // schermo non si puo'. Serve il terzo stato.
+  const memoria = {};
+  const { comeEra, ricordaStato } = esegui(app, ['CHIAVE_APERTE', 'comeEra', 'ricordaStato'], {
+    localStorage: {
+      getItem: k => memoria[k] ?? null,
+      setItem: (k, v) => { memoria[k] = v; },
+    },
+  });
+  assert.equal(comeEra(7, 'attrezzo-lavagna'), null, 'mai toccata non e\u2019 ne\u0300 aperta ne\u0300 chiusa');
+  ricordaStato(7, 'attrezzo-lavagna', false);
+  assert.equal(comeEra(7, 'attrezzo-lavagna'), false, 'chiusa a mano non viene ricordata');
+  ricordaStato(7, 'attrezzo-lavagna', true);
+  assert.equal(comeEra(7, 'attrezzo-lavagna'), true, 'aperta a mano non viene ricordata');
+});
+
+test('i sei attrezzi della pianificazione sono tendine, non riquadri sempre aperti', () => {
+  for (const chiave of ['ipotesi', 'lavagna', 'strade', 'budget', 'roba', 'sapere']) {
+    assert.match(app, new RegExp("attrezzo\\('" + chiave + "'"),
+      'la sezione ' + chiave + ' non e\u0300 una tendina');
+  }
+  // La tendina nasce aperta o chiusa secondo lo schermo, e la soglia e' **la
+  // stessa** del foglio di stile: due soglie per lo stesso passaggio si
+  // scordano l'una dell'altra.
+  const quando = app.slice(app.indexOf('const daTelefono'), app.indexOf('const daTelefono') + 260);
+  assert.match(quando, /max-width:\s*700px/, 'la soglia degli attrezzi non e\u0300 quella della tabbar');
+  assert.match(quando, /pointer:\s*coarse/);
+  assert.match(quando, /max-height:\s*560px/);
+  // Il gancio che ricorda l'apertura deve esistere: senza, la tendina si
+  // riapre a ogni visita e il telefono torna lungo.
+  assert.match(app, /data-attrezzo\]/, 'nessuno ascolta l\u2019apertura degli attrezzi');
 });

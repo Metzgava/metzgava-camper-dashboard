@@ -499,7 +499,7 @@ test('nella pianificazione mappa e calendario vengono prima degli strumenti', ()
   const corpo = app.slice(i, app.indexOf('\nasync function ', i + 10));
   const dove = n => corpo.indexOf(n);
   const giro = dove('${sezioneGiro}'), cal = dove('${calendarioQui}');
-  const ipotesi = dove('${sezioneIpotesi}'), lavagna = dove('schedaLavagnaDentro('), strade = dove('${sezioneStrade}');
+  const ipotesi = dove('${sezioneIpotesi}'), lavagna = dove("attrezzo('lavagna'"), strade = dove('${sezioneStrade}');
   for (const [nome, v] of [['il giro', giro], ['calendario', cal], ['ipotesi', ipotesi], ['lavagna', lavagna], ['strade', strade]])
     assert.ok(v > 0, `non trovo «${nome}» nella pagina`);
   assert.ok(giro < cal, 'il calendario viene prima della mappa');
@@ -620,17 +620,21 @@ test('il contenuto di un giorno d\u2019ipotesi si dispone in orizzontale', () =>
     'senza una base le voci non si affiancano');
 });
 
-// **La sezione si chiude.** Chiesto. Parte aperta, perche' e' l'attrezzo
-// principale di questa pagina; quello che si ricorda e' **la chiusura**,
-// se no alla prima visita sarebbe chiusa senza che nessuno l'abbia chiusa.
-test('«Le ipotesi» si apre e si chiude, e si ricorda la chiusura', () => {
+// **La sezione si chiude.** Chiesto. Sullo schermo largo parte aperta, perche'
+// e' l'attrezzo principale di questa pagina; sul telefono no, perche' da sola
+// faceva tre schermate su sedici. Quello che si ricorda e' lo stato vero: con
+// due difetti diversi a seconda dello schermo, ricordare la sola chiusura
+// -- com'era fino al 23/12/2026 -- non distingue piu' «chiusa da me» da «mai
+// toccata», e sul computer una sezione mai toccata nascerebbe chiusa.
+test('«Le ipotesi» si apre e si chiude, e si ricorda com\u2019era', () => {
   const i = app.indexOf('const sezioneIpotesi');
   const corpo = app.slice(i, i + 1400);
-  assert.match(corpo, /<details/, 'la sezione non si chiude');
-  assert.match(corpo, /eraAperto\([^)]*ipotesi-chiusa/,
-    'ricordando l\u2019apertura invece della chiusura, alla prima visita sarebbe chiusa da sola');
+  assert.match(corpo, /attrezzo\('ipotesi'/, 'la sezione non si chiude');
   const f = app.slice(app.indexOf('async function viewPianifica('));
-  assert.match(f.slice(0, f.indexOf('\nasync function ', 10)), /ricordaAperto\([^)]*ipotesi-chiusa/,
+  const dentro = f.slice(0, f.indexOf('\nasync function ', 10));
+  assert.match(dentro, /attrezzoAperto\(comeEra\(/,
+    'ricordando un booleano, su uno dei due schermi la sezione nasce dal verso sbagliato');
+  assert.match(dentro, /ricordaStato\(id, 'attrezzo-'/,
     'la sezione prometterebbe un ricordo che nessuno scrive');
 });
 
