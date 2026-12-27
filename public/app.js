@@ -4996,6 +4996,46 @@ function mappaDelViaggio(el, d, opz = {}) {
   return map;
 }
 
+// **Le soste all'arrivo arrivano dopo, ma solo se qualcuno le sta cercando.**
+//
+// Qui prima c'era un rinvio secco: se una tappa non aveva ancora le soste,
+// fra dodici secondi `render()`. Due guai in una riga. `render()` senza
+// «mantieniPosizione» riporta lo sguardo a zero, cioe' in cima: chi stava
+// leggendo a meta' pagina si ritrovava all'inizio, ogni dodici secondi. E il
+// rifacimento ritrovava le stesse tappe senza soste e riarmava l'attesa, senza
+// spegnere la vecchia: piu' si teneva aperta l'app, piu' spesso saltava.
+// Misurato il 27/12/2026 in produzione: il viaggio di Scozia aveva 32 tappe su
+// 32 senza soste all'arrivo, e nessuno le stava cercando -- il server le cerca
+// quando una tappa nasce o cambia destinazione, e per quelle non era mai
+// partito. L'attesa era senza fine per costruzione.
+//
+// Adesso si chiede al server quante tappe le hanno, e la pagina si rifa' solo
+// se il numero e' cresciuto -- tenendo lo sguardo dov'era. Se non cresce, dopo
+// qualche giro si smette: aspettare in eterno una cosa che nessuno sta
+// cercando costa dati e batteria e non porta niente.
+const attesaSoste = { timer: null };
+// Le opzioni arrivano sempre da chi chiama, senza valore di partenza nella
+// firma: le graffe di un `= {}` li' chiudono la firma al primo giro per chi
+// legge il sorgente nelle prove, e la funzione risulterebbe tagliata a meta'.
+function aspettaLeSoste(id, pronte, opz) {
+  const { chiedi, ridisegna, qui, occupato = () => false,
+    dopo = (f, ms) => setTimeout(f, ms), ferma = clearTimeout,
+    giri = 10, passo = 12000 } = opz;
+  let restanti = giri;
+  const arma = () => { ferma(attesaSoste.timer); attesaSoste.timer = dopo(giro, passo); };
+  async function giro() {
+    attesaSoste.timer = null;
+    if (!qui()) return;                       // si e' cambiata pagina: non e' piu' affar nostro
+    if (occupato()) return arma();            // filmato in corso: non si disturba, e il giro non si consuma
+    const r = await chiedi().catch(() => null);
+    if (!r) return arma();                    // senza rete non si sa: si riprova
+    if (r.pronte > pronte) return ridisegna(); // ne e' arrivata almeno una: il disegno nuovo riarma se serve
+    if (r.pronte >= r.tappe) return;          // ci sono tutte: non c'e' piu' niente da aspettare
+    if (--restanti > 0) arma();
+  }
+  arma();
+}
+
 async function viewTrip(id) {
   const d = await api('/trips/' + id);
   const { trip, legs, expenses, photos, workouts, totals } = d;
@@ -5112,7 +5152,7 @@ async function viewTrip(id) {
       <div class="row between"><div>${inCamper(l) ? '' : `<span title="${esc(MEZZI[mezzoDi(l)][1])}">${MEZZI[mezzoDi(l)][0]}</span> `}<b>${esc(capiTratta(l))}</b></div><div class="nowrap"><b>${num(l.distance_km)} km</b> <span class="muted small">${l.duration_min > 0 ? `\u00b7 ${dur(l.duration_min * 60)} ${!inCamper(l) ? duraDi(l) : conSoste(l) ? 'in strada' : 'di guida'}` : aMuscoli(l) ? '\u00b7 <i>durata non registrata</i>' : ''}${!conSoste(l) && inStrada(l) > (l.duration_min || 0) + 5 ? ` \u00b7 ${dur(inStrada(l) * 60)} in strada` : ''}</span></div></div>
       <div class="small muted">${l.compagnia || l.codice ? `<b>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}</b> · ` : ''}${fdate(l.date)}${l.start_time ? ' ' + l.start_time + '–' + l.end_time : ''}${l.source === 'carlock' ? ` <span class="badge ok" title="${l.tracciato_vero ? 'Chilometri, orari e strada veri dal tracker: la traccia registrata e\u2019 stata caricata.' : 'Chilometri e orari veri dal tracker. La strada sulla mappa e\u2019 ricostruita: CarLock non registra il percorso.'}">CarLock</span>` : ''}${l.source === 'carlock' && !l.tracciato_vero && !stradaSospetta(l) ? ` <span class="badge warn" title="Chilometri e orari sono quelli veri del tracker. La strada disegnata qui sopra l\u2019ha scelta il programma: il file dei tragitti non porta il percorso. Con \u00ab\ud83d\udce1 Guarda\u00bb la traccia registrata prende il suo posto.">strada ricostruita</span>` : ''}${stradaSospetta(l) ? ` <span class="badge warn" title="La riga sulla mappa e\u2019 lunga ${num(lungaQuanto(l.geometry), 0)} km, i chilometri veri sono ${num(l.distance_km, 0)}: la strada ricostruita non e\u2019 quella percorsa. Prova \u00ab\ud83e\udded Ridisegna\u00bb.">strada da ridisegnare</span>` : ''}${l.fuel_price ? ' · gasolio ' + l.fuel_price + ' €/l' : ''}${l.senza_gasolio ? ' · <span class="badge" title="La spesa del gasolio l\u2019hai tolta: si riaccende da Modifica">gasolio non calcolato</span>' : ''}${l.notes ? ' \u00b7 \ud83d\udcac ' + esc(l.notes) : ''}${aMuscoli(l) ? (l.salita_m == null ? ' · <i>dislivello non misurato</i>'
         : ` · \u26f0\ufe0f ${num(l.salita_m, 0)} m${DA_CHI[l.salita_fonte] || ''}${l.pendenza_max != null ? ` · max ${num(l.pendenza_max, 1)}%` : ''}`)
-        : l.pois ? ` · 🅿️ ${l.pois.stops?.length || 0} soste` : ' · <i>cerco aree sosta…</i>'}</div>
+        : l.pois ? ` · 🅿️ ${l.pois.stops?.length || 0} soste` : ' · <i>soste non cercate</i>'}</div>
       ${daCarlock(l) ? (() => {
         const sulla = puntiSullaRiga(l), fuori = puntiFuoriDallaRiga(l);
         const vero = !!l.tracciato_vero;
@@ -5251,7 +5291,7 @@ async function viewTrip(id) {
             <span class="muted">Guardo cosa c\u2019\u00e8? Non cambio niente finch\u00e9 non scegli tu.</span></div>
           <button class="btn sm primary" id="carlock-rubinetto">Guarda</button>
         </div></div>` : ''}
-      <div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>Tappe</h2>${`<div class="row">${legs.some(l => !l.external_id) ? '<button class="btn sm" id="sostituisci" title="Al posto del percorso previsto, quello davvero percorso">\ud83d\udce1 Sostituisci con CarLock</button>' : '<button class="btn sm" id="carlock">\ud83d\udce1 Importa CarLock</button>'}<button class="btn sm" id="riordina" title="Rimette le tappe in fila per data e ora">\u2195\ufe0f In ordine di data</button><button class="btn sm" id="tracciati" title="Il percorso davvero registrato dal tracker, per i giorni di questo viaggio">\ud83d\udccd Tracciati veri</button><button class="btn sm" id="damaps" title="Incolla un itinerario di Google Maps">\ud83d\uddfa\ufe0f Da Maps</button><button class="btn primary sm" id="addleg">\uff0b Tappa</button></div>`}</div>
+      <div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>Tappe</h2>${`<div class="row">${legs.some(l => !l.external_id) ? '<button class="btn sm" id="sostituisci" title="Al posto del percorso previsto, quello davvero percorso">\ud83d\udce1 Sostituisci con CarLock</button>' : '<button class="btn sm" id="carlock">\ud83d\udce1 Importa CarLock</button>'}${legs.some(l => !l.pois) ? `<button class="btn sm" data-cerca-soste title="Cerca le aree sosta, i campeggi e i punti acqua intorno all’arrivo delle tappe che non li hanno ancora">\ud83c\udd7f\ufe0f Cerca le soste all’arrivo</button>` : ''}<button class="btn sm" id="riordina" title="Rimette le tappe in fila per data e ora">\u2195\ufe0f In ordine di data</button><button class="btn sm" id="tracciati" title="Il percorso davvero registrato dal tracker, per i giorni di questo viaggio">\ud83d\udccd Tracciati veri</button><button class="btn sm" id="damaps" title="Incolla un itinerario di Google Maps">\ud83d\uddfa\ufe0f Da Maps</button><button class="btn primary sm" id="addleg">\uff0b Tappa</button></div>`}</div>
         <div id="legs">${legs.length ? aScaglioni(legs.map(legRow), 'tappe', trip.id, 'tappe') : '<div class="empty">Aggiungi la prima tappa: la distanza stradale e il costo del gasolio vengono calcolati automaticamente.</div>'}</div></div>
       <div class="card pad-0"><div class="row between" style="padding:14px 16px 6px"><h2>\ud83c\udd7f\ufe0f Dove dormiamo o dove ci fermiamo</h2>${'<div class="row"><button class="btn sm" id="cercasoste" title="Aree sosta e campeggi alle destinazioni delle tappe">\ud83d\udd0e Alle destinazioni</button><button class="btn primary sm" id="addsosta">\uff0b Sosta</button></div>'}</div>
         ${conIlCamper(legs).length ? (() => { const gomma = conIlCamper(legs); return `<div class="small muted" style="padding:0 16px 10px">
@@ -5608,6 +5648,26 @@ async function viewTrip(id) {
   // L'ordine di una tappa e' un numero a parte e **non** si ricalcola quando
   // si corregge una data: per questo una tappa puo' avere la data giusta e
   // comparire lo stesso nel momento sbagliato dentro «Rivedi il percorso».
+  // Le soste all'arrivo le cerca il server quando una tappa nasce o cambia
+  // destinazione. Un viaggio pianificato giorno per giorno puo' restare con
+  // tutte le tappe senza: da qui si chiede di cercarle davvero, e solo allora
+  // ha senso aspettarle.
+  $('[data-cerca-soste]')?.addEventListener('click', safe(async e => {
+    e.target.disabled = true;
+    const r = await api(`/trips/${id}/soste-arrivo`, { method: 'POST' });
+    if (!r.avviate) return toast('Nessuna tappa da cercare: o le hanno gia\u2019, o non hanno un punto d\u2019arrivo');
+    // Arrivano una alla volta, tre secondi l'una: si dice quanto ci vuole,
+    // invece di lasciare un pulsante spento e nessuna notizia.
+    toast(`Cerco le soste su ${r.avviate} tappe: ci vorra\u2019 un paio di minuti, la pagina si aggiorna da sola`);
+    aspettaLeSoste(id, legs.filter(l => l.pois).length, {
+      chiedi: () => api(`/trips/${id}/soste-pronte`),
+      ridisegna: restaQui,
+      qui: () => new RegExp('^#/trip/' + id + '(/|$)').test(location.hash || ''),
+      occupato: () => document.body.classList.contains('corsa-in-corso')
+        || document.body.classList.contains('una-sola-in-mappa'),
+      giri: 40,                             // una ogni tre secondi: quaranta giri coprono le piu' lunghe
+    });
+  }));
   $('#riordina')?.addEventListener('click', () => modal(`<h2>\u2195\ufe0f Rimetti le tappe in ordine di data</h2>
     <p class="small muted">Le ${legs.length} tappe di questo viaggio vanno in fila per <b>data</b> e <b>orario di partenza</b>.
       Quelle senza data finiscono in fondo: una data che manca non \u00e8 il primo gennaio, \u00e8 \u00abnon so quando\u00bb.
@@ -5825,22 +5885,22 @@ async function viewTrip(id) {
   // dire rifare la mappa, e la mappa e' quella su cui il viaggio sta
   // scorrendo: spariva tutto dopo dodici secondi, sempre, e il filmato non
   // arrivava mai in fondo. Si riprova quando il filmato e' finito.
-  if (legs.some(l => !l.pois)) {
-    const fraPoco = () => setTimeout(() => {
-      // L'indirizzo porta anche la scheda aperta (#/trip/38/mappa): un
-      // confronto esatto con #/trip/<id> non combacerebbe mai piu'. E non
-      // basta startsWith: #/trip/380 comincia come #/trip/38.
-      if (!new RegExp('^#/trip/' + id + '(/|$)').test(location.hash || '')) return;
-      if (document.body.classList.contains('corsa-in-corso')) return fraPoco();
-      // Nemmeno mentre si guarda una cosa sola: rifare la pagina rifa' la
-      // mappa, e dopo dodici secondi tornava acceso tutto il viaggio senza
-      // che nessuno avesse toccato niente. Vale per «Solo questa» e per una
-      // voce di legenda tenuta accesa da sola.
-      if (document.body.classList.contains('una-sola-in-mappa')) return fraPoco();
-      render();
-    }, 12000);
-    fraPoco();
-  }
+  // Le soste all'arrivo si aspettano chiedendo, non rifacendo la pagina alla
+  // cieca: `aspettaLeSoste` qui sopra racconta cosa andava storto.
+  if (legs.some(l => !l.pois)) aspettaLeSoste(id, legs.filter(l => l.pois).length, {
+    chiedi: () => api(`/trips/${id}/soste-pronte`),
+    ridisegna: restaQui,
+    // L'indirizzo porta anche la scheda aperta (#/trip/38/mappa): un confronto
+    // esatto con #/trip/<id> non combacerebbe mai piu'. E non basta
+    // startsWith: #/trip/380 comincia come #/trip/38.
+    qui: () => new RegExp('^#/trip/' + id + '(/|$)').test(location.hash || ''),
+    // Rifare la pagina vuol dire rifare la mappa, e la mappa e' quella su cui
+    // il viaggio sta scorrendo: spariva tutto dopo dodici secondi e il filmato
+    // non arrivava mai in fondo. Vale anche per «Solo questa» e per una voce
+    // di legenda tenuta accesa da sola.
+    occupato: () => document.body.classList.contains('corsa-in-corso')
+      || document.body.classList.contains('una-sola-in-mappa'),
+  });
 }
 
 // Una sosta segnata: che tipo e', quando ci si sta, e la porta verso park4night

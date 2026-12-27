@@ -753,6 +753,41 @@ async function cercaSosteArrivo(legId, nome, lat, lon) {
   }]);
 }
 
+// Quante tappe di un viaggio hanno gia' le soste all'arrivo, e quante sono in
+// tutto. Due numeri, niente di piu': la pagina li chiede mentre aspetta, e si
+// rifa' solo quando il primo e' cresciuto. Prima si rifaceva ogni dodici
+// secondi alla cieca, e chi stava leggendo tornava in cima.
+router.get('/trips/:id/soste-pronte', wrap(async (req, res) => {
+  const r = (await q(`SELECT count(*) FILTER (WHERE pois IS NOT NULL)::int AS pronte,
+      count(*)::int AS tappe FROM legs WHERE trip_id=$1`, [req.params.id])).rows[0];
+  res.json(r);
+}));
+
+// Cerca le soste all'arrivo sulle tappe che non le hanno. Serve perche' la
+// ricerca automatica parte solo quando una tappa nasce o cambia destinazione:
+// un viaggio pianificato giorno per giorno puo' restare con tutte le tappe
+// senza soste, e nessuno andava mai a cercargliele.
+//
+// Una alla volta, con tre secondi di pausa: il servizio che le trova e'
+// pubblico e gratuito, e trentadue richieste in fila non si fanno. La rotta
+// risponde subito quante ne ha avviate e il lavoro continua dietro: chi
+// aspetta in pagina se ne accorge dal conteggio che cresce.
+router.post('/trips/:id/soste-arrivo', wrap(async (req, res) => {
+  // In che ordine cercarle non conta -- arrivano tutte -- e l'ordine delle
+  // tappe si decide in un posto solo, `rimettiInOrdine`, non qui.
+  const da = (await q(`SELECT id, to_name, to_lat, to_lon FROM legs
+    WHERE trip_id=$1 AND pois IS NULL AND to_lat IS NOT NULL AND to_lon IS NOT NULL
+    ORDER BY id`, [req.params.id])).rows;
+  (async () => {
+    for (const l of da) {
+      try { await cercaSosteArrivo(l.id, l.to_name, l.to_lat, l.to_lon); }
+      catch (e) { console.warn('soste all\u2019arrivo:', e.message); }
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  })();
+  res.json({ avviate: da.length });
+}));
+
 // ---------- dove ci fermiamo ----------
 // I luoghi lungo il percorso arrivano da OpenStreetMap in un raggio che si
 // sceglie; per ciascuno si da' l'indirizzo che apre park4night centrato li',

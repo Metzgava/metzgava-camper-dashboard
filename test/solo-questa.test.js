@@ -72,15 +72,24 @@ test('la targa dice in chiaro che sta nascondendo il resto', () => {
     'la mappa non lascia posto alla targa: la targa resta fuori schermo');
 });
 
-// La pagina si rifa' da sola dopo dodici secondi, per prendere i punti
-// d'interesse arrivati in sottofondo - e rifare la pagina vuol dire rifare la
-// mappa. Guardando una tappa sola, dopo dodici secondi tornava tutto il
-// viaggio acceso, senza che nessuno avesse toccato niente. Visto in locale.
+// La pagina si rifa' da sola per prendere i punti d'interesse arrivati in
+// sottofondo - e rifare la pagina vuol dire rifare la mappa. Guardando una
+// tappa sola, dopo dodici secondi tornava tutto il viaggio acceso, senza che
+// nessuno avesse toccato niente. Visto in locale.
+//
+// Il 27/12/2026 quel rinvio e' cambiato -- prima si rifaceva alla cieca e
+// riportava in cima, adesso chiede al server se c'e' davvero qualcosa di
+// nuovo -- e con lui l'ancora di questa prova: non piu' `const fraPoco`, ma il
+// punto dove l'attesa si arma. La ragione resta la stessa: mentre si guarda
+// una cosa sola, la pagina non si tocca.
 test('il ridisegno in sottofondo aspetta, se si guarda una cosa sola', () => {
-  const i = app.indexOf('const fraPoco = ');
-  assert.notEqual(i, -1, 'non trovo il ridisegno in sottofondo');
-  assert.match(app.slice(i, i + 1100), /una-sola-in-mappa/,
-    'dopo dodici secondi il ridisegno spegne \u00abSolo questa\u00bb');
+  // L'attesa si arma in due punti -- all'apertura della pagina e quando si
+  // chiede di cercarle davvero -- e tutti e due devono aspettare.
+  const punti = [...app.matchAll(/aspettaLeSoste\(id, legs\.filter/g)];
+  assert.ok(punti.length >= 2, `trovati ${punti.length} punti dove l\u2019attesa si arma`);
+  for (const p of punti)
+    assert.match(app.slice(p.index, p.index + 900), /una-sola-in-mappa/,
+      'il ridisegno in sottofondo spegne \u00abSolo questa\u00bb');
   assert.ok(/classList\.(add|toggle)\('una-sola-in-mappa'/.test(app),
     'nessuno segna che si sta guardando una cosa sola');
 });

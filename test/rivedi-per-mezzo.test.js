@@ -180,7 +180,10 @@ test('la durata di un giro si dice senza raddoppiare la preposizione', () => {
 
 test('la riga di un giro mostra il dislivello e non cerca aree sosta', () => {
   const src = sorgente('public/app.js');
-  const i = src.indexOf('cerco aree sosta');
+  // Diceva «cerco aree sosta...» e non le cercava nessuno: dal 27/12/2026 la
+  // riga dice «soste non cercate», che e' come stanno le cose. L'ancora
+  // cambia, quel che si pretende dalla riga no.
+  const i = src.indexOf('soste non cercate');
   const riga = src.slice(Math.max(0, i - 500), i + 100);
   assert.ok(riga.includes('aMuscoli(l)'), 'la riga non distingue un giro da una tappa in camper');
   assert.ok(riga.includes('salita_m'), 'il dislivello non si legge scorrendo l\u2019itinerario');
