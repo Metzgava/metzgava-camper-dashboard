@@ -222,10 +222,10 @@ test('il file non ha uuid, e unire non ne inventa', () => {
 // l'ultimo pezzo era il paese.
 test('il paese in coda si toglie: la forma e’ quella del file', () => {
   const [a] = comeIlFile([tragitto('2026-11-21T11:00:00+01:00', '2026-11-21T12:00:00+01:00', {
-    start_location: { latitude: 45.8, longitude: 12.2, address: 'Via Cavour 9, 31058 Susegana Treviso, Italy' },
+    start_location: { latitude: 45.0, longitude: 11.0, address: 'Via Finta 1, 31058 Paese Inventato Treviso, Italy' },
     end_location: { latitude: 46.0, longitude: 13.2, address: 'Piazza Primo Maggio, 33100 Udine, Italy' },
   })], ROMA);
-  assert.equal(a.from, 'Via Cavour 9, 31058 Susegana Treviso');
+  assert.equal(a.from, 'Via Finta 1, 31058 Paese Inventato Treviso');
   assert.equal(a.to, 'Piazza Primo Maggio, 33100 Udine');
 });
 

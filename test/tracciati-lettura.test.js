@@ -11,13 +11,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { leggiTracciati } from '../src/lib/tracciati.js';
 
+// **Le coordinate qui sono inventate**, come nelle forme di CarLock in
+// `fixtures/carlock-api-forme.json`: un punto registrato dal tracker dice
+// dov'era il camper quel giorno a quell'ora, e quello non si scrive nel
+// codice. Qui conta la forma del file e l'ordine dei punti, non il posto.
 const CAPO = 'trip,trip_start,trip_end,time,latitude,longitude,speed_kmh,heading_deg,altitude_m';
 const riga = (trip, da, a, t, lat, lon) =>
   `${trip},${da},${a},${t},${lat},${lon},0,0,0`;
 
 const CSV_DUE_PUNTI = [CAPO,
-  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:26', '45.850968', '12.252515'),
-  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:41', '45.851500', '12.253000'),
+  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:26', '45.000001', '11.000001'),
+  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:41', '45.000500', '11.001000'),
 ].join('\n');
 
 const CSV_DUE_TRAGITTI = [CSV_DUE_PUNTI,
@@ -27,23 +31,23 @@ const CSV_DUE_TRAGITTI = [CSV_DUE_PUNTI,
 ].join('\n');
 
 const CSV_FUORI_ORDINE = [CAPO,
-  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:21:00', '45.86', '12.26'),
-  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:26', '45.85', '12.25'),
-  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:45', '45.855', '12.255'),
+  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:21:00', '45.002000', '11.004000'),
+  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:26', '45.000001', '11.000001'),
+  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:45', '45.001000', '11.002000'),
 ].join('\n');
 
 const CSV_CON_RIGA_ROTTA = [CAPO,
-  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:26', '45.850968', '12.252515'),
+  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:26', '45.000001', '11.000001'),
   riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:41', '', 'ciao'),
-  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:56', '45.852000', '12.254000'),
+  riga(1, '2026-07-31 17:20:26', '2026-07-31 17:27:46', '2026-07-31 17:20:56', '45.001000', '11.002000'),
 ].join('\n');
 
 test('un tragitto diventa un elemento coi suoi punti', () => {
   const t = leggiTracciati(CSV_DUE_PUNTI);
   assert.equal(t.length, 1);
   assert.equal(t[0].punti.length, 2);
-  assert.ok(Math.abs(t[0].punti[0].lat - 45.850968) < 1e-6);
-  assert.ok(Math.abs(t[0].punti[0].lon - 12.252515) < 1e-6);
+  assert.ok(Math.abs(t[0].punti[0].lat - 45.000001) < 1e-6);
+  assert.ok(Math.abs(t[0].punti[0].lon - 11.000001) < 1e-6);
 });
 
 test('ogni tragitto porta il suo inizio e la sua fine', () => {

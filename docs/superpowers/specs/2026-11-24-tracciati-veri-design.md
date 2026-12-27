@@ -105,7 +105,7 @@ Tre paletti:
 ## La questione dei capi, e perche' si lascia stare
 
 La traccia sa dove sei partito **al metro**; i capi di oggi nascono dal
-geocoder che cerca «Via Cavour 9, Susegana» e puo' sbagliare di cento metri o
+geocoder che cerca l'indirizzo di casa e puo' sbagliare di cento metri o
 piu'. Verrebbe voglia di correggerli.
 
 Non si fa: **sulle tappe non esiste nessun segno di «corretto a mano»** --

@@ -75,7 +75,7 @@ test('un tragitto diventa un elemento coi suoi punti', () => {
   const t = leggiTracciati(CSV_DUE_PUNTI);
   assert.equal(t.length, 1);
   assert.equal(t[0].punti.length, 2);
-  assert.ok(Math.abs(t[0].punti[0].lat - 45.850968) < 1e-6);
+  assert.ok(Math.abs(t[0].punti[0].lat - 45.000001) < 1e-6);
 });
 
 test('tragitti diversi non si mescolano', () => {
