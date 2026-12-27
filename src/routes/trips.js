@@ -11,7 +11,7 @@ import { readCarlockFile, mergeTrips, addressCandidates, shortName, nomeTappa } 
 import { creaRubinetto, comeIlFile, comePunti } from '../lib/carlock-api.js';
 import { finestraDaChiedere, oltreLoStorico, mesiDiStorico, segnoDopo } from '../lib/carlock-finestra.js';
 import { leggiTracciati, assegna, cuci, quantoSbagliava, copreLaTappa, lunghezzaKm,
-         periodoDelViaggio, dentroIlPeriodo, resoconto } from '../lib/tracciati.js';
+         periodoDelViaggio, dentroIlPeriodo, resoconto, capiDaRimettere } from '../lib/tracciati.js';
 import { campiDaSalvare } from '../lib/viaggio-salva.js';
 import { tappaScelta, numeriDellaTappa, puntiDaUsare, pedaggiDaUsare, pedaggiDichiarati, pedaggiNonTornano, laTappaHaDetto, daRidisegnare, ordineDelleTappe, kmVeri, gasolioAncoraPreventivo } from '../lib/tappe.js';
 import { puntiDaLinkMaps, seguiLinkBreve } from '../lib/maps.js';
@@ -1806,7 +1806,7 @@ router.post('/trips/:id/carlock/tappe', wrap(async (req, res) => {
 
   let pos = (await q('SELECT coalesce(max(position),0) AS p FROM legs WHERE trip_id=$1', [trip.id])).rows[0].p;
   let create = 0, gia_presenti = 0, senza_punti = 0, traccia_parziale = 0, non_create = 0;
-  const capi_lontani = [];
+  const capi_lontani = [], capi_rimessi = [];
   for (const t of volute) {
     const da = await geo(t.from, { lat: t.da_lat, lon: t.da_lon });
     const a = await geo(t.to, { lat: t.a_lat, lon: t.a_lon });
@@ -1900,13 +1900,31 @@ router.post('/trips/:id/carlock/tappe', wrap(async (req, res) => {
         // riga vecchia era una linea d'aria di due punti, che non e' una
         // ricostruzione.
         const vecchia = (await q(
-          'SELECT geometry FROM legs WHERE trip_id=$1 AND external_id=$2 AND NOT tracciato_vero',
+          `SELECT geometry, from_lat, from_lon, to_lat, to_lon
+           FROM legs WHERE trip_id=$1 AND external_id=$2 AND NOT tracciato_vero`,
           [trip.id, t.external_id])).rows[0];
+        // **E i capi seguono la riga.** Una tappa importata dal file ha i capi
+        // geocodificati dall'indirizzo, cioe' indovinati: il 27/12/2026 un
+        // indirizzo d'arrivo e' finito nel centro del paese, 9,1 km dal punto
+        // dove il camper era davvero. Sostituire la riga e lasciare
+        // li' la pallina peggiora le cose: adesso la linea e' misurata, e il
+        // capo la smentisce. Chi viene dal tracker non si muove -- coincide
+        // col primo punto -- quindi questa regola tocca solo gli indovinati.
+        const capi = vecchia && capiDaRimettere(
+          { from: { lat: vecchia.from_lat, lon: vecchia.from_lon },
+            to: { lat: vecchia.to_lat, lon: vecchia.to_lon } }, riga);
         if (vecchia) await q(`UPDATE legs SET geometry=$3, tracciato_vero=true,
-            scarto_ricostruzione_km=$4
+            scarto_ricostruzione_km=$4, from_lat=$5, from_lon=$6, to_lat=$7, to_lon=$8
           WHERE trip_id=$1 AND external_id=$2 AND NOT tracciato_vero`,
           [trip.id, t.external_id, JSON.stringify(riga),
-           quantoSbagliava(Array.isArray(vecchia.geometry) ? vecchia.geometry : null, riga)]);
+           quantoSbagliava(Array.isArray(vecchia.geometry) ? vecchia.geometry : null, riga),
+           capi.from?.lat ?? vecchia.from_lat, capi.from?.lon ?? vecchia.from_lon,
+           capi.to?.lat ?? vecchia.to_lat, capi.to?.lon ?? vecchia.to_lon]);
+        // Detto, non fatto di nascosto: e' un dato che lui ha gia' visto in
+        // pagina, e vederselo cambiare senza una parola e' come un errore.
+        if (capi && (capi.from || capi.to)) capi_rimessi.push({
+          nome: `${shortName(t.from)} → ${shortName(t.to)}`,
+          metri: Math.max(capi.from?.metri || 0, capi.to?.metri || 0) });
       }
       continue;
     }
@@ -1957,7 +1975,7 @@ router.post('/trips/:id/carlock/tappe', wrap(async (req, res) => {
 
   console.log(`viaggio ${trip.id}: dal rubinetto ${create} tappe nuove, ${gia_presenti} c’erano gia’, ${togliute} previste togliute`);
   res.json({ ok: true, create, gia_presenti, senza_punti, traccia_parziale, non_create,
-             togliute, capi_lontani });
+             togliute, capi_lontani, capi_rimessi });
 }));
 
 router.post('/trips/:id/import/carlock', upload.single('file'), wrap(async (req, res) => {
@@ -2051,7 +2069,10 @@ router.post('/trips/:id/import/carlock', upload.single('file'), wrap(async (req,
   if (errors.size) console.warn('CarLock: errori geocoder', Object.fromEntries(errors));
   let split = null;
   if (req.body.split_home && created.length) split = await splitTripByHome(trip.id, String(req.body.split_home).trim(), req.user.id);
-  res.json({ ...summary, imported: created.length, sostituite, geocode_failed: [...new Set(failed)], geocode_errors: [...errors.keys()], split, totals: split?.kept === null ? null : await tripTotals(trip.id) });
+  // **Il file non porta il percorso**, e chi ha appena importato non ha modo
+  // di saperlo: la pagina glielo dice, e per dirlo deve sapere se il
+  // collegamento diretto e' acceso -- li' le strade vere ci sono.
+  res.json({ ...summary, rubinetto: rubinetto().configurato, imported: created.length, sostituite, geocode_failed: [...new Set(failed)], geocode_errors: [...errors.keys()], split, totals: split?.kept === null ? null : await tripTotals(trip.id) });
 }));
 
 // Rimette le tappe di un viaggio in fila per data e ora. La regola sta in

@@ -41,9 +41,37 @@ test('i numeri non li manda il browser: dal corpo si prendono solo gli uuid', ()
 
 test('la rotta non tocca niente di quel che il tracker ha misurato sulle tappe vecchie', () => {
   const r = rotta('/trips/:id/carlock/tappe');
+  // **I capi sono usciti da questo elenco il 27/12/2026, e con una ragione.**
+  // L'elenco diceva «niente di quel che il tracker ha misurato», e ci teneva
+  // dentro anche `from_lat` e `to_lat`. Ma i capi di una tappa importata dal
+  // file **il tracker non li ha mai misurati**: il file porta l'indirizzo, e
+  // le coordinate escono da un geocodificatore. Misurato quel giorno sul
+  // ritorno dal Cansiglio: l'indirizzo d'arrivo era finito nel centro del
+  // paese, **9,1 km** dal punto dove il camper era davvero, e con
+  // la traccia registrata messa al suo posto la pallina restava appesa a nove
+  // chilometri dalla propria linea.
+  //
+  // Quindi i capi si possono rimettere, ma solo per quella strada: la prova
+  // qui sotto fissa il confine. I chilometri e gli orari -- quelli sì
+  // misurati dal tracker -- restano intoccabili.
   for (const s of [...r.matchAll(/UPDATE legs SET[\s\S]*?WHERE/g)].map(m => m[0]))
-    for (const colonna of ['distance_km', 'duration_min', 'start_time', 'end_time', 'from_lat', 'to_lat'])
+    for (const colonna of ['distance_km', 'duration_min', 'start_time', 'end_time'])
       assert.doesNotMatch(s, new RegExp(colonna), `la rotta riscrive ${colonna} su una tappa che c’era`);
+});
+
+test('i capi si rimettono solo quando la traccia sostituisce una ricostruzione', () => {
+  const r = rotta('/trips/:id/carlock/tappe');
+  for (const s of [...r.matchAll(/UPDATE legs SET[\s\S]*?WHERE[\s\S]*?;/g)].map(m => m[0])) {
+    if (!/from_lat=/.test(s)) continue;
+    // Solo sulle ricostruite: su una tappa che ha gia' la traccia vera i capi
+    // sono quelli del tracker, e spostarli sarebbe sostituire una misura con
+    // un'altra senza motivo.
+    assert.match(s, /NOT tracciato_vero/,
+      'i capi si riscrivono anche su una tappa che la traccia ce l’aveva gia’');
+    // E il valore non lo sceglie la rotta: lo decide `capiDaRimettere`, che
+    // lascia stare quelli gia' al loro posto.
+    assert.match(r, /capiDaRimettere\(/, 'i capi si spostano senza passare dalla regola');
+  }
 });
 
 test('la strada ricostruita non si DISEGNA quando c’e’ quella vera', () => {
@@ -289,11 +317,15 @@ test('una tappa che c’era gia’ e non ha la traccia non butta via i punti let
   const r = rotta('/trips/:id/carlock/tappe');
   const i = r.indexOf('gia_presenti++');
   assert.ok(i > 0, 'il conto delle tappe gia’ presenti non si trova');
-  assert.match(r.slice(i, i + 1400), /UPDATE legs SET/,
+  // La finestra e' larga perche' qui dentro, sopra l'aggiornamento, sta il
+  // racconto del caso del Cansiglio: una prova che misura la distanza fra due
+  // righe di codice fallisce quando si scrive un commento, che non e' un
+  // difetto.
+  assert.match(r.slice(i, i + 2600), /UPDATE legs SET/,
     'i punti scaricati per una tappa che c’era si buttano');
   // E lo scarto si misura: e' l'unico caso in cui quel numero vuol dire
   // qualcosa, perche' una ricostruzione viene sostituita da una traccia.
-  assert.match(r.slice(i, i + 1400), /quantoSbagliava\(/,
+  assert.match(r.slice(i, i + 2600), /quantoSbagliava\(/,
     'si butta la misura di quanto sbagliava la ricostruzione, che qui si puo’ fare');
 });
 

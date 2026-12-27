@@ -358,3 +358,48 @@ export function quantoSbagliava(vecchia, vera) {
   }
   return +peggio.toFixed(2);
 }
+
+/**
+ * I capi da rimettere dove la traccia comincia e finisce davvero.
+ *
+ * Torna `{ from, to }`, ognuno `null` quando non c'e' niente da cambiare,
+ * oppure `{ lat, lon, metri }`: le coordinate del capo della traccia, e
+ * quanto era lontano quello di prima.
+ *
+ * Serve quando una strada **ricostruita** lascia il posto alla traccia
+ * registrata. I capi di una tappa importata dal file di CarLock vengono da un
+ * indirizzo geocodificato -- una supposizione -- e possono stare lontanissimi
+ * dalla strada vera: misurati 9,1 km sul ritorno dal Cansiglio del 27/12/2026,
+ * dove l'indirizzo d'arrivo era finito nel centro del paese. Con la
+ * riga sostituita e il capo fermo, la pallina resta appesa a nove chilometri
+ * dalla propria linea: la mappa si smentisce da sola.
+ *
+ * **Chi viene dal tracker non si muove.** Le coordinate che CarLock dichiara
+ * sono quelle del primo e dell'ultimo punto -- misurate uguali fino alla
+ * settima cifra -- quindi stanno dentro qualunque soglia ragionevole. Si
+ * muove solo quello indovinato, ed e' il punto.
+ *
+ * `lontano` e' la stessa soglia con cui la pagina avvisa «la traccia comincia
+ * lontano dal punto salvato»: sotto, la differenza e' quella fra il civico e
+ * il parcheggio, e spostare il capo vorrebbe dire litigare col nome che gli
+ * sta accanto.
+ */
+export function capiDaRimettere(capi, riga, { lontano = 200 } = {}) {
+  const p = (riga || []).filter(x => Array.isArray(x) && x.length >= 2);
+  // Un punto solo non ha due capi: rimetterci sopra partenza **e** arrivo
+  // schiaccerebbe la tappa in un punto, che e' peggio di un capo lontano.
+  if (p.length < 2) return { from: null, to: null };
+  const dove = (capo, punto) => {
+    // `null` vuol dire «non lo so», e non lo so non si misura. Passando per
+    // `Number` da solo non si distingue: `Number(null)` fa **zero**, che e'
+    // finito, e un capo che non c'e' finirebbe nel golfo di Guinea -- a
+    // cinquemila chilometri da qualunque traccia, quindi «da rimettere», e il
+    // programma inventerebbe un capo invece di lasciarlo vuoto.
+    const n = x => (x == null || x === '' ? NaN : Number(x));
+    const lat = n(capo?.lat), lon = n(capo?.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    const metri = Math.round(haversineKm([lat, lon], punto) * 1000);
+    return metri > lontano ? { lat: punto[0], lon: punto[1], metri } : null;
+  };
+  return { from: dove(capi?.from, p[0]), to: dove(capi?.to, p[p.length - 1]) };
+}

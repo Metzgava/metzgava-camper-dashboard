@@ -5110,7 +5110,7 @@ async function viewTrip(id) {
       <button class="freccia" data-giu="${l.id}" title="Sposta dopo" ${i === legs.length - 1 ? 'disabled' : ''}>\u25bc</button>
     </div><div class="grow">
       <div class="row between"><div>${inCamper(l) ? '' : `<span title="${esc(MEZZI[mezzoDi(l)][1])}">${MEZZI[mezzoDi(l)][0]}</span> `}<b>${esc(capiTratta(l))}</b></div><div class="nowrap"><b>${num(l.distance_km)} km</b> <span class="muted small">${l.duration_min > 0 ? `\u00b7 ${dur(l.duration_min * 60)} ${!inCamper(l) ? duraDi(l) : conSoste(l) ? 'in strada' : 'di guida'}` : aMuscoli(l) ? '\u00b7 <i>durata non registrata</i>' : ''}${!conSoste(l) && inStrada(l) > (l.duration_min || 0) + 5 ? ` \u00b7 ${dur(inStrada(l) * 60)} in strada` : ''}</span></div></div>
-      <div class="small muted">${l.compagnia || l.codice ? `<b>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}</b> · ` : ''}${fdate(l.date)}${l.start_time ? ' ' + l.start_time + '–' + l.end_time : ''}${l.source === 'carlock' ? ` <span class="badge ok" title="${l.tracciato_vero ? 'Chilometri, orari e strada veri dal tracker: la traccia registrata e\u2019 stata caricata.' : 'Chilometri e orari veri dal tracker. La strada sulla mappa e\u2019 ricostruita: CarLock non registra il percorso.'}">CarLock</span>` : ''}${stradaSospetta(l) ? ` <span class="badge warn" title="La riga sulla mappa e\u2019 lunga ${num(lungaQuanto(l.geometry), 0)} km, i chilometri veri sono ${num(l.distance_km, 0)}: la strada ricostruita non e\u2019 quella percorsa. Prova \u00ab\ud83e\udded Ridisegna\u00bb.">strada da ridisegnare</span>` : ''}${l.fuel_price ? ' · gasolio ' + l.fuel_price + ' €/l' : ''}${l.senza_gasolio ? ' · <span class="badge" title="La spesa del gasolio l\u2019hai tolta: si riaccende da Modifica">gasolio non calcolato</span>' : ''}${l.notes ? ' \u00b7 \ud83d\udcac ' + esc(l.notes) : ''}${aMuscoli(l) ? (l.salita_m == null ? ' · <i>dislivello non misurato</i>'
+      <div class="small muted">${l.compagnia || l.codice ? `<b>${esc([l.compagnia, l.codice].filter(Boolean).join(' '))}</b> · ` : ''}${fdate(l.date)}${l.start_time ? ' ' + l.start_time + '–' + l.end_time : ''}${l.source === 'carlock' ? ` <span class="badge ok" title="${l.tracciato_vero ? 'Chilometri, orari e strada veri dal tracker: la traccia registrata e\u2019 stata caricata.' : 'Chilometri e orari veri dal tracker. La strada sulla mappa e\u2019 ricostruita: CarLock non registra il percorso.'}">CarLock</span>` : ''}${l.source === 'carlock' && !l.tracciato_vero && !stradaSospetta(l) ? ` <span class="badge warn" title="Chilometri e orari sono quelli veri del tracker. La strada disegnata qui sopra l\u2019ha scelta il programma: il file dei tragitti non porta il percorso. Con \u00ab\ud83d\udce1 Guarda\u00bb la traccia registrata prende il suo posto.">strada ricostruita</span>` : ''}${stradaSospetta(l) ? ` <span class="badge warn" title="La riga sulla mappa e\u2019 lunga ${num(lungaQuanto(l.geometry), 0)} km, i chilometri veri sono ${num(l.distance_km, 0)}: la strada ricostruita non e\u2019 quella percorsa. Prova \u00ab\ud83e\udded Ridisegna\u00bb.">strada da ridisegnare</span>` : ''}${l.fuel_price ? ' · gasolio ' + l.fuel_price + ' €/l' : ''}${l.senza_gasolio ? ' · <span class="badge" title="La spesa del gasolio l\u2019hai tolta: si riaccende da Modifica">gasolio non calcolato</span>' : ''}${l.notes ? ' \u00b7 \ud83d\udcac ' + esc(l.notes) : ''}${aMuscoli(l) ? (l.salita_m == null ? ' · <i>dislivello non misurato</i>'
         : ` · \u26f0\ufe0f ${num(l.salita_m, 0)} m${DA_CHI[l.salita_fonte] || ''}${l.pendenza_max != null ? ` · max ${num(l.pendenza_max, 1)}%` : ''}`)
         : l.pois ? ` · 🅿️ ${l.pois.stops?.length || 0} soste` : ' · <i>cerco aree sosta…</i>'}</div>
       ${daCarlock(l) ? (() => {
@@ -5554,6 +5554,12 @@ async function viewTrip(id) {
         if (esito.non_create) toast(`${esito.non_create === 1 ? 'Un tragitto non e\u2019 diventato una tappa' : esito.non_create + ' tragitti non sono diventati tappe'}: non ho riconosciuto l\u2019indirizzo di partenza o di arrivo.`, true);
         if (esito.capi_lontani?.length) toast(`La traccia comincia o finisce lontano dal punto salvato su: ${
           esito.capi_lontani.map(x => `${x.nome} (${x.metri} m)`).join(', ')}. I capi non li ho spostati.`, true);
+        // **Qui invece i capi li ho spostati, e lo dico.** E' il caso opposto:
+        // la riga non e' nuova, e' una ricostruzione che ha appena lasciato il
+        // posto alla traccia registrata. I suoi capi venivano da un indirizzo
+        // cercato sulla mappa, e potevano stare chilometri fuori strada.
+        if (esito.capi_rimessi?.length) toast(`Rimesso il capo dove comincia la traccia su: ${
+          esito.capi_rimessi.map(x => `${x.nome} (era a ${x.metri >= 1000 ? num(x.metri / 1000, 1) + ' km' : x.metri + ' m'})`).join(', ')}.`);
         restaQui();
       });
     });
@@ -6687,9 +6693,20 @@ function carlockImport(trip, openTrips = [], sostituisciDefault = false) {
           ? `<p class="small muted">Il servizio di ricerca ha risposto: ${esc(r.geocode_errors.join(' · '))}</p><p class="small">Qui conviene riprovare fra qualche minuto: i geocoder gratuiti limitano le richieste.</p>`
           : `<p class="small">Il servizio ha risposto senza errori: quel nome, per la mappa, non esiste. Scrivi la tappa a mano, oppure correggi l'indirizzo nel file di CarLock e riprova.</p>`}
         <div class="row" style="justify-content:flex-end"><button class="btn primary" data-x>Ok</button></div>`, (el2, close2) => $('[data-x]', el2).onclick = close2);
-      else toast(`Importate ${r.imported} tappe (${num(r.km)} km)`
+      else {
+        toast(`Importate ${r.imported} tappe (${num(r.km)} km)`
         + (r.sostituite ? ` \u00b7 ${r.sostituite === 1 ? 'una prevista sostituita' : r.sostituite + ' previste sostituite'}` : '')
         + (r.geocode_failed.length ? ` \u00b7 ${r.geocode_failed.length} indirizzi non trovati` : ''), !!r.geocode_failed.length);
+        // **Il file dei tragitti non porta la strada.** Porta orari, indirizzi
+        // e chilometri; il percorso lo disegna il calcolatore di strade fra due
+        // capi cercati per indirizzo, e puo' venire tutt'altra strada -- il
+        // 27/12/2026 un ritorno dal Cansiglio e' uscito 48,9 km invece di 41,
+        // per un'altra valle. Non si puo' fare di meglio con quel file; si puo'
+        // dirlo, e dire dove sta la strada vera.
+        if (r.imported) toast('Le strade sulla mappa le ha disegnate il programma: il file dei tragitti porta orari e chilometri, non il percorso. '
+          + (r.rubinetto ? 'Con \u00ab\ud83d\udce1 Guarda\u00bb, nel riquadro CarLock del viaggio, prendo quelle registrate dal tracker.'
+                         : 'Con \u00ab\ud83d\udccd Tracciati veri\u00bb carichi il file dei tracciati e prendono il posto di quelle disegnate.'), true);
+      }
       render();
     });
   });
