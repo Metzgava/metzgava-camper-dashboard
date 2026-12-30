@@ -1427,9 +1427,47 @@ async def ciclo_svelto(conf_viva):
         await asyncio.sleep(passo)
 
 
+# Il registro, e una cosa che non ci va scritta
+# ----------------------------------------------------------------------------
+#
+# La libreria di terze parti che parla alla Bluetti annuncia a ogni
+# collegamento, con `logging.info`, le chiavi appena concordate: «Unsecure
+# iv», «Unsecure key», «Secure key». Sono chiavi di **sessione** -- durano
+# quanto il collegamento e non aprono niente domani -- ma il giornale di
+# sistema resta per giorni, finisce dentro un `journalctl` copiato in chat
+# quando si cerca un guasto, e sono tre righe a ogni lettura della Bluetti.
+# Non si scrive quel che non si legge.
+#
+# **Il file di terze parti non si tocca**: sta nell'impronta che la pagina
+# sorveglia, e una modifica nostra la' dentro si perderebbe al primo
+# aggiornamento della libreria. Si zittisce qui, dove il registro lo
+# configuriamo noi.
+#
+# **E si zittisce quel modulo, non tutto.** La stessa libreria, girando con
+# le chiavi di prova, lo urla in `warning`: quella riga deve restare, e' il
+# genere di cosa per cui il registro esiste. Per lo stesso motivo il filtro
+# guarda **da dove** arriva la riga e non che cosa dice: cercare la parola
+# «key» zittirebbe anche un nostro errore che la nomina.
+
+class SenzaChiaviDiTerzi(logging.Filter):
+    """Butta via le chiacchiere della libreria Bluetti. Non i suoi avvisi."""
+
+    def filter(self, record):
+        da_terzi = record.pathname.replace("\\", "/").endswith("terze-parti/encryption.py")
+        return not (da_terzi and record.levelno < logging.WARNING)
+
+
+def prepara_registro():
+    """Un posto solo dove si decide che cosa finisce nel giornale."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    for manico in logging.getLogger().handlers:
+        if not any(isinstance(f, SenzaChiaviDiTerzi) for f in manico.filters):
+            manico.addFilter(SenzaChiaviDiTerzi())
+
+
 async def main():
     global RADIO
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    prepara_registro()
     if not CONFIG.exists():
         log.error("manca %s: copia config.json.esempio e riempilo", CONFIG)
         sys.exit(1)
