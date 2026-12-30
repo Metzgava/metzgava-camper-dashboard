@@ -1152,12 +1152,54 @@ async def giro_svelto(conf, secondi_ascolto=5):
     return spedisci(conf, pacco)
 
 
+# **La radio spenta e' un guasto che si racconta.**
+#
+# Il 29/12/2026 alle 17:40:34 il chip del Raspberry e' andato in `hardware
+# error 0x00`, il reset del kernel e' andato in timeout e l'adattatore e'
+# rimasto spento. Sono spariti insieme tutti e sette gli apparecchi. La
+# scatoletta lo sapeva -- lo scriveva nel registro ogni due minuti -- ma un
+# giro senza apparecchi non manda niente, e per ventiquattro ore la pagina ha
+# potuto dire soltanto che i numeri erano vecchi, mai perche'.
+#
+# Si tiene **da quando**, e non lo si riscrive a ogni giro: «spenta da adesso»
+# ripetuto ogni due minuti farebbe sembrare un guasto di un giorno appena nato.
+_radio = {"dal": None}
+
+
+def dimentica_radio():
+    """Si riparte come se la radio non avesse mai dato guai. Per le prove."""
+    _radio["dal"] = None
+
+
 async def un_giro(conf):
     apparecchi = []
+    radio_ko = None
     try:
         apparecchi += await giro_bluetooth(conf)
+        _radio["dal"] = None                          # ha letto: nessun guaio da dire
     except Exception as e:                            # noqa: BLE001
         log.error("il Bluetooth e' andato storto: %s", e)
+        if collegamenti.e_radio_spenta(e):
+            # Costa un comando, e a volte la radio e' solo spenta e non
+            # piantata: in quel caso il guasto si chiude da se' in due minuti
+            # invece che in un giorno. Quando invece e' piantata davvero non
+            # torna su -- il 30/12 non l'hanno svegliata ne' `power on`, ne'
+            # il riavvio di bluetooth, ne' `hciconfig reset`, ne' `btmgmt`:
+            # solo il riavvio della scatoletta, che batte il proprietario.
+            if not _radio["dal"]:
+                _radio["dal"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+            log.warning("la radio e' spenta (dalle %s): provo a riaccenderla", _radio["dal"])
+            if collegamenti.riaccendi_radio():
+                log.info("radio riaccesa: rifaccio il giro")
+                try:
+                    apparecchi += await giro_bluetooth(conf)
+                    _radio["dal"] = None
+                except Exception as e2:               # noqa: BLE001
+                    log.error("anche dopo la riaccensione: %s", e2)
+                    radio_ko = {"accesa": False, "dal": _radio["dal"], "riaccesa": True}
+            else:
+                log.error("la radio non si riaccende: lo dico al server")
+                radio_ko = {"accesa": False, "dal": _radio["dal"], "riaccesa": False}
     try:
         apparecchi += giro_allarme(conf)
     except Exception as e:                            # noqa: BLE001
@@ -1187,7 +1229,10 @@ async def un_giro(conf):
     except Exception as e:                            # noqa: BLE001
         log.error("Blink e' andato storto: %s", e)
 
-    if not apparecchi:
+    # Un giro cieco parte lo stesso, purche' abbia qualcosa da dichiarare: e'
+    # tutta la differenza fra «i numeri sono vecchi» e «la radio del camper non
+    # risponde dalle 17:40».
+    if not apparecchi and not radio_ko:
         log.info("niente da mandare in questo giro")
         return
 
@@ -1200,6 +1245,8 @@ async def un_giro(conf):
              # poi lo dichiara lei, e il server lo confronta.
              "impronta": IMPRONTA_CODICE,
              "apparecchi": apparecchi}
+    if radio_ko:
+        pacco["radio"] = radio_ko
     log.info("letti %d apparecchi: %s", len(apparecchi), ", ".join(a["nome"] for a in apparecchi))
     risposta = spedisci(conf, pacco)
     if not risposta:

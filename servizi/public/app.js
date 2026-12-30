@@ -353,6 +353,48 @@ function fasciaCodice() {
     I numeri che vedi possono mancare o essere vecchi di versione, anche se la pagina dice «dati di adesso».</div>`;
 }
 
+// **Perche'** i numeri sono vecchi, quando il camper lo sa.
+//
+// Il 29/12/2026 alle 17:40:34 il chip Bluetooth del Raspberry e' andato in
+// `hardware error 0x00`; il reset del kernel e' andato in timeout e
+// l'adattatore e' rimasto spento. Sono spariti insieme i tre termometri, le
+// due Ective e i due Victron -- tutto cio' che passa dalla radio -- mentre la
+// Bluetti, che si legge dal cloud, restava fresca. La scatoletta lo sapeva e
+// lo scriveva nel suo registro ogni due minuti; qui si vedeva soltanto «dati
+// di 14 ore fa», e il guasto e' rimasto in piedi un giorno intero.
+//
+// Un numero vecchio, da solo, sembra sempre un po' colpa del caso: della rete,
+// del telefono, di chi guarda. Un numero vecchio **con il motivo scritto
+// accanto** e' una cosa da andare a sistemare.
+//
+// Si tace quando la radio va, come per il codice: una riga verde a ogni
+// apertura diventa arredamento, e l'arredamento non si legge piu'. E si tace
+// anche quando non si sa -- subito dopo una ripubblicazione, finche' la
+// scatoletta non bussa -- perche' «non so» non e' un guasto.
+function fasciaRadio() {
+  const r = dati?.scatoletta_radio;
+  if (!r || r.stato !== 'spenta') return '';
+  const da = r.dal ? ` dalle <b>${esc(oraBreve(r.dal))}</b>` : '';
+  // Che abbia provato a riaccenderla da se' non e' un dettaglio tecnico: dice
+  // che la strada facile e' gia' stata tentata, e che tocca andare in camper.
+  const provato = r.riaccesa === false
+    ? ' Ha provato a riaccenderla da s\u00e9 e non ci \u00e8 riuscita: va riavviata la scatoletta.'
+    : '';
+  return `<div class="perche" style="margin:0 12px 10px;text-align:center;color:var(--ambra);
+      border:1px solid var(--ambra);border-radius:10px;padding:8px 10px">
+    <b>La radio del camper non risponde${da}.</b> Termometri, Ective e Victron si leggono
+    tutti da l\u00ec: i loro numeri qui sotto sono quelli di prima.${provato}</div>`;
+}
+
+// L'ora di una dichiarazione della scatoletta, breve. Torna la stringa cosi'
+// com'e' se non si lascia leggere: meglio una data strana che un orario
+// inventato.
+function oraBreve(iso) {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso)
+    : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+}
+
 function guscio(dentro) {
   const h = location.hash || '#/adesso';
   const voci = STANZE.map(([v, i, n]) =>
@@ -367,6 +409,7 @@ function guscio(dentro) {
           <span id="conto" data-fermo="1" class="conto" style="margin-left:8px"></span><br>
           <button class="btn piccolo" id="rileggi" style="margin-top:4px">↻ rileggi</button></div>
       </header>
+      ${fasciaRadio()}
       ${fasciaCodice()}
       <main id="vista">${dentro}</main>
     </div>

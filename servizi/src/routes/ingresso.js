@@ -12,6 +12,7 @@ import { q, segna } from '../lib/db.js';
 import { sessioneAttiva } from './taratura.js';
 import { ritmoRichiesto, ultimaOcchiata } from '../lib/occhiata.js';
 import { segnaInvio } from '../lib/impronta-scatoletta.js';
+import { segnaRadio } from '../lib/radio-scatoletta.js';
 
 export const router = Router();
 const wrap = f => (req, res, next) => Promise.resolve(f(req, res, next)).catch(next);
@@ -116,10 +117,24 @@ router.use((req, res, next) => {
   next();
 });
 
-// Il corpo: { fonte, apparecchi: [ { id, nome, tipo, dati: {...}, misure: {grandezza: valore} } ] }
+// Il corpo: { fonte, apparecchi: [ { id, nome, tipo, dati: {...}, misure: {grandezza: valore} } ],
+//             radio: { accesa, dal, riaccesa } }
 router.post('/', wrap(async (req, res) => {
   const apparecchi = Array.isArray(req.body?.apparecchi) ? req.body.apparecchi : [];
-  if (!apparecchi.length) return res.status(400).json({ error: 'Nessun apparecchio' });
+  const radio = req.body?.radio ?? null;
+  // **Un giro cieco va accolto, purche' dica perche'.** Dal 29 al 30/12/2026 la
+  // radio del camper e' rimasta spenta e la scatoletta, che non aveva niente da
+  // leggere, non ha mandato niente: ventiquattro ore in cui la pagina poteva
+  // dire solo «i numeri sono vecchi», mai perche'. Una busta vuota che non
+  // dichiara nulla resta invece un errore: un agente rotto che ne manda una
+  // ogni due minuti sembrerebbe un camper che sta benissimo.
+  if (!apparecchi.length && !radio) return res.status(400).json({ error: 'Nessun apparecchio' });
+
+  // **Come sta la radio.** La scatoletta ne parla solo quando non va: il
+  // silenzio vuol dire «ho letto», e cosi' va letto, se no l'avviso resterebbe
+  // acceso per sempre. `quando` e' l'ora del pacco, e conta per quelli che
+  // tornano dalla tasca dopo un buco di rete.
+  segnaRadio(radio, req.body?.quando);
 
   // **Che codice gira in camper.** La scatoletta lo dichiara a ogni giro; se
   // non lo dichiara, e' una versione precedente a questa funzione -- e quello

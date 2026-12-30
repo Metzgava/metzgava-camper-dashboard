@@ -143,3 +143,70 @@ def libera(prefisso, esegui=None):
     if quale and stacca(quale, esegui):
         return quale
     return None
+
+
+# ----------------------------------------------------------------------------
+# Quando non e' l'apparecchio a mancare: e' la radio
+# ----------------------------------------------------------------------------
+#
+# Il 29/12/2026 alle 17:40:34 il chip del Raspberry e' andato in `hardware
+# error 0x00`; il reset del kernel (`Opcode 0x0c03`) e' andato in timeout e
+# l'adattatore e' rimasto spento. Sono spariti insieme tutti e sette gli
+# apparecchi -- i tre termometri, le due Ective, i due Victron -- mentre la
+# Bluetti, che il server legge dal cloud, continuava tranquilla. Quel disegno
+# li' -- tutto il Bluetooth muto alla stessa ora e la Bluetti fresca -- vuol
+# dire radio, non apparecchi, e si riconosce prima di ogni altra ipotesi.
+#
+# Il 30/12 nessun comando l'ha risvegliata: `bluetoothctl power on` rispondeva
+# `org.bluez.Error.Failed`, `hciconfig hci0 reset` andava in timeout a sua
+# volta, `btmgmt power on` falliva con `status 0x05`. L'ha risvegliata il
+# riavvio della scatoletta, e quello lo batte il proprietario. Ma il tentativo
+# **va fatto lo stesso**: costa un comando, a volte la radio e' solo spenta e
+# non piantata, e in quel caso il guasto si chiude da se' in due minuti invece
+# che in un giorno.
+
+def radio_accesa(testo_show):
+    """`True`, `False`, oppure `None` se non lo si sa.
+
+    `None` non e' «spenta»: se bluetoothd non risponde, dichiarare la radio
+    spenta vorrebbe dire inventarsi un guasto che la pagina poi scrive in
+    chiaro. Si tace, e il giro dopo si riprova.
+    """
+    for riga in (testo_show or "").splitlines():
+        pulita = riga.strip()
+        if pulita.startswith("Powered:"):
+            return pulita.split(":", 1)[1].strip().lower() == "yes"
+    return None
+
+
+def riaccendi_radio(esegui=None):
+    """Prova ad accendere l'adattatore. Torna se adesso e' davvero acceso.
+
+    **Si richiede, non ci si fida della risposta.** Il 30/12 `power on` ha
+    detto prima `off-enabling` e poi `Failed`, e `show` continuava a dire
+    `Powered: no`: chi si fida del comando dichiara riparato un guasto che c'e'
+    ancora, e la pagina torna a tacere mentre il camper e' cieco.
+
+    Non serve `sudo`: e' lo stesso comando che si batte a mano.
+    """
+    _comando(["bluetoothctl", "power", "on"], esegui)
+    return radio_accesa(_comando(["bluetoothctl", "show"], esegui)) is True
+
+
+# Il messaggio vero del 29/12, che Bleak alza quando l'adattatore e' spento:
+# «No powered Bluetooth adapters found...» con
+# `<BleakBluetoothNotAvailableReason.POWERED_OFF: 3>`. Si guardano tutt'e due
+# le forme perche' la seconda e' un nome stabile e la prima e' una frase che
+# loro possono riscrivere.
+_SEGNI_DI_RADIO_SPENTA = ("powered_off", "no powered bluetooth adapters")
+
+
+def e_radio_spenta(errore):
+    """Se quell'eccezione dice «non c'e' una radio accesa».
+
+    Un apparecchio che non risponde e' un'altra cosa, e non va scambiato per
+    questo: riaccendere la radio non lo riporterebbe indietro, e il pacco
+    direbbe alla pagina un guasto che non c'e'.
+    """
+    testo = str(errore).lower()
+    return any(s in testo for s in _SEGNI_DI_RADIO_SPENTA)

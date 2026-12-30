@@ -20,6 +20,7 @@ import { serieUscite, passoDelGrafico, FINE_MAX } from '../lib/storico.js';
 import { segnaOcchiata, ritmoRichiesto, ultimaOcchiata } from '../lib/occhiata.js';
 import { serveAccesso } from './auth.js';
 import { confronta, ultimoInvio } from '../lib/impronta-scatoletta.js';
+import { ultimaRadio } from '../lib/radio-scatoletta.js';
 
 // Le rotte normali stanno dietro al login. Una sola no, e sotto si dice perche'.
 export const router = Router();
@@ -205,6 +206,9 @@ router.get('/stato', wrap(async (req, res) => {
     // verdi, commit in produzione, «dati di adesso». Vedi
     // lib/impronta-scatoletta.js.
     scatoletta_codice: confronta(ultimoInvio()),
+    // Se la radio del camper risponde. Senza, la pagina puo' dire solo che i
+    // numeri sono vecchi -- ed e' quel che e' successo dal 29 al 30/12/2026.
+    scatoletta_radio: ultimaRadio(),
     conti,
     comandi: COMANDI,
     collegamento,
