@@ -1413,6 +1413,29 @@ function vistaFlussoBluetti() {
     </div>`;
 }
 
+// Quale dei tre termometri si sta guardando.
+//
+// In elenco stanno uno sotto l'altro con tre nomi che cominciano uguale --
+// «bait interno», «bait esterno», «bait freezer» -- e per capire quale sia
+// quale bisogna leggere fino all'ultima parola. Un'icona davanti si vede
+// prima del nome.
+//
+// **Si deduce dal nome, e il nome lo decidi tu** nel `config.json` della
+// scatoletta: e' li' che si chiamano, ed e' giusto che resti un posto solo.
+// Nessuna tabella di indirizzi qui, e nessuna invenzione: un nome che non si
+// riconosce prende il termometro generico, che non dice dove sta. Indovinare
+// «dentro» per esclusione metterebbe un letto accanto a un sensore appeso al
+// gancio del traino -- il verso rassicurante, che e' il piu' pericoloso.
+//
+// Il freddo si guarda per primo: «freezer interno» e' il freezer.
+function iconaTermometro(nome) {
+  const n = String(nome ?? '').toLowerCase();
+  if (/freezer|congelator|frigo/.test(n)) return '\u2744\uFE0F';
+  if (/esterno|esterna|fuori|tetto/.test(n)) return '\u{1F333}';
+  if (/interno|interna|dentro|cellula/.test(n)) return '\u{1F690}';
+  return '\u{1F321}\uFE0F';
+}
+
 function vistaTemperature() {
   const term = (dati.istantanee || []).filter(r => r.dati?.tipo === 'termometro')
     .sort((a, b) => String(a.dati.nome || a.apparecchio).localeCompare(String(b.dati.nome || b.apparecchio)));
@@ -1438,7 +1461,7 @@ function vistaTemperature() {
           d.rssi == null ? '' : antenna(d.rssi),
         ].filter(Boolean).join(' \u00b7 ');
         return `<div class="riga">
-          <div class="cresci"><div class="eti">${esc(d.nome || r.apparecchio)}</div>
+          <div class="cresci"><div class="eti">${iconaTermometro(d.nome || r.apparecchio)} ${esc(d.nome || r.apparecchio)}</div>
             <div class="perche">${sotto}</div></div>
           <div style="text-align:right">
             <div class="cifra" style="font-size:22px">${d.temperatura == null
