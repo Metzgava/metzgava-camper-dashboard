@@ -95,12 +95,17 @@ fi
 
 echo
 echo "Copio ${#DA_COPIARE[@]} file ..."
+OGGI=$(date +%F)
 for f in "${DA_COPIARE[@]}"; do
+  # **Una copia di sicurezza prima di sovrascrivere.** Quassu' il file
+  # precedente ce l'ha git; in camper no, e se il codice nuovo sbaglia si
+  # resta senza dati finche' qualcuno non torna qui. `cp -p` tiene i permessi.
   # La sottocartella puo' non esserci (terze-parti/): si crea prima.
-  ssh "${SSH_ZITTO[@]}" "$UTENTE@$TROVATA" "mkdir -p ~/$DOVE/$(dirname "$f")" || exit 1
+  ssh "${SSH_ZITTO[@]}" "$UTENTE@$TROVATA" \
+    "mkdir -p ~/$DOVE/$(dirname "$f"); cd ~/$DOVE && [ -f '$f' ] && cp -p '$f' '$f.prima-del-$OGGI' || true" || exit 1
   scp -q "${SSH_ZITTO[@]}" "$f" "$UTENTE@$TROVATA:$DOVE/$f" || {
     echo "!! La copia di $f non e' andata: non riavvio." >&2; exit 1; }
-  echo "   copiato  $f"
+  echo "   copiato  $f   (il precedente resta come $f.prima-del-$OGGI)"
 done
 
 echo
