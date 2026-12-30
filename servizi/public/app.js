@@ -395,6 +395,19 @@ function oraBreve(iso) {
     : d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 }
 
+// Il guscio: barra, testata, avvisi, e dentro la stanza.
+//
+// **L'avviso del codice sta solo su Adesso.** Nasce dal 02/12/2026 -- in
+// camper girava una versione vecchia e la pagina non aveva modo di dirlo:
+// cinque ore di caccia a un guasto gia' corretto -- ma ripeterlo in tutte e
+// cinque le stanze lo fa diventare arredamento, e l'arredamento non si legge
+// piu'. Adesso e' la pagina che si apre per prima, ed e' da li' che si guarda
+// il camper.
+//
+// **L'avviso della radio invece resta dappertutto**, e non e' incoerenza: il
+// codice indietro e' un dubbio sui numeri, la radio spenta e' un guasto in
+// corso che sta falsando quelli che hai sotto gli occhi **in questo momento**,
+// in qualunque stanza tu sia.
 function guscio(dentro) {
   const h = location.hash || '#/adesso';
   const voci = STANZE.map(([v, i, n]) =>
@@ -410,7 +423,7 @@ function guscio(dentro) {
           <button class="btn piccolo" id="rileggi" style="margin-top:4px">↻ rileggi</button></div>
       </header>
       ${fasciaRadio()}
-      ${fasciaCodice()}
+      ${h.startsWith('#/adesso') ? fasciaCodice() : ''}
       <main id="vista">${dentro}</main>
     </div>
   </div>`;
@@ -1473,18 +1486,35 @@ function vistaTemperature() {
     </div>`;
 }
 
+// Che cosa dice la tendina **da chiusa**.
+//
+// Serve a montare la scatoletta, e poi non la si guarda per mesi: giusto che
+// stia chiusa. Ma chiusa non deve nascondere una brutta notizia, e qui la
+// brutta notizia e' tutto il punto della sezione -- «al limite» vuol dire che
+// oggi funziona e domani no. Quindi il sommario dice sempre il **peggiore**:
+// se sta bene basta un numero, se sta male si legge chi e' e quanto, senza
+// aprire niente.
+function riassuntoSegnale(sentiti) {
+  const quanti = `${sentiti.length} apparecchi`.replace('1 apparecchi', '1 apparecchio');
+  const fioco = sentiti[sentiti.length - 1];                 // ordinati dal piu' forte
+  const [, parola] = QUANTO.find(([s]) => fioco.dati.rssi >= s);
+  return parola === 'ottimo' || parola === 'buono'
+    ? `Quanto si sente \u00b7 ${quanti}, tutti forti`
+    : `Quanto si sente \u00b7 ${quanti}, il pi\u00f9 fioco \u00e8 ${fioco.apparecchio}: ${parola}`;
+}
+
 function vistaSegnale() {
   const sentiti = (dati.istantanee || []).filter(r => r.dati?.rssi != null)
     .sort((a, b) => b.dati.rssi - a.dati.rssi);
   if (!sentiti.length) return '';
-  return `<div class="titolo">Quanto si sente</div>
-    <div class="scheda">
+  return `<details class="scheda" data-chiave="segnale"${apertoSe('segnale')} style="padding:12px 14px">
+      <summary style="cursor:pointer">${esc(riassuntoSegnale(sentiti))}</summary>
       ${sentiti.map(r => `<div class="riga">
         <div class="cresci"><div class="eti">${esc(r.apparecchio)}</div></div>
         <div class="valore" style="font-size:13px">${antenna(r.dati.rssi)}</div>
       </div>`).join('')}
       <div class="nota" style="margin:8px 0 0">Decide dove va montata la scatoletta: se qualcosa sta su <b>debole</b> o <b>al limite</b>, spostarla di mezzo metro cambia tutto. Si misura da sola a ogni giro, quindi si può provare e riguardare.</div>
-    </div>`;
+    </details>`;
 }
 
 // «14 minuti fa», non «0,23 ore fa». Serve a dire l'età di una lettura di

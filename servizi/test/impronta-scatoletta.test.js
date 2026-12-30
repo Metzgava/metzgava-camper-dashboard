@@ -169,5 +169,12 @@ test('la pagina tace quando va bene, e parla quando la scatoletta e’ muta', ()
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
   assert.match(app, /c\.stato === 'allineata' \|\| c\.stato === 'non_so'\) return ''/);
   assert.match(app, /c\.stato === 'muta'/);
-  assert.match(app, /\$\{fasciaCodice\(\)\}/, 'la fascia non e’ disegnata da nessuna parte');
+  // L'ancora e' cambiata il 30/12/2026, non la pretesa: la fascia non si
+  // disegna piu' in ogni stanza ma **solo su Adesso**, percio' nel guscio c'e'
+  // `h.startsWith('#/adesso') ? fasciaCodice() : ''` al posto della chiamata
+  // nuda. Che compaia dove deve e non dove non deve lo prova
+  // `avvisi-e-tendine.test.js`, eseguendo `guscio` per davvero.
+  const guscio = app.slice(app.indexOf('function guscio('));
+  assert.match(guscio.slice(0, 1200), /fasciaCodice\(\)/,
+    'la fascia non e’ disegnata da nessuna parte');
 });
