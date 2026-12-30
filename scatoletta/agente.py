@@ -1291,7 +1291,18 @@ def passo_taratura(risposta):
     if resta > TARATURA_ORIZZONTE:
         log.warning("taratura: scadenza troppo lontana (%.0f min), la ignoro", resta / 60)
         return None
-    secondi = max(TARATURA_MINIMO, min(int(t.get("secondi") or 10), 60))
+    # Il passo chiesto si legge con la stessa diffidenza della scadenza: la
+    # risposta arriva dalla rete, e questa funzione e' chiamata **fuori** dal
+    # `try` del giro. Un «secondi»: «dieci» sollevava, l'eccezione usciva da
+    # `main` e la scatoletta smetteva di mandare dati finche' qualcuno non
+    # andava in camper a riavviarla -- il guasto silenzioso del 29/12/2026,
+    # con in piu' la beffa che a spegnerla saremmo stati noi.
+    try:
+        chiesti = int(t.get("secondi") or 10)
+    except (TypeError, ValueError):
+        log.warning("taratura: passo illeggibile (%r), vado di 10s", t.get("secondi"))
+        chiesti = 10
+    secondi = max(TARATURA_MINIMO, min(chiesti, 60))
     log.info("taratura attiva: giro ogni %ds, ancora %.0f minuti", secondi, resta / 60)
     return secondi
 
