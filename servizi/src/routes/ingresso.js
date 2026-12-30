@@ -12,7 +12,7 @@ import { q, segna } from '../lib/db.js';
 import { sessioneAttiva } from './taratura.js';
 import { ritmoRichiesto, ultimaOcchiata } from '../lib/occhiata.js';
 import { segnaInvio } from '../lib/impronta-scatoletta.js';
-import { segnaRadio } from '../lib/radio-scatoletta.js';
+import { segnaRadio, fraseDelCambio } from '../lib/radio-scatoletta.js';
 
 export const router = Router();
 const wrap = f => (req, res, next) => Promise.resolve(f(req, res, next)).catch(next);
@@ -134,7 +134,16 @@ router.post('/', wrap(async (req, res) => {
   // silenzio vuol dire «ho letto», e cosi' va letto, se no l'avviso resterebbe
   // acceso per sempre. `quando` e' l'ora del pacco, e conta per quelli che
   // tornano dalla tasca dopo un buco di rete.
-  segnaRadio(radio, req.body?.quando);
+  // **E quando cambia, finisce nel registro.** Il 29/12/2026 la radio e'
+  // stata spenta per ventiquattro ore e nel registro non c'era una riga: ci
+  // finivano i rinnovi del gettone Bluetti e i comandi dati dall'app -- le
+  // cose che facciamo noi -- e il guasto piu' grosso dell'anno no. Solo i
+  // cambi: una riga ogni due minuti seppellirebbe tutto il resto.
+  const cambio = segnaRadio(radio, req.body?.quando);
+  if (cambio) {
+    await segna('radio', fraseDelCambio(cambio), 'scatoletta')
+      .catch(e => console.warn('riga di registro non scritta:', e.message));
+  }
 
   // **Che codice gira in camper.** La scatoletta lo dichiara a ogni giro; se
   // non lo dichiara, e' una versione precedente a questa funzione -- e quello

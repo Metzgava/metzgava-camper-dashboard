@@ -1857,7 +1857,7 @@ async function vistaStoria() {
       // e' cambiato niente.
       : `<details class="scheda" data-chiave="registro"${apertoSe('registro')} style="padding:12px 14px">
           <summary style="cursor:pointer">${esc(riassuntoRegistro(ev.eventi,
-            q => new Date(q).toLocaleString('it-IT')))}</summary>
+            q => new Date(q).toLocaleString('it-IT'), ev.totale))}</summary>
           <div style="margin-top:10px">${ev.eventi.slice(0, 30).map(e => `<div class="riga">
             <div class="cresci"><div>${esc(e.testo)}</div>
               <div class="perche">${new Date(e.quando).toLocaleString('it-IT')}${e.chi ? ' · ' + esc(e.chi) : ''}</div></div>

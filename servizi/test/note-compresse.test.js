@@ -313,3 +313,34 @@ test('una data storta non diventa «Invalid Date» in faccia', () => {
   assert.doesNotMatch(r, /Invalid|NaN/, `mostra una data rotta: «${r}»`);
   assert.match(r, /1/, 'ha perso anche il conteggio');
 });
+
+// ---------------------------------------------------------------------------
+// «100 voci» era una mezza bugia
+// ---------------------------------------------------------------------------
+//
+// Chiesto il 30/12/2026, dopo un «ma sono solo cento?». Il server manda **le
+// ultime cento** (`LIMIT 100`), e il sommario le contava come se fossero
+// tutte: con quattromila righe in archivio avrebbe detto «100 voci» lo
+// stesso. E' il verso rassicurante -- un numero piccolo e tondo non lo mette
+// in dubbio nessuno -- e il registro e' proprio il posto dove si va a vedere
+// se e' successo molto o poco.
+
+test('se ce ne sono piu’ di quante ne arrivano, si dice', () => {
+  const r = riassuntoRegistro([
+    { quando: '2026-11-28T14:15:00Z' }, { quando: '2026-11-28T09:02:00Z' },
+  ], quando, 4231);
+  assert.match(r, /ultime 2\b/, `non dice che sono le ultime: «${r}»`);
+  assert.match(r, /4231|4\.231/, `non dice quante sono in tutto: «${r}»`);
+});
+
+test('se sono tutte, non si fa il conto doppio', () => {
+  const r = riassuntoRegistro([{ quando: '2026-11-28T14:15:00Z' }], quando, 1);
+  assert.doesNotMatch(r, /ultime|di 1\b/, `parla di ultime quando sono tutte: «${r}»`);
+});
+
+test('senza il totale si comporta come prima', () => {
+  // La pagina vecchia in cache chiama ancora con due soli argomenti.
+  const r = riassuntoRegistro([{ quando: '2026-11-28T14:15:00Z' }], quando);
+  assert.match(r, /1 voce/);
+  assert.doesNotMatch(r, /undefined|NaN/);
+});

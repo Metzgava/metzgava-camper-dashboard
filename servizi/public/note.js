@@ -174,10 +174,19 @@ export function riassuntoAttesi(attesi) {
  * niente da giorni mentre e' appena successo qualcosa -- una bugia
  * silenziosa, e nella direzione che tranquillizza.
  */
-export function riassuntoRegistro(eventi, quandoDetto) {
+export function riassuntoRegistro(eventi, quandoDetto, totale = null) {
   const tutti = eventi || [];
   if (!tutti.length) return '';
-  const quante = tutti.length === 1 ? '1 voce' : `${tutti.length} voci`;
+  // **«100 voci» era una mezza bugia.** Il server ne manda cento al massimo
+  // (`LIMIT 100`), e fino al 30/12/2026 il sommario le contava come se fossero
+  // tutte: con quattromila righe in archivio diceva «100 voci» lo stesso. E'
+  // il verso rassicurante -- un numero piccolo e tondo non lo mette in dubbio
+  // nessuno -- e il registro e' proprio il posto dove si va a vedere se e'
+  // successo molto o poco. Senza totale (una pagina vecchia rimasta in cache)
+  // si dice quel che si sa, come prima.
+  const quante = totale != null && totale > tutti.length
+    ? `ultime ${tutti.length} di ${totale}`
+    : tutti.length === 1 ? '1 voce' : `${tutti.length} voci`;
   let ultima = null;
   for (const e of tutti) {
     const t = new Date(e?.quando).getTime();

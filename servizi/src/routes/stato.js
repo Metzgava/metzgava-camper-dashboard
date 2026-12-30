@@ -347,7 +347,10 @@ router.put('/impianto/:chiave', wrap(async (req, res) => {
 
 router.get('/eventi', wrap(async (req, res) => {
   const righe = (await q('SELECT quando, tipo, testo, chi FROM eventi ORDER BY quando DESC LIMIT 100')).rows;
-  res.json({ eventi: righe });
+  // Quante ce ne sono **davvero**: la pagina manda cento, e senza questo
+  // numero il sommario le spacciava per tutte.
+  const totale = (await q('SELECT count(*)::int AS n FROM eventi')).rows[0].n;
+  res.json({ eventi: righe, totale });
 }));
 
 // ---- i comandi ----
