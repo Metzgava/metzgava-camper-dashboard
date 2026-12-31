@@ -36,12 +36,17 @@ const STANZE = [['#/adesso', '🔆', 'Adesso'], ['#/energia', '🧮', 'Energia']
   ['#/storia', '📈', 'Storia'], ['#/comandi', '🎛️', 'Comandi'],
   ['#/impianto', '🔧', 'Impianto']];
 
-const guscioIn = (hash, { codice = 'CODICE-INDIETRO', radio = 'RADIO-FERMA' } = {}) =>
+const guscioIn = (hash, { codice = 'CODICE-INDIETRO', radio = 'RADIO-FERMA',
+                         muta = 'SCATOLETTA-MUTA' } = {}) =>
   presa('guscio', {
     location: { hash }, STANZE, esc,
     etaInTestata: () => 'dati di adesso',
     fasciaCodice: () => codice,
     fasciaRadio: () => radio,
+    // Aggiunta il 31/12/2026 con la terza fascia: queste prove **eseguono**
+    // il guscio, quindi ogni avviso che nasce va passato. Le pretese di
+    // prima non cambiano; dove sta questa lo prova `scatoletta-muta.test.js`.
+    fasciaMuta: () => muta,
   })('<p>dentro</p>');
 
 test('l’avviso del codice si vede su Adesso', () => {

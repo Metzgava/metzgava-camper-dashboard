@@ -374,6 +374,10 @@ function fasciaCodice() {
 function fasciaRadio() {
   const r = dati?.scatoletta_radio;
   if (!r || r.stato !== 'spenta') return '';
+  // Se non bussa piu', anche questa dichiarazione e' vecchia: parla una voce
+  // sola, quella di `fasciaMuta`, e dice la cosa piu' grave.
+  const muta = etaContatto(dati?.istantanee);
+  if (muta !== null && muta >= MUTA_MINUTI) return '';
   const da = r.dal ? ` dalle <b>${esc(oraBreve(r.dal))}</b>` : '';
   // Che abbia provato a riaccenderla da se' non e' un dettaglio tecnico: dice
   // che la strada facile e' gia' stata tentata, e che tocca andare in camper.
@@ -384,6 +388,69 @@ function fasciaRadio() {
       border:1px solid var(--ambra);border-radius:10px;padding:8px 10px">
     <b>La radio del camper non risponde${da}.</b> Termometri, Ective e Victron si leggono
     tutti da l\u00ec: i loro numeri qui sotto sono quelli di prima.${provato}</div>`;
+}
+
+// **Quando non sappiamo piu' niente.**
+//
+// Il 31/12/2026 la scatoletta ha perso il Wi-Fi alle 03:04 e l'ha ripreso
+// nove ore dopo. Per tutte e nove ha letto come sempre -- 268 pacchi messi da
+// parte, uno ogni due minuti -- ma al server non arrivava niente, e questa
+// pagina non ha detto una parola: mostrava i numeri delle tre di notte come
+// se fossero di adesso. Il proprietario se n'e' accorto da se', vedendoli
+// fermi, e ha perso la mattina a cercare il guasto.
+//
+// Le altre due fasce parlano **solo se la scatoletta bussa**: quella del
+// codice confronta le impronte che dichiara, quella della radio legge il
+// blocco che manda. Il silenzio totale non lo dichiarava nessuno -- ed e' il
+// piu' grosso dei tre, perche' di tutto il resto non sappiamo piu' niente.
+//
+// La misura e' l'ultima istantanea **arrivata**: il server la timbra con
+// l'ora in cui l'ha ricevuta, quindi la sua eta' e' esattamente da quanto
+// non bussa. Si guardano solo le righe che manda lei: un valore scritto a
+// mano nell'impianto non dice niente sulla sua salute, e farebbe sembrare
+// viva una scatoletta morta.
+const MUTA_MINUTI = 15;
+
+function etaContatto(istantanee, adesso = Date.now()) {
+  let piuRecente = null;
+  for (const r of istantanee || []) {
+    const fonte = String(r?.fonte || 'scatoletta');
+    if (fonte !== 'scatoletta') continue;
+    const t = Date.parse(r?.quando);
+    if (!Number.isFinite(t)) continue;
+    if (piuRecente === null || t > piuRecente) piuRecente = t;
+  }
+  if (piuRecente === null) return null;
+  return Math.round((adesso - piuRecente) / 60_000);
+}
+
+// Quanto dura il silenzio, in italiano. Niente decimali: «9 ore» si legge,
+// «8,97 ore» si decifra.
+function dettoIlSilenzio(minuti) {
+  if (minuti < 60) return `${minuti} minuti`;
+  const ore = Math.floor(minuti / 60), resto = minuti % 60;
+  const dette = ore === 1 ? '1 ora' : `${ore} ore`;
+  return resto ? `${dette} e ${resto === 1 ? '1 minuto' : `${resto} minuti`}` : dette;
+}
+
+// **Rossa, non ambra.** Le altre due fasce dicono «questo pezzo non va»; questa
+// dice «di tutto quello che vedi non rispondo piu'». E si tace sotto il quarto
+// d'ora: bussa ogni due minuti ma un giro puo' durarne tre, e un avviso che
+// lampeggia per niente insegna a ignorarlo.
+function fasciaMuta(adesso = Date.now()) {
+  const minuti = etaContatto(dati?.istantanee, adesso);
+  if (minuti === null || minuti < MUTA_MINUTI) return '';
+  const ultime = (dati.istantanee || [])
+    .filter(r => String(r?.fonte || 'scatoletta') === 'scatoletta')
+    .map(r => Date.parse(r?.quando)).filter(Number.isFinite);
+  const ora = new Date(Math.max(...ultime))
+    .toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  return `<div class="perche" style="margin:0 12px 10px;text-align:center;color:var(--rosso);
+      border:1px solid var(--rosso);border-radius:10px;padding:8px 10px">
+    <b>La scatoletta non si fa sentire da ${esc(dettoIlSilenzio(minuti))}.</b>
+    L\u2019ultima notizia \u00e8 delle <b>${esc(ora)}</b>: tutti i numeri di questa pagina sono
+    fermi l\u00ec, compresa la Bluetti. Se \u00e8 accesa in camper, le manca la rete:
+    va riavviata.</div>`;
 }
 
 // L'ora di una dichiarazione della scatoletta, breve. Torna la stringa cosi'
@@ -422,6 +489,7 @@ function guscio(dentro) {
           <span id="conto" data-fermo="1" class="conto" style="margin-left:8px"></span><br>
           <button class="btn piccolo" id="rileggi" style="margin-top:4px">↻ rileggi</button></div>
       </header>
+      ${fasciaMuta()}
       ${fasciaRadio()}
       ${h.startsWith('#/adesso') ? fasciaCodice() : ''}
       <main id="vista">${dentro}</main>
