@@ -58,47 +58,23 @@ if [ -z "$TROVATA" ]; then
 fi
 echo "Trovata: $TROVATA  ($NOME)"
 
-# Il file dei permessi viaggia come testo e viene controllato **prima** di
-# essere messo al suo posto: un sudoers malformato rende inutilizzabile sudo
-# su tutta la macchina, e da li' non si torna indietro da remoto.
-REGOLE=$(cat permessi-rete.sudoers)
+# **Prima si copia, poi si lancia.** Dando i comandi a ssh sullo standard
+# input non viene allocato un terminale, e sudo non ha dove chiedere la
+# password: e' il motivo per cui il primo tentativo del 31/12 e' finito con
+# «a terminal is required». Cosi' invece stdin resta la tastiera.
+echo
+echo "Copio le regole e lo script che le installa ..."
+scp -q -o StrictHostKeyChecking=accept-new \
+  permessi-rete.sudoers permessi-rete.remoto.sh "$UTENTE@$TROVATA:/tmp/" || {
+    echo "!! Non sono riuscito a copiarli: non tocco niente." >&2; exit 1; }
 
 echo
 echo "Ora chiede la password di metz, una volta sola."
 echo "Non si vedra' mentre la batti."
 echo
-
-ssh -t "$UTENTE@$TROVATA" "sudo bash -s" <<SUDO
-set -e
-umask 022
-cat > /tmp/scatoletta-rete.nuovo <<'REGOLE_FINE'
-$REGOLE
-REGOLE_FINE
-if ! visudo -c -f /tmp/scatoletta-rete.nuovo; then
-  echo "!! Il file dei permessi non e' valido: non tocco niente." >&2
-  rm -f /tmp/scatoletta-rete.nuovo
-  exit 1
-fi
-install -m 0440 -o root -g root /tmp/scatoletta-rete.nuovo /etc/sudoers.d/scatoletta-rete
-rm -f /tmp/scatoletta-rete.nuovo
-echo "permessi installati"
-
-# Il registro che sopravvive al riavvio, con un tetto.
-if ! grep -qE '^Storage=persistent' /etc/systemd/journald.conf; then
-  cp -p /etc/systemd/journald.conf /etc/systemd/journald.conf.prima-del-\$(date +%F)
-  sed -i 's/^#\?Storage=.*/Storage=persistent/' /etc/systemd/journald.conf
-  grep -qE '^SystemMaxUse=' /etc/systemd/journald.conf \
-    || sed -i '/^Storage=persistent/a SystemMaxUse=100M' /etc/systemd/journald.conf
-  mkdir -p /var/log/journal
-  systemctl restart systemd-journald
-  echo "registro reso permanente (tetto 100M)"
-else
-  echo "registro gia' permanente"
-fi
-
-systemctl restart scatoletta
-echo "agente riavviato"
-SUDO
+ssh -t "$UTENTE@$TROVATA" \
+  "sudo bash /tmp/permessi-rete.remoto.sh /tmp/permessi-rete.sudoers; \
+   rm -f /tmp/permessi-rete.remoto.sh /tmp/permessi-rete.sudoers"
 
 echo
 echo "== Verifica, senza password =="
