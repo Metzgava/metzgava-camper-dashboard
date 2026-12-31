@@ -35,7 +35,8 @@ CONFIG = Path(os.environ.get("AGENTE_CONFIG", QUI / "config.json"))
 
 from blink import leggi_blink  # noqa: E402  (dopo QUI, che gli serve)
 import bluetti_registri  # noqa: E402
-import collegamenti  # noqa: E402
+import collegamenti
+import rete  # noqa: E402
 from impronta_codice import impronta_della_cartella  # noqa: E402
 
 # **Si calcola all'avvio, e non a ogni giro.** Non per risparmiare: e'
@@ -1165,6 +1166,22 @@ async def giro_svelto(conf, secondi_ascolto=5):
 # ripetuto ogni due minuti farebbe sembrare un guasto di un giorno appena nato.
 _radio = {"dal": None}
 
+# **Quanti giri di fila sono finiti in tasca.** E' il sintomo di «non ho
+# rete», gia' pronto e gratis: un pacco che non parte lo dice meglio di
+# qualunque controllo. `fatto` ricorda l'ultimo rimedio tentato, per poterlo
+# dichiarare al server quando si torna.
+_rete = {"a_vuoto": 0, "fatto": None, "da": None}
+
+
+def giri_a_vuoto():
+    return _rete["a_vuoto"]
+
+
+def dimentica_rete():
+    _rete["a_vuoto"] = 0
+    _rete["fatto"] = None
+    _rete["da"] = None
+
 
 def dimentica_radio():
     """Si riparte come se la radio non avesse mai dato guai. Per le prove."""
@@ -1248,14 +1265,53 @@ async def un_giro(conf):
     if radio_ko:
         pacco["radio"] = radio_ko
     log.info("letti %d apparecchi: %s", len(apparecchi), ", ".join(a["nome"] for a in apparecchi))
+    # **Al ritorno si dice quanto si e' stati via.** Solo sul pacco vivo: se
+    # finisse anche in quelli della tasca, al rientro il server ne
+    # riceverebbe duecento identici e il registro non si leggerebbe piu'.
+    dichiarazione = rete.da_dichiarare(_rete["a_vuoto"], _rete["fatto"], _rete["da"])
+    if dichiarazione:
+        pacco["rete"] = dichiarazione
+
     risposta = spedisci(conf, pacco)
     if not risposta:
+        pacco.pop("rete", None)
         in_coda(pacco)
+        if not _rete["a_vuoto"]:
+            _rete["da"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+        _rete["a_vuoto"] += 1
+        _rimedia()
         return None
+    _rete["a_vuoto"] = 0
+    _rete["fatto"] = None
+    _rete["da"] = None
     n = svuota_coda(conf)
     if n:
         log.info("recuperati %d pacchi dalla tasca", n)
     return risposta
+
+
+def _rimedia():
+    """Dopo abbastanza giri a vuoto, prova a tornare in rete.
+
+    Le soglie e il freno al secondo riavvio stanno in `rete.py`. Qui si
+    esegue e si scrive nel registro, perche' un rimedio silenzioso che non
+    funziona e' indistinguibile dal non averlo mai tentato.
+    """
+    azione = rete.cosa_fare(_rete["a_vuoto"], rete.quando_ultimo_riavvio())
+    if not azione:
+        return
+    if azione == "riaggancia":
+        riuscito = rete.riaggancia()
+        _rete["fatto"] = "riaggancio" if riuscito else "riaggancio negato"
+        log.warning("senza rete da %d giri: riaggancio la scheda -> %s",
+                    _rete["a_vuoto"], "fatto" if riuscito else "non permesso")
+        return
+    motivo = f"senza rete da {_rete['a_vuoto']} giri, il riaggancio non e' bastato"
+    log.error("%s: riavvio la scatoletta", motivo)
+    _rete["fatto"] = "riavvio"
+    if not rete.riavvia(motivo):
+        _rete["fatto"] = "riavvio negato"
+        log.error("il riavvio non e' permesso: resto senza rete")
 
 
 # ----------------------------------------------------------------------------

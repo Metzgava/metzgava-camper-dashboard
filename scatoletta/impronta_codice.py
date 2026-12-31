@@ -34,6 +34,7 @@ PEZZI = (
     "collegamenti.py",
     "impronta_codice.py",
     "quando_bluetti.py",
+    "rete.py",
     "terze-parti/encryption.py",
 )
 

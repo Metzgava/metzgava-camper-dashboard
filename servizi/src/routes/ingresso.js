@@ -13,6 +13,7 @@ import { sessioneAttiva } from './taratura.js';
 import { ritmoRichiesto, ultimaOcchiata } from '../lib/occhiata.js';
 import { segnaInvio } from '../lib/impronta-scatoletta.js';
 import { segnaRadio, fraseDelCambio } from '../lib/radio-scatoletta.js';
+import { fraseDellaRete } from '../lib/rete-scatoletta.js';
 
 export const router = Router();
 const wrap = f => (req, res, next) => Promise.resolve(f(req, res, next)).catch(next);
@@ -139,6 +140,14 @@ router.post('/', wrap(async (req, res) => {
   // finivano i rinnovi del gettone Bluetti e i comandi dati dall'app -- le
   // cose che facciamo noi -- e il guasto piu' grosso dell'anno no. Solo i
   // cambi: una riga ogni due minuti seppellirebbe tutto il resto.
+  // **Il silenzio, raccontato da chi c'era.** Arriva solo sul primo pacco
+  // dopo un buco: i pacchi della tasca non la portano.
+  const dettoDellaRete = fraseDellaRete(req.body?.rete);
+  if (dettoDellaRete) {
+    await segna('rete', dettoDellaRete, 'scatoletta')
+      .catch(e => console.warn('riga di registro non scritta:', e.message));
+  }
+
   const cambio = segnaRadio(radio, req.body?.quando);
   if (cambio) {
     await segna('radio', fraseDelCambio(cambio), 'scatoletta')

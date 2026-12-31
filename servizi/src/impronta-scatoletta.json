@@ -1,12 +1,13 @@
 {
-  "impronta": "a3527b4c92",
+  "impronta": "b6c82aaa86",
   "file": {
-    "agente.py": "20058dc9e075",
+    "agente.py": "fb1fe53a6fb2",
     "blink.py": "344f7ebeb877",
     "bluetti_registri.py": "8a660cf2bb5b",
     "collegamenti.py": "347549dc93e3",
-    "impronta_codice.py": "8a8e6dbaac75",
+    "impronta_codice.py": "b31c460427ee",
     "quando_bluetti.py": "e6a6bb4b8687",
+    "rete.py": "8873bba1aba1",
     "terze-parti/encryption.py": "72509c96c3df"
   }
 }

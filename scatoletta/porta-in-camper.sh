@@ -30,7 +30,7 @@ SSH_ZITTO=(-o BatchMode=yes -o ConnectTimeout=6 -o StrictHostKeyChecking=accept-
 
 # Gli stessi file che la pagina sorveglia (servizi/src/impronta-scatoletta.json).
 FILE=(agente.py blink.py bluetti_registri.py collegamenti.py
-      impronta_codice.py quando_bluetti.py terze-parti/encryption.py)
+      impronta_codice.py quando_bluetti.py rete.py terze-parti/encryption.py)
 
 echo "== Porto in camper il codice della scatoletta =="
 echo "Cerco chi risponde su $RETE.x ..."
