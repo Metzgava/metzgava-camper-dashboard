@@ -127,3 +127,47 @@ class CosaDireAlServer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IlPermessoEIlComandoNonDivergono(unittest.TestCase):
+    """Ogni comando che `rete.py` da' deve stare nel file dei permessi.
+
+    E' la divergenza che rompe tutto in silenzio: si cambia un comando qui,
+    il permesso resta quello di prima, `sudo -n` lo rifiuta e la scatoletta
+    torna a non potersi curare -- esattamente come prima di tutto questo
+    lavoro, ma con l'aria di funzionare.
+    """
+
+    def comandi_dati(self):
+        dati = []
+        rete.riaggancia(esegui=lambda c: dati.append(c) or True)
+        rete.riavvia("prova", esegui=lambda c: dati.append(c) or True,
+                     scrivi=lambda t: None)
+        return dati
+
+    def test_ogni_comando_e_autorizzato(self):
+        permessi = open("permessi-rete.sudoers", encoding="utf-8").read()
+        for comando in self.comandi_dati():
+            # `sudo -n` non fa parte della riga del permesso: si confronta
+            # quello che viene eseguito come root.
+            riga = " ".join(comando[2:])
+            self.assertIn(riga, permessi,
+                          f"«{riga}» non e' fra i permessi: sudo lo rifiutera'")
+
+    def test_i_percorsi_sono_assoluti(self):
+        # sudoers confronta il percorso: `reboot` qui e' un link a systemctl,
+        # e lasciarlo risolvere a sudo e' un modo di non combaciare mai.
+        for comando in self.comandi_dati():
+            self.assertTrue(comando[2].startswith("/"),
+                            f"{comando[2]} non e' un percorso assoluto")
+
+    def test_niente_comandi_in_bianco(self):
+        # Un permesso su `nmcli` intero lascerebbe leggere le chiavi delle
+        # reti salvate; su `systemctl` intero, fare qualunque cosa.
+        permessi = open("permessi-rete.sudoers", encoding="utf-8").read()
+        for riga in permessi.splitlines():
+            if riga.startswith("#") or not riga.strip():
+                continue
+            comando = riga.split("NOPASSWD:")[1].strip()
+            self.assertGreater(len(comando.split()), 1,
+                               f"«{comando}» e' un permesso troppo largo")

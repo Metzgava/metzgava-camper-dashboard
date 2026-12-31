@@ -1,0 +1,16 @@
+# I due comandi che la scatoletta puo' dare da se' per tornare in rete.
+#
+# Il 31/12/2026 e' rimasta nove ore senza Wi-Fi mentre leggeva benissimo:
+# nessuno riprovava ad attaccarla. Adesso se ne accorge da se' (i pacchi che
+# si accumulano in tasca lo dicono) e prova a rimediare -- ma `nmcli` e il
+# riavvio vogliono i diritti di root, e l'agente gira come utente normale.
+#
+# **Solo questi due comandi, scritti per esteso.** Non `nmcli` in generale (da
+# cui si possono leggere le chiavi delle reti salvate), non `systemctl` in
+# generale (da cui si fa qualunque cosa): la scheda si stacca, la scheda si
+# attacca, la macchina si riavvia. Nient'altro, e nessun argomento libero.
+#
+# Si installa con `bash dai-i-permessi.sh`. Va in /etc/sudoers.d/scatoletta-rete.
+metz ALL=(root) NOPASSWD: /usr/bin/nmcli device disconnect wlan0
+metz ALL=(root) NOPASSWD: /usr/bin/nmcli device connect wlan0
+metz ALL=(root) NOPASSWD: /usr/bin/systemctl reboot

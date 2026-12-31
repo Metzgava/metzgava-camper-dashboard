@@ -33,6 +33,12 @@ SOGLIA_RIAVVIO = 10
 RIPOSO_ORE = 2
 
 SCHEDA = "wlan0"
+# **Percorsi per esteso, non nomi.** `sudoers` confronta il percorso del
+# comando: `reboot` qui e' un link a `systemctl`, e lasciarlo risolvere a sudo
+# e' un modo di non combaciare mai col permesso. Le righe autorizzate stanno
+# in `permessi-rete.sudoers`, e una prova verifica che siano queste.
+NMCLI = "/usr/bin/nmcli"
+SYSTEMCTL = "/usr/bin/systemctl"
 TRACCIA = pathlib.Path(__file__).resolve().parent / "ultimo-recupero.txt"
 
 
@@ -66,10 +72,10 @@ def cosa_fare(giri_a_vuoto, ultimo_riavvio=None, adesso=None):
 def riaggancia(esegui=None) -> bool:
     """Stacca e riattacca la scheda. Vero solo se il riattacco e' passato."""
     esegui = esegui or _esegui
-    esegui(["sudo", "-n", "nmcli", "device", "disconnect", SCHEDA])
+    esegui(["sudo", "-n", NMCLI, "device", "disconnect", SCHEDA])
     # Il distacco puo' fallire perche' era gia' staccata: non e' un guaio.
     # Quello che conta e' il riattacco.
-    return bool(esegui(["sudo", "-n", "nmcli", "device", "connect", SCHEDA]))
+    return bool(esegui(["sudo", "-n", NMCLI, "device", "connect", SCHEDA]))
 
 
 def lascia_traccia(testo, dove=TRACCIA):
@@ -89,7 +95,7 @@ def riavvia(motivo, esegui=None, scrivi=None) -> bool:
     esegui = esegui or _esegui
     scrivi = scrivi or lascia_traccia
     scrivi(f"{time.strftime('%Y-%m-%dT%H:%M:%S%z')} riavvio: {motivo}\n")
-    return bool(esegui(["sudo", "-n", "reboot"]))
+    return bool(esegui(["sudo", "-n", SYSTEMCTL, "reboot"]))
 
 
 def quando_ultimo_riavvio(dove=TRACCIA):
