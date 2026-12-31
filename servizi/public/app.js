@@ -141,6 +141,15 @@ const PT = (cx, cy, r, g) => [cx + r * Math.cos(g * Math.PI / 180), cy - r * Mat
 // Aveva ragione. Un quadrante e' la cosa piu' convincente che ci sia in una
 // pagina: la lancetta, il colore, l'arco. Se quel che mostra e' vecchio, deve
 // dirlo **li'**, dove si guarda -- non altrove, dove si legge dopo.
+// **Al pieno la tendenza non ha niente da dire.** Chiesto il 31/12/2026: il
+// quadrante della Bluetti diceva «ferma, negli ultimi 7 h» mentre in camper
+// si caricavano le Ective. La riga era vera -- guarda la percentuale di
+// carica, e una batteria al 100% non sale -- ma si legge come «non sta
+// succedendo niente» proprio mentre succede qualcosa, e manda a cercare un
+// guasto che non c'e'. A mezza carica invece «ferma» e' esattamente la
+// notizia che si vuole, e li' non si tocca.
+const PIENA_PCT = 99;
+
 function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', carica = null, verso = null, eta = null, compatto = false }) {
   const CX = 118, CY = 112, R = 86;
   // La lunghezza dell'arco da 0 a 100: mezzo giro di raggio R. Serve al
@@ -220,6 +229,12 @@ function manometro({ pct, nome, tendenza = null, atteso = false, perche = '', ca
     ? `<div class="perche">${esc(perche)}</div>`
     : !tendenza || tendenza.nota
       ? `<div class="perche">${esc(tendenza?.nota || '')}</div>`
+      : tendenza.verso === 'fermo' && pct != null && pct >= PIENA_PCT
+        // Che le entri corrente mentre e' gia' piena e' l'unica cosa che
+        // questo riquadro non diceva: vuol dire che la corrente passa senza
+        // toccare la batteria, ed e' il motivo per cui la percentuale sta
+        // ferma anche mentre il camper consuma.
+        ? `<div class="perche">piena${carica ? ' \u00b7 le entra corrente' : ''}</div>`
       : tendenza.verso === 'fermo'
         ? `<div class="perche">\u2192 ferma, negli ultimi ${esc(dilloInOre(tendenza.finestra_ore))}</div>`
         : `<div class="sotto" style="font-weight:600;color:${tendenza.verso === 'sale' ? 'var(--verde)' : 'var(--ambra)'}">
